@@ -289,6 +289,15 @@ fn style_block(pal: &Palette) -> String {
             "SVGID .node rect,SVGID .node circle,SVGID .node ellipse,SVGID .node polygon,SVGID .node path{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
             "SVGID .label-container{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
             "SVGID .cluster rect{{fill:{cbkg};stroke:{cborder};stroke-width:1px;}}",
+            // Edge thickness / dash-pattern classes (see `edge_classes`): a thick
+            // (`==>`) edge picks up `.edge-thickness-thick`, a dotted (`-.->`) edge
+            // `.edge-pattern-dotted`, etc.
+            "SVGID .edge-thickness-normal{{stroke-width:1px;}}",
+            "SVGID .edge-thickness-thick{{stroke-width:3.5px;}}",
+            "SVGID .edge-thickness-invisible{{stroke-width:0;fill:none;}}",
+            "SVGID .edge-pattern-solid{{stroke-dasharray:0;}}",
+            "SVGID .edge-pattern-dashed{{stroke-dasharray:3;}}",
+            "SVGID .edge-pattern-dotted{{stroke-dasharray:2;}}",
             "SVGID .flowchart-link{{stroke:{line};fill:none;}}",
             "SVGID .edgeLabel{{background-color:{elbg};}}",
             "SVGID .edgeLabel rect{{opacity:0.5;fill:{elbg};}}",
@@ -2549,15 +2558,30 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
         s,
         concat!(
             r#"<path id="{id}-{eid}" "#,
-            r#"class="edge-thickness-normal edge-pattern-solid flowchart-link"{st} "#,
+            r#"class="{cls}"{st} "#,
             r#"d="{d}" data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
         ),
         id = ID,
         eid = edge_id(edge, nodes),
+        cls = edge_classes(edge.edge_style),
         st = style_attr(&edge.style),
         d = d,
         marker = marker,
     );
+}
+
+/// The `class` attribute for an edge path, matching mermaid: the first
+/// `edge-thickness-*`/`edge-pattern-*` pair reflects the edge's own style, then
+/// a default `edge-thickness-normal edge-pattern-solid` pair, then
+/// `flowchart-link`. The paired classes drive stroke width / dash pattern via
+/// the stylesheet (`.edge-thickness-thick{stroke-width:3.5px}`, etc.).
+fn edge_classes(style: crate::ir::EdgeStyle) -> &'static str {
+    use crate::ir::EdgeStyle::{Dotted, Solid, Thick};
+    match style {
+        Solid => " edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link",
+        Dotted => " edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link",
+        Thick => " edge-thickness-thick edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link",
+    }
 }
 
 /// The base marker name for an arrow type, or `None` for no arrowhead.

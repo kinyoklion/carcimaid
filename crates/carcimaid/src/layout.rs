@@ -118,6 +118,9 @@ pub struct PlacedEdge {
     /// Arrowhead type at the `from`/`to` ends.
     pub arrow_start: crate::ir::ArrowType,
     pub arrow_end: crate::ir::ArrowType,
+    /// The edge's line style (solid/dotted/thick), which selects its
+    /// `edge-thickness-*`/`edge-pattern-*` classes.
+    pub edge_style: crate::ir::EdgeStyle,
     /// Dagre-computed label position (center), if the edge has a label.
     pub label_pos: Option<(f64, f64)>,
     /// Inline `style` for the edge path (resolved from `linkStyle`), or empty.
@@ -816,6 +819,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                 points: points.clone(),
                 arrow_start: e.arrow_start,
                 arrow_end: e.arrow_end,
+                edge_style: e.style,
                 label_pos,
                 style,
                 stroke,
