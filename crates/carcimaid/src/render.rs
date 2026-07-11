@@ -881,16 +881,27 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let ry = crate::layout::cylinder_ry(w);
             let rx = w / 2.0;
             let body_h = node.height - 2.0 * ry;
-            // Feed roughr the *silhouette* (a single closed loop: top back arc,
-            // sides, bottom front arc) so the hachure fills the whole body —
-            // including up under the top ellipse — as continuous diagonals.
-            // Passing the full outline (with the doubled top ellipse) instead
-            // makes roughr treat the cap as its own tiny sub-loop and cram it
-            // with a dense black band of short hachure segments.
-            let d = cylinder_silhouette(ry, rx, w, body_h);
-            // The top ellipse's front (visible opening) arc is drawn as a
-            // separate stroke in its own `<g>`, in node-centred coords, matching
-            // mermaid's handDrawn cylinder.
+            // Hachure FILL: the open *silhouette* (single top/bottom arcs, no
+            // closed top-ellipse sub-loop) so roughr fills the whole body as
+            // continuous diagonals instead of cramming a dense band into the
+            // cap loop.
+            let fill_d = cylinder_silhouette(ry, rx, w, body_h);
+            // Outline STROKE: the full cylinder path — the top ellipse as two
+            // consecutive arcs — so the ellipse closes at its widest points.
+            // Stroking the silhouette instead left its single back arc and the
+            // separate rim disconnected there, a visible gap in the outline.
+            let outline_d = format!(
+                "M0,{ry} a{rx},{ry} 0,0,0 {w},0 a{rx},{ry} 0,0,0 {nw},0 \
+                 l0,{body} a{rx},{ry} 0,0,0 {w},0 l0,{nbody}",
+                ry = round(ry),
+                rx = round(rx),
+                w = round(w),
+                nw = round(-w),
+                body = round(body_h),
+                nbody = round(-body_h),
+            );
+            // The visible front rim arc, redrawn on top (matches mermaid's
+            // handDrawn cylinder, which emits this cap stroke separately).
             let rim_d = format!(
                 "M{sx},{sy} a{rx},{ry} 0,0,0 {w},0",
                 sx = round(-w / 2.0),
@@ -901,8 +912,13 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             );
             let gen = roughr::Generator::new();
             let o = rough_options(roughness, pal);
-            let body = gen.path(&d, &o);
-            let rim = gen.path(&rim_d, &o);
+            let fill = gen.path(&fill_d, &o);
+            // Outline and rim are stroke-only: drop the fill so roughr doesn't
+            // compute (or let us accidentally emit) the dense cap-loop hachure.
+            let mut stroke_o = o.clone();
+            stroke_o.fill = None;
+            let outline = gen.path(&outline_d, &stroke_o);
+            let rim = gen.path(&rim_d, &stroke_o);
             let _ = write!(
                 s,
                 r#"<g class="basic label-container"{} label-offset-y="{}" transform="translate({}, {})">"#,
@@ -911,7 +927,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-node.height / 2.0),
             );
-            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+            // Hachure fill (from the silhouette) — fill path only.
+            let _ = write!(
+                s,
+                r##"<path d="{}" stroke="{}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"##,
+                fill.fill_path(None),
+                hd_fill,
+            );
+            // Outline stroke (from the full path) — closes the top ellipse.
+            emit_drawable(s, &outline, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g><g>");
             emit_drawable(s, &rim, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
@@ -1743,9 +1767,22 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let ry = crate::layout::cylinder_ry(w);
             let rx = w / 2.0;
             let body_h = node.height - 2.0 * ry;
-            // Cylinder silhouette (single closed loop) so the hachure fill is a
-            // continuous set of diagonals rather than a doubled top ellipse.
-            let d = cylinder_silhouette(ry, rx, w, body_h);
+            // Hachure FILL from the open silhouette (single top/bottom arcs),
+            // so roughr fills the body as continuous diagonals rather than
+            // cramming a dense band into a closed top-ellipse loop.
+            let fill_d = cylinder_silhouette(ry, rx, w, body_h);
+            // Outline STROKE from the full cylinder path (top ellipse as two
+            // consecutive arcs) so the ellipse closes at its widest points.
+            let outline_d = format!(
+                "M0,{ry} a{rx},{ry} 0,0,0 {w},0 a{rx},{ry} 0,0,0 {nw},0 \
+                 l0,{body} a{rx},{ry} 0,0,0 {w},0 l0,{nbody}",
+                ry = round(ry),
+                rx = round(rx),
+                w = round(w),
+                nw = round(-w),
+                body = round(body_h),
+                nbody = round(-body_h),
+            );
             // The "lined" horizontal rim sits `2*ry` below the top, drawn (like
             // mermaid) in a separate `<g class="line">` in node-centred coords.
             let line_d = format!(
@@ -1758,8 +1795,11 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             );
             let gen = roughr::Generator::new();
             let o = rough_options(roughness, pal);
-            let body = gen.path(&d, &o);
-            let line = gen.path(&line_d, &o);
+            let fill = gen.path(&fill_d, &o);
+            let mut stroke_o = o.clone();
+            stroke_o.fill = None;
+            let outline = gen.path(&outline_d, &stroke_o);
+            let line = gen.path(&line_d, &stroke_o);
             let _ = write!(
                 s,
                 r#"<g class="basic label-container"{} label-offset-y="{}" transform="translate({}, {})">"#,
@@ -1768,9 +1808,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-node.height / 2.0),
             );
-            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+            let _ = write!(
+                s,
+                r##"<path d="{}" stroke="{}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"##,
+                fill.fill_path(None),
+                hd_fill,
+            );
+            emit_drawable(s, &outline, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str(r#"</g><g class="line">"#);
-            emit_hd_drawable(s, &line, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+            emit_drawable(s, &line, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::LinedCylinder => {
