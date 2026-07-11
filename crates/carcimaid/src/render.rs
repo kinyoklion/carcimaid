@@ -1066,7 +1066,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 s,
                 r#"<g transform="translate(5, 5)" class="basic label-container outer-path">"#
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Stacked rectangle / multi-process: mermaid draws an outer and an inner
@@ -1150,7 +1158,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let o = rough_options(roughness, pal);
             let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
             s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Triangle / flipped triangle: mermaid renders these via rough.js
@@ -1170,7 +1186,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-h / 2.0),
                 round(h / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Sloped rectangle (mermaid `rc.path`). The drawn height spans 1.5·h
@@ -1188,7 +1212,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container  outer-path" transform="translate(0, {})">"#,
                 round(h / 4.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Curved trapezoid (display): mermaid `rc.path` — trapezoid with an arced
@@ -1217,7 +1249,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-h / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Filled junction circle (filledCircle, r=7, no label): mermaid
@@ -1330,7 +1370,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container outer-path" transform="translate({},0)">"#,
                 round(-notch / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Delay (halfRoundedRectangle): rectangle with a rounded right end, drawn
@@ -1352,7 +1400,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let o = rough_options(roughness, pal);
             let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
             s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Document: mermaid renders it via rough.js `rc.path` — the outline is a
@@ -1384,7 +1440,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container outer-path" transform="translate(0,{})">"#,
                 round(-wave_amp / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Lined document (linedWaveEdgedRect): rectangle with a wavy bottom edge
@@ -1599,7 +1663,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container outer-path" transform="translate({}, 0)">"#,
                 round(rx / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Wave rectangle (flag / paper tape): wavy top and bottom edges, mermaid
@@ -1631,7 +1703,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let o = rough_options(roughness, pal);
             let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
             s.push_str(r#"<g class="basic label-container">"#);
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Horizontal cylinder: a cylinder lying on its side (elliptical ends).
@@ -1766,7 +1846,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-h / 2.0),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Lightning bolt: a zig-zag drawn by mermaid via `rc.path`. The dagre
@@ -1792,7 +1880,15 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-width / 2.0),
                 round(-height),
             );
-            emit_rough_drawable(s, &drawable, false, &st, pal);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+                pal,
+            );
             s.push_str("</g>");
         }
         // Bang / cloud: approximated as an ellipse blob (element + size match).
@@ -2284,6 +2380,33 @@ fn rounded_rect_path(x: f64, y: f64, w: f64, h: f64, r: f64) -> String {
         yhr = round(y + h - r),
         yh = round(y + h),
     )
+}
+
+/// Emit a node-fill drawable choosing colours by look. In the hand-drawn look
+/// the hachure lines take the node's fill colour and the outline its stroke
+/// colour, baked directly into the paths (matching mermaid); the classic look
+/// keeps the theme colours plus the inline `style` (via [`emit_rough_drawable`]).
+///
+/// For an *unstyled* node the two are identical (both resolve to the theme node
+/// colours, width `1.3`, dash `0 0`), so only *styled* hand-drawn nodes change:
+/// previously the inline `style`'s `stroke:` recoloured every hachure line to
+/// the border colour, so a shape read as a dense solid fill instead of a light
+/// hatched one.
+#[allow(clippy::too_many_arguments)]
+fn emit_look_drawable(
+    s: &mut String,
+    drawable: &roughr::Drawable,
+    evenodd: bool,
+    st: &str,
+    roughness: f64,
+    hd: (&str, &str, &str, &str),
+    pal: &Palette,
+) {
+    if is_hand_drawn(roughness) {
+        emit_hd_drawable(s, drawable, evenodd, hd.0, hd.1, hd.2, hd.3);
+    } else {
+        emit_rough_drawable(s, drawable, evenodd, st, pal);
+    }
 }
 
 /// Emit a `roughr` [`Drawable`] as mermaid's rough shape DOM: a fill `<path>`
