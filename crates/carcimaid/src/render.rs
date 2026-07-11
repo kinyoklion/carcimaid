@@ -572,7 +572,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
     let st = style_attr(&node.shape_style);
     // Per-node hand-drawn colours (classDef/`style` fill/stroke, or theme
     // defaults). Baked into the rough paths for the hand-drawn look.
-    let (hd_fill, hd_stroke, hd_sw) = hand_drawn_colors(&node.shape_style, pal);
+    let (hd_fill, hd_stroke, hd_sw, hd_dash) = hand_drawn_colors(&node.shape_style, pal);
     match node.shape {
         NodeShape::Rectangle | NodeShape::DataStore if is_hand_drawn(roughness) => {
             let o = rough_options(roughness, pal);
@@ -583,7 +583,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container"{}>"#,
                 hd_style(&node.shape_style)
             );
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::Rectangle | NodeShape::DataStore => {
@@ -626,7 +626,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                     hd_style(&node.shape_style)
                 );
             }
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::RoundedRectangle | NodeShape::Stadium => {
@@ -654,7 +654,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container"{}>"#,
                 hd_style(&node.shape_style)
             );
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::Circle => {
@@ -756,9 +756,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 r#"<g class="basic label-container"{}>"#,
                 hd_style(&node.shape_style)
             );
-            emit_hd_drawable(s, &rect, false, &hd_fill, &hd_stroke, &hd_sw);
-            emit_drawable(s, &left, false, "", None, &hd_stroke, &hd_sw);
-            emit_drawable(s, &right, false, "", None, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &rect, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+            emit_drawable(s, &left, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
+            emit_drawable(s, &right, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::Subroutine => {
@@ -911,9 +911,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-node.height / 2.0),
             );
-            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g><g>");
-            emit_drawable(s, &rim, false, "", None, &hd_stroke, &hd_sw);
+            emit_drawable(s, &rim, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::Cylinder => {
@@ -953,7 +953,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let o = rough_options(roughness, pal);
             let drawable = roughr::Generator::new().circle(0.0, 0.0, 14.0, &o);
             s.push_str(r#"<g class="state-start" r="7" width="14" height="14">"#);
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         // Small start circle: fixed r=7, no label. mermaid emits width/height too.
@@ -1111,9 +1111,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 // sketch outline path — like every other hand-drawn shape, not
                 // the classic `mergePaths` single-path-per-rect form.
                 s.push_str("<g>");
-                emit_hd_drawable(s, &outer_d, false, &hd_fill, &hd_stroke, &hd_sw);
+                emit_hd_drawable(s, &outer_d, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
                 s.push_str("</g><g>");
-                emit_hd_drawable(s, &inner_d, false, &hd_fill, &hd_stroke, &hd_sw);
+                emit_hd_drawable(s, &inner_d, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
                 s.push_str("</g>");
             } else {
                 emit_merged(s, &outer_d, &st, pal);
@@ -1232,7 +1232,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             o.fill_style = "solid".to_string();
             let drawable = roughr::Generator::new().circle(0.0, 0.0, node.width, &o);
             s.push_str("<g>");
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::FilledCircle => {
@@ -1248,6 +1248,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 Some(pal.node_bkg),
                 pal.node_border,
                 "1.3",
+                "0 0",
             );
             s.push_str("</g>");
         }
@@ -1276,6 +1277,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 Some(pal.node_bkg),
                 pal.line_color,
                 "2",
+                "0 0",
             );
             s.push_str("<g>");
             emit_drawable(
@@ -1286,6 +1288,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 Some(pal.node_border),
                 pal.node_border,
                 "2",
+                "0 0",
             );
             s.push_str("</g></g>");
         }
@@ -1685,9 +1688,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(-w / 2.0),
                 round(-node.height / 2.0),
             );
-            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &body, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str(r#"</g><g class="line">"#);
-            emit_hd_drawable(s, &line, false, &hd_fill, &hd_stroke, &hd_sw);
+            emit_hd_drawable(s, &line, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         NodeShape::LinedCylinder => {
@@ -1733,6 +1736,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 Some(pal.line_color),
                 pal.line_color,
                 "1.3",
+                "0 0",
             );
             s.push_str("</g>");
         }
@@ -1836,7 +1840,16 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 }
                 let drawable = gen.path(&d, &none_o);
                 let _ = write!(s, "<g{gattr}>");
-                emit_drawable(s, &drawable, false, &st, None, pal.node_border, "1.3");
+                emit_drawable(
+                    s,
+                    &drawable,
+                    false,
+                    &st,
+                    None,
+                    pal.node_border,
+                    "1.3",
+                    "0 0",
+                );
                 s.push_str("</g>");
             };
             match node.shape {
@@ -2156,19 +2169,21 @@ fn css_value(style: &str, prop: &str) -> Option<String> {
     None
 }
 
-/// The resolved (fill, stroke, stroke-width) a hand-drawn shape should paint,
-/// taken from the node's inline shape style (classDef / `style` colours) and
-/// falling back to the theme node colours. mermaid bakes these into the rough
-/// paths (the fill colour draws the hachure lines, the stroke the outline)
-/// rather than onto the group's `style`, so per-node colours need threading
-/// into the drawable emission here.
-fn hand_drawn_colors(shape_style: &str, pal: &Palette) -> (String, String, String) {
+/// The resolved (fill, stroke, stroke-width, stroke-dasharray) a hand-drawn
+/// shape should paint, taken from the node's inline shape style (classDef /
+/// `style` colours) and falling back to the theme node colours. mermaid bakes
+/// these into the rough paths (the fill colour draws the hachure lines, the
+/// stroke the outline) rather than onto the group's `style`, so per-node values
+/// need threading into the drawable emission here. `stroke-dasharray` defaults
+/// to `"0 0"` (solid), matching mermaid's rough stroke paths.
+fn hand_drawn_colors(shape_style: &str, pal: &Palette) -> (String, String, String, String) {
     let fill = css_value(shape_style, "fill").unwrap_or_else(|| pal.node_bkg.to_string());
     let stroke = css_value(shape_style, "stroke").unwrap_or_else(|| pal.node_border.to_string());
     let sw = css_value(shape_style, "stroke-width")
         .map(|w| w.trim_end_matches("px").trim().to_string())
         .unwrap_or_else(|| "1.3".to_string());
-    (fill, stroke, sw)
+    let dash = css_value(shape_style, "stroke-dasharray").unwrap_or_else(|| "0 0".to_string());
+    (fill, stroke, sw, dash)
 }
 
 /// Emit a rough drawable for a hand-drawn shape with explicit resolved colours
@@ -2180,8 +2195,9 @@ fn emit_hd_drawable(
     fill: &str,
     stroke: &str,
     sw: &str,
+    dash: &str,
 ) {
-    emit_drawable(s, drawable, evenodd, "", Some(fill), stroke, sw);
+    emit_drawable(s, drawable, evenodd, "", Some(fill), stroke, sw, dash);
 }
 
 /// `true` for the fixed-size icon shapes mermaid renders with no label text.
@@ -2221,7 +2237,7 @@ fn emit_hd_polygon(
 ) {
     let o = rough_options(roughness, pal);
     let drawable = roughr::Generator::new().polygon(points, &o);
-    let (fill, stroke, sw) = hand_drawn_colors(shape_style, pal);
+    let (fill, stroke, sw, dash) = hand_drawn_colors(shape_style, pal);
     let _ = write!(
         s,
         r#"<g transform="translate({}, {})"{}>"#,
@@ -2229,7 +2245,7 @@ fn emit_hd_polygon(
         round(ty),
         hd_style(shape_style),
     );
-    emit_hd_drawable(s, &drawable, false, &fill, &stroke, &sw);
+    emit_hd_drawable(s, &drawable, false, &fill, &stroke, &sw, &dash);
     s.push_str("</g>");
 }
 
@@ -2294,6 +2310,7 @@ fn emit_rough_drawable(
         Some(pal.node_bkg),
         pal.node_border,
         "1.3",
+        "0 0",
     );
 }
 
@@ -2302,6 +2319,7 @@ fn emit_rough_drawable(
 /// which case its `d` is empty — matching rough.js, which still emits the element
 /// whenever `options.fill` is set); when `None`, no fill element is emitted
 /// (rough.js creates none for `fill: "none"`). `sw` is the stroke-width attribute.
+#[allow(clippy::too_many_arguments)]
 fn emit_drawable(
     s: &mut String,
     drawable: &roughr::Drawable,
@@ -2310,6 +2328,7 @@ fn emit_drawable(
     fill: Option<&str>,
     stroke: &str,
     sw: &str,
+    dash: &str,
 ) {
     if let Some(fc) = fill {
         let fill_d = drawable.fill_path(None);
@@ -2336,7 +2355,7 @@ fn emit_drawable(
     let stroke_d = drawable.stroke_path(None);
     let _ = write!(
         s,
-        r##"<path d="{stroke_d}" stroke="{stroke}" stroke-width="{sw}" fill="none" stroke-dasharray="0 0"{st}/>"##,
+        r##"<path d="{stroke_d}" stroke="{stroke}" stroke-width="{sw}" fill="none" stroke-dasharray="{dash}"{st}/>"##,
     );
 }
 
