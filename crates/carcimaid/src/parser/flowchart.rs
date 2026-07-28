@@ -309,6 +309,12 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, String) {
         }
     }
     let t = unquote(body).to_string();
+    // No `id[Title]` split, so the parser hands `addSubGraph` the same token for
+    // both. mermaid then treats a title containing whitespace as "no id given"
+    // and synthesises one — a multi-word title is never usable as a node id.
+    if t.contains(char::is_whitespace) {
+        return (format!("subGraph{index}"), t);
+    }
     (t.clone(), t)
 }
 
@@ -657,6 +663,10 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
     let idx = if let Some(idx) = chart.node_index(&id) {
         if let Some(label) = label {
             chart.nodes[idx].label = label;
+        }
+        // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
+        // retargets the shape without touching the label.
+        if let Some(shape) = shape {
             chart.nodes[idx].shape = shape;
         }
         // A node belongs to the first subgraph whose block references it, even
@@ -670,7 +680,7 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
         chart.nodes.push(Node {
             id,
             label,
-            shape,
+            shape: shape.unwrap_or(NodeShape::Rectangle),
             subgraph: current,
             classes: Vec::new(),
             styles: Vec::new(),
@@ -774,8 +784,8 @@ fn map_shape(name: &str) -> NodeShape {
 
 /// Parse the body of a v11 `@{ … }` node-metadata block, e.g.
 /// `shape: datastore, label: "Datastore"`, into (shape, optional label).
-fn parse_at_metadata(inner: &str) -> (NodeShape, Option<String>) {
-    let mut shape = NodeShape::Rectangle;
+fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<String>) {
+    let mut shape = None;
     let mut label = None;
     let mut cur = String::new();
     let mut in_quote = false;
@@ -795,7 +805,7 @@ fn parse_at_metadata(inner: &str) -> (NodeShape, Option<String>) {
         if let Some((k, v)) = part.split_once(':') {
             let v = unquote(v.trim());
             match k.trim() {
-                "shape" => shape = map_shape(v),
+                "shape" => shape = Some(map_shape(v)),
                 "label" | "title" => label = Some(v.to_string()),
                 _ => {}
             }
@@ -804,8 +814,10 @@ fn parse_at_metadata(inner: &str) -> (NodeShape, Option<String>) {
     (shape, label)
 }
 
-/// Parse an endpoint token into (id, shape, optional label).
-fn parse_endpoint(endpoint: &str) -> (String, NodeShape, Option<String>, Option<String>) {
+/// Parse an endpoint token into (id, shape, optional label). The shape is
+/// `None` when the token carries no shape spec (a bare `A`, or an `@{…}` block
+/// without a `shape:` key) — a later mention must not reset an earlier shape.
+fn parse_endpoint(endpoint: &str) -> (String, Option<NodeShape>, Option<String>, Option<String>) {
     let (endpoint, class) = split_class(endpoint.trim());
     // mermaid v11 `id@{ shape: …, label: "…" }` node-metadata syntax.
     if let Some(at) = endpoint.find("@{") {
@@ -823,13 +835,18 @@ fn parse_endpoint(endpoint: &str) -> (String, NodeShape, Option<String>, Option<
         if endpoint.ends_with(']') && !endpoint[..gt].contains(['[', '(', '{']) {
             let id = endpoint[..gt].trim().to_string();
             let inner = &endpoint[gt + 1..endpoint.len() - 1];
-            return (id, NodeShape::Odd, Some(unquote(inner).to_string()), class);
+            return (
+                id,
+                Some(NodeShape::Odd),
+                Some(unquote(inner).to_string()),
+                class,
+            );
         }
     }
     // Find where the shape bracket (if any) begins.
     let open = endpoint.find(['[', '(', '{']);
     let Some(open) = open else {
-        return (endpoint.to_string(), NodeShape::Rectangle, None, class);
+        return (endpoint.to_string(), None, None, class);
     };
 
     let id = endpoint[..open].trim().to_string();
@@ -864,10 +881,10 @@ fn parse_endpoint(endpoint: &str) -> (String, NodeShape, Option<String>, Option<
         (NodeShape::Rhombus, inner)
     } else {
         // Unbalanced/unknown bracketing — treat the whole token as an id.
-        return (endpoint.to_string(), NodeShape::Rectangle, None, class);
+        return (endpoint.to_string(), None, None, class);
     };
 
-    (id, shape, Some(unquote(inner).to_string()), class)
+    (id, Some(shape), Some(unquote(inner).to_string()), class)
 }
 
 /// Strip a single pair of surrounding double quotes from a label, if present.

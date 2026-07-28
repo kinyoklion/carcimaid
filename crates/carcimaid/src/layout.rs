@@ -118,6 +118,9 @@ pub struct PlacedEdge {
     /// Arrowhead type at the `from`/`to` ends.
     pub arrow_start: crate::ir::ArrowType,
     pub arrow_end: crate::ir::ArrowType,
+    /// The edge's line style (solid/dotted/thick), which selects its
+    /// `edge-thickness-*`/`edge-pattern-*` classes.
+    pub edge_style: crate::ir::EdgeStyle,
     /// Dagre-computed label position (center), if the edge has a label.
     pub label_pos: Option<(f64, f64)>,
     /// Inline `style` for the edge path (resolved from `linkStyle`), or empty.
@@ -516,23 +519,13 @@ fn layout_scope(
     if let Some(o) = owner {
         g.set_node(format!("c{o}"), Some(NodeLabel::default()));
     }
-    for (n, node) in chart.nodes.iter().enumerate() {
-        if node.subgraph_ref.is_some() {
-            continue; // stands in for a subgraph; the cluster node carries it
-        }
-        if home_node(chart, ext, n) == owner {
-            let (w, h) = sizes[n];
-            g.set_node(
-                format!("n{n}"),
-                Some(NodeLabel {
-                    width: w,
-                    height: h,
-                    ..Default::default()
-                }),
-            );
-        }
-    }
-    for s in 0..chart.subgraphs.len() {
+    // Add subgraph cluster nodes *before* the plain nodes, in reverse definition
+    // order — matching mermaid's flowchart renderer, which sets subgraph nodes
+    // first (looping `subGraphs` from the end) and then the vertices. dagre's
+    // initial ordering breaks rank ties by insertion order, so this decides the
+    // cross-axis stacking of disconnected pieces (e.g. an edge-less subgraph
+    // sits *before* the connected chain, not after it).
+    for s in (0..chart.subgraphs.len()).rev() {
         if home_sg(chart, ext, s) != owner {
             continue;
         }
@@ -548,6 +541,22 @@ fn layout_scope(
             );
         } else {
             g.set_node(format!("c{s}"), Some(NodeLabel::default()));
+        }
+    }
+    for (n, node) in chart.nodes.iter().enumerate() {
+        if node.subgraph_ref.is_some() {
+            continue; // stands in for a subgraph; the cluster node carries it
+        }
+        if home_node(chart, ext, n) == owner {
+            let (w, h) = sizes[n];
+            g.set_node(
+                format!("n{n}"),
+                Some(NodeLabel {
+                    width: w,
+                    height: h,
+                    ..Default::default()
+                }),
+            );
         }
     }
     // Compound parent of a member: its enclosing subgraph when that is this
@@ -816,6 +825,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                 points: points.clone(),
                 arrow_start: e.arrow_start,
                 arrow_end: e.arrow_end,
+                edge_style: e.style,
                 label_pos,
                 style,
                 stroke,

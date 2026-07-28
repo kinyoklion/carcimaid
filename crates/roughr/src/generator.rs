@@ -319,9 +319,23 @@ fn merged_shape(input: Vec<Op>) -> Vec<Op> {
 }
 
 /// Flatten an SVG path `d` into polylines (one per subpath), sampling cubic
-/// beziers with a fixed subdivision. Used only to feed the fill routines.
+/// beziers into short line segments. Used only to feed the fill routines.
+///
+/// The subdivision must be fine enough that the flattened boundary is smooth
+/// where the hachure scan-lines cross it: a coarse polyline's facets make the
+/// rotated scan-line fill drop segments, tearing the hachure with vertical
+/// white gaps (visible on the cylinder silhouette, whose top/bottom are
+/// half-ellipse arcs). A *fixed* step count can't do this — a large arc still
+/// facets coarsely — so we sample adaptively, ~1 segment per `SEG_LEN` px of
+/// (control-polygon-estimated) curve length, like rough.js's distance-based
+/// `pointsOnPath` sampler.
 fn flatten_path(d: &str) -> Vec<Vec<Point>> {
-    const STEPS: usize = 16;
+    // Target segment length in px; must stay well under the hachure gap (~5px)
+    // so no scan-line straddles a single facet. Clamped so tiny curves keep a
+    // smooth minimum and huge ones don't explode the edge count.
+    const SEG_LEN: f64 = 2.0;
+    const MIN_STEPS: usize = 16;
+    const MAX_STEPS: usize = 512;
     let segs = normalize(&absolutize(&parse_path(d)));
     let mut sets: Vec<Vec<Point>> = Vec::new();
     let mut cur: Vec<Point> = Vec::new();
@@ -347,8 +361,13 @@ fn flatten_path(d: &str) -> Vec<Vec<Point>> {
                 let c1 = [dd[0], dd[1]];
                 let c2 = [dd[2], dd[3]];
                 let p3 = [dd[4], dd[5]];
-                for s in 1..=STEPS {
-                    let t = s as f64 / STEPS as f64;
+                // Control-polygon length is a cheap upper bound on the arc
+                // length; one segment per SEG_LEN px of it keeps facets short
+                // regardless of the curve's absolute size.
+                let poly_len = dist(p0, c1) + dist(c1, c2) + dist(c2, p3);
+                let steps = ((poly_len / SEG_LEN).ceil() as usize).clamp(MIN_STEPS, MAX_STEPS);
+                for s in 1..=steps {
+                    let t = s as f64 / steps as f64;
                     cur.push(cubic_point(p0, c1, c2, p3, t));
                 }
                 current = p3;
@@ -364,6 +383,12 @@ fn flatten_path(d: &str) -> Vec<Vec<Point>> {
         sets.push(cur);
     }
     sets
+}
+
+fn dist(a: Point, b: Point) -> f64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    (dx * dx + dy * dy).sqrt()
 }
 
 fn cubic_point(p0: Point, c1: Point, c2: Point, p3: Point, t: f64) -> Point {

@@ -230,11 +230,16 @@ pub struct PlacedMessage {
 }
 
 /// The widest line width of a `<br>`-separated label at `font`.
+///
+/// Sequence diagrams go through mermaid's `calculateTextDimensions`, which
+/// folds the per-line `getBBox()` widths with
+/// `dim.width = Math.round(Math.max(dim.width, bBox.width))` — so unlike the
+/// flowchart path the result is rounded to whole pixels, once per line.
 fn label_width(text: &str, font: f64) -> f64 {
     split_lines(text)
         .iter()
-        .map(|l| text::measure_width(l, font))
-        .fold(0.0_f64, f64::max)
+        .map(|l| text::measure_width_hinted(l, font))
+        .fold(0.0_f64, |acc, w| acc.max(w).round())
 }
 
 /// Split a label on `<br>`/`<br/>` and newlines into display lines.
