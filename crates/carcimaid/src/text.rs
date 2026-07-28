@@ -60,9 +60,20 @@ fn measure(text: &str, font_size: f64, hinted: bool) -> f64 {
     let face = face();
     let upem = face.units_per_em() as f64;
     let scale = font_size / upem;
-    // JS `Math.round`: halves go up, unlike Rust's round-half-away-from-zero
-    // (the two differ only for negative halves, which kerning can produce).
-    let snap = |v: f64| if hinted { (v + 0.5).floor() } else { v };
+    // Whole-pixel snapping goes through 26.6 fixed point the way FreeType does:
+    // the scaled advance is first rounded to a 1/64px grid, then `FT_PIX_ROUND`
+    // (add 32, truncate to a multiple of 64) takes it to a whole pixel. The two
+    // steps are not the same as rounding once — an advance of 8.4921875px
+    // (`?`) becomes 543.5/64, rounds *up* to 544/64 = 8.5, and so lands on 9px
+    // rather than the 8px a single round would give. `K` is the other glyph in
+    // ASCII where this shows.
+    let snap = |v: f64| {
+        if hinted {
+            (((v * 64.0 + 0.5).floor() + 32.0) / 64.0).floor()
+        } else {
+            v
+        }
+    };
     let mut pen: f64 = 0.0;
     let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
     let mut prev: Option<ttf_parser::GlyphId> = None;
