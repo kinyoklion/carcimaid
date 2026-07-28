@@ -377,11 +377,10 @@ fn render_scope(
     s.push_str("</g>");
 
     s.push_str(r#"<g class="nodes">"#);
-    for node in nodes.iter().filter(|n| n.home == owner) {
-        render_node(s, node, roughness, pal);
-    }
-    // Nested extracted subgraphs belonging to this scope (clusters are pre-sorted
-    // into mermaid's render order).
+    // Nested extracted subgraphs come *first*: mermaid walks `graph.nodes()` in
+    // dagre insertion order and its renderer registers cluster nodes ahead of
+    // the plain vertices, so each nested `g.root` lands before its siblings.
+    // (Clusters are pre-sorted into mermaid's reverse-definition order.)
     for cluster in clusters.iter().filter(|c| c.extracted && c.home == owner) {
         render_scope(
             s,
@@ -394,6 +393,9 @@ fn render_scope(
             roughness,
             pal,
         );
+    }
+    for node in nodes.iter().filter(|n| n.home == owner) {
+        render_node(s, node, roughness, pal);
     }
     s.push_str("</g>");
 
