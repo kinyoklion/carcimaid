@@ -21,9 +21,10 @@ pub fn colored_point(id: &str, side: &str, color: &str) -> String {
     } else {
         ("5", "M 0 0 L 10 5 L 0 10 z")
     };
+    let slug = color_slug(color);
     format!(
         concat!(
-            r#"<marker id="{id}_flowchart-v2-point{side}_{color}" class="marker flowchart-v2" "#,
+            r#"<marker id="{id}_flowchart-v2-point{side}_{slug}" class="marker flowchart-v2" "#,
             r#"viewBox="0 0 10 10" refX="{refx}" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" "#,
             r#"markerHeight="8" orient="auto"><path d="{d}" class="arrowMarkerPath" "#,
             r#"style="stroke-width: 1; stroke-dasharray: 1, 0;" stroke="{color}" fill="{color}"/></marker>"#,
@@ -31,9 +32,21 @@ pub fn colored_point(id: &str, side: &str, color: &str) -> String {
         id = id,
         side = side,
         color = color,
+        slug = slug,
         refx = refx,
         d = d,
     )
+}
+
+/// The colour as it appears inside a marker `id`. mermaid builds the id from the
+/// stroke colour with every non-alphanumeric character replaced by `_`, so
+/// `#D50000` becomes `_D50000` — an `id` may not contain `#`, which would make
+/// the `url(#…)` reference unresolvable.
+pub fn color_slug(color: &str) -> String {
+    color
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
 }
 
 const TEMPLATE: &str = concat!(

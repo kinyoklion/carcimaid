@@ -309,6 +309,12 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, String) {
         }
     }
     let t = unquote(body).to_string();
+    // No `id[Title]` split, so the parser hands `addSubGraph` the same token for
+    // both. mermaid then treats a title containing whitespace as "no id given"
+    // and synthesises one — a multi-word title is never usable as a node id.
+    if t.contains(char::is_whitespace) {
+        return (format!("subGraph{index}"), t);
+    }
     (t.clone(), t)
 }
 

@@ -2803,7 +2803,7 @@ fn marker_ref(side: &str, kind: ArrowType, color: Option<&str>) -> String {
         return String::new();
     };
     let suffix = match (kind, color) {
-        (ArrowType::Point, Some(c)) => format!("_{c}"),
+        (ArrowType::Point, Some(c)) => format!("_{}", markers::color_slug(c)),
         _ => String::new(),
     };
     let attr = if side == "Start" {
