@@ -608,40 +608,44 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(node.height),
             );
         }
-        NodeShape::RoundedRectangle | NodeShape::Stadium if is_hand_drawn(roughness) => {
-            let is_stadium = matches!(node.shape, NodeShape::Stadium);
-            let r = if is_stadium { hh } else { 5.0 };
-            let d = rounded_rect_path(-hw, -hh, node.width, node.height, r);
+        // The stadium is *not* a `<rect rx>` in either look: mermaid's `stadium`
+        // shape samples a point list and hands it to rough.js (roughness 0 for
+        // the classic look), so the oracle DOM is a
+        // `<g class="basic label-container outer-path">` holding the fill +
+        // stroke paths. Only the rounded rectangle stays a `<rect>`.
+        NodeShape::Stadium => {
+            let d = stadium_path(node.width, node.height);
             let o = rough_options(roughness, pal);
             let drawable = roughr::Generator::new().path(&d, &o);
-            // The stadium (pill) carries mermaid's `outer-path` class and no
-            // `style` attr; the rounded rectangle carries `style` and no
-            // `outer-path` — matching the oracle DOM.
-            if is_stadium {
-                s.push_str(r#"<g class="basic label-container outer-path">"#);
-            } else {
-                let _ = write!(
-                    s,
-                    r#"<g class="basic label-container"{}>"#,
-                    hd_style(&node.shape_style)
-                );
-            }
+            s.push_str(r#"<g class="basic label-container outer-path">"#);
+            emit_look_drawable(
+                s,
+                &drawable,
+                false,
+                &st,
+                roughness,
+                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
+            );
+            s.push_str("</g>");
+        }
+        NodeShape::RoundedRectangle if is_hand_drawn(roughness) => {
+            let d = rounded_rect_path(-hw, -hh, node.width, node.height, 5.0);
+            let o = rough_options(roughness, pal);
+            let drawable = roughr::Generator::new().path(&d, &o);
+            let _ = write!(
+                s,
+                r#"<g class="basic label-container"{}>"#,
+                hd_style(&node.shape_style)
+            );
             emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
-        NodeShape::RoundedRectangle | NodeShape::Stadium => {
-            let rx = if matches!(node.shape, NodeShape::Stadium) {
-                hh
-            } else {
-                5.0
-            };
+        NodeShape::RoundedRectangle => {
             let _ = write!(
                 s,
-                r#"<rect class="basic label-container"{st} x="{}" y="{}" rx="{}" ry="{}" width="{}" height="{}"/>"#,
+                r#"<rect class="basic label-container"{st} x="{}" y="{}" rx="5" ry="5" width="{}" height="{}"/>"#,
                 round(-hw),
                 round(-hh),
-                round(rx),
-                round(rx),
                 round(node.width),
                 round(node.height),
             );
@@ -1097,7 +1101,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1189,7 +1192,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1217,7 +1219,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1243,7 +1244,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1280,7 +1280,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1401,7 +1400,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1431,7 +1429,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1471,7 +1468,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1694,7 +1690,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1734,7 +1729,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1899,7 +1893,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -1933,7 +1926,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &st,
                 roughness,
                 (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-                pal,
             );
             s.push_str("</g>");
         }
@@ -2412,10 +2404,31 @@ fn cylinder_silhouette(ry: f64, rx: f64, w: f64, body_h: f64) -> String {
 
 /// An SVG rounded-rectangle path `d`, used by the hand-drawn rounded rectangle
 /// and stadium (which is a rounded rect with `r = height/2`).
+/// mermaid's `stadium` outline: the two straight edges plus a 50-point sample of
+/// each semicircular end cap (`generateCirclePoints`), joined by
+/// `createPathFromPoints`. It deliberately does *not* reuse
+/// `createRoundedRectPathD` — rough.js sketches one segment per sampled point,
+/// so the caps come out as ~100 short strokes rather than two long arcs, and the
+/// resulting `d` (in both looks) is nothing like a rounded rectangle's.
+fn stadium_path(w: f64, h: f64) -> String {
+    let (hw, hh) = (w / 2.0, h / 2.0);
+    let r = hh;
+    let mut pts: Vec<[f64; 2]> = vec![[-hw + r, -hh], [hw - r, -hh]];
+    pts.extend(generate_circle_points_pos(hw - r, 0.0, r, 50, -90.0, 90.0));
+    pts.push([hw - r, hh]);
+    pts.extend(generate_circle_points_pos(-hw + r, 0.0, r, 50, 90.0, 270.0));
+    path_from_points(&pts)
+}
+
 fn rounded_rect_path(x: f64, y: f64, w: f64, h: f64, r: f64) -> String {
+    // Same command sequence and start point as mermaid's `createRoundedRectPathD`
+    // — it starts on the *top edge* after the corner radius and runs clockwise.
+    // rough.js samples the path in order, so a different start point (or winding)
+    // yields a different `d` even at roughness 0.
     format!(
-        "M{x},{yr} A{r},{r} 0 0 1 {xr},{y} L{xwr},{y} A{r},{r} 0 0 1 {xw},{yr} \
-         L{xw},{yhr} A{r},{r} 0 0 1 {xwr},{yh} L{xr},{yh} A{r},{r} 0 0 1 {x},{yhr} Z",
+        "M{xr},{y} H{xwr} A{r},{r} 0 0 1 {xw},{yr} V{yhr} \
+         A{r},{r} 0 0 1 {xwr},{yh} H{xr} A{r},{r} 0 0 1 {x},{yhr} V{yr} \
+         A{r},{r} 0 0 1 {xr},{y} Z",
         x = round(x),
         y = round(y),
         r = round(r),
@@ -2428,16 +2441,16 @@ fn rounded_rect_path(x: f64, y: f64, w: f64, h: f64, r: f64) -> String {
     )
 }
 
-/// Emit a node-fill drawable choosing colours by look. In the hand-drawn look
-/// the hachure lines take the node's fill colour and the outline its stroke
-/// colour, baked directly into the paths (matching mermaid); the classic look
-/// keeps the theme colours plus the inline `style` (via [`emit_rough_drawable`]).
+/// Emit a node-fill drawable choosing colours by look. Both looks bake the
+/// node's own fill/stroke/stroke-width into the rough paths — mermaid's
+/// `userNodeOverrides` feeds them to rough.js for *every* shape regardless of
+/// look. The looks differ only in the inline `style` attribute: mermaid's shape
+/// handlers guard it with `if (cssStyles && node.look !== 'handDrawn')`, so the
+/// classic look repeats the declarations as a `style` attr and the hand-drawn
+/// look carries none.
 ///
-/// For an *unstyled* node the two are identical (both resolve to the theme node
-/// colours, width `1.3`, dash `0 0`), so only *styled* hand-drawn nodes change:
-/// previously the inline `style`'s `stroke:` recoloured every hachure line to
-/// the border colour, so a shape read as a dense solid fill instead of a light
-/// hatched one.
+/// For an *unstyled* node both branches resolve to the theme node colours,
+/// width `1.3`, dash `0 0`, so only *styled* nodes are affected.
 #[allow(clippy::too_many_arguments)]
 fn emit_look_drawable(
     s: &mut String,
@@ -2446,12 +2459,11 @@ fn emit_look_drawable(
     st: &str,
     roughness: f64,
     hd: (&str, &str, &str, &str),
-    pal: &Palette,
 ) {
     if is_hand_drawn(roughness) {
         emit_hd_drawable(s, drawable, evenodd, hd.0, hd.1, hd.2, hd.3);
     } else {
-        emit_rough_drawable(s, drawable, evenodd, st, pal);
+        emit_drawable(s, drawable, evenodd, st, Some(hd.0), hd.1, hd.2, hd.3);
     }
 }
 
