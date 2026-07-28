@@ -19,27 +19,92 @@ fn face() -> &'static Face<'static> {
     FACE.get_or_init(|| Face::parse(FONT, 0).expect("vendored DejaVuSans.ttf is valid"))
 }
 
-/// Advance width of `text` rendered at `font_size` px, in px.
+/// Width of `text` rendered at `font_size` px, in px — what mermaid reads off
+/// the laid-out label with `getBBox()`.
 ///
-/// This sums per-glyph horizontal advances (no kerning); DejaVu Sans applies
-/// kerning via GPOS which Chromium honours, but for the short Latin labels in
-/// flowcharts the difference is sub-pixel and within the comparison tolerance.
+/// This is *not* the advance sum. Chromium's SVG text bounding box is the union
+/// of the advance box `[0, total_advance]` with each glyph's raster bounds, and
+/// the raster bounds are grid-fitted: FreeType floors the glyph's `xMin` and
+/// ceils its `xMax` to whole pixels *before* the glyph is placed at its (still
+/// fractional) pen position. Two consequences, both visible in the oracle:
+///
+/// * A label starting with `T` is 1px wider than its advances, because `T`'s
+///   ink starts 6 font units left of the origin and that floors to a whole
+///   pixel. Likewise a trailing `f` or `k`, whose ink overshoots the advance.
+/// * Interior glyphs never matter — their grid-fitted box stays inside the
+///   advance box — so only the ends of the run move the width.
+///
+/// Finally Chromium reports the result in 26.6 fixed point, so the width is
+/// rounded up to a multiple of 1/64 px.
+///
+/// Pair kerning is applied too (HarfBuzz honours DejaVu Sans's kern pairs, and
+/// `Ta` alone is -2.65px at 16px).
 pub fn measure_width(text: &str, font_size: f64) -> f64 {
+    measure(text, font_size, false)
+}
+
+/// Like [`measure_width`], but with each advance and kern value rounded to a
+/// whole pixel first.
+///
+/// mermaid measures sequence-diagram text with `utils.calculateTextDimensions`,
+/// which lays the `<text>` out in a throwaway `<svg>` appended to `document.body`
+/// rather than inside the diagram. Chromium shapes that one with integer
+/// advances (no subpixel text positioning), so `i` measures 4px rather than
+/// 4.445px and the `Tw` kern lands on -3px rather than -2.648px. The ink
+/// grid-fitting is the same, so a leading `T` still adds its 1px.
+pub fn measure_width_hinted(text: &str, font_size: f64) -> f64 {
+    measure(text, font_size, true)
+}
+
+fn measure(text: &str, font_size: f64, hinted: bool) -> f64 {
     let face = face();
     let upem = face.units_per_em() as f64;
     let scale = font_size / upem;
-    let mut total: f64 = 0.0;
+    // JS `Math.round`: halves go up, unlike Rust's round-half-away-from-zero
+    // (the two differ only for negative halves, which kerning can produce).
+    let snap = |v: f64| if hinted { (v + 0.5).floor() } else { v };
+    let mut pen: f64 = 0.0;
+    let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
+    let mut prev: Option<ttf_parser::GlyphId> = None;
     for ch in text.chars() {
-        let advance = match face.glyph_index(ch).and_then(|g| face.glyph_hor_advance(g)) {
+        let glyph = face.glyph_index(ch);
+        if let (Some(l), Some(r)) = (prev, glyph) {
+            pen += snap(kerning(l, r) as f64 * scale);
+        }
+        let advance = match glyph.and_then(|g| face.glyph_hor_advance(g)) {
             Some(a) => a as f64,
             // Glyphs DejaVu lacks (notably CJK) render full-width (1em) in the
             // fonts the mermaid CLI falls back to (Noto Sans CJK), so measure
             // them as one em rather than a space.
             None => upem,
         };
-        total += advance;
+        if let Some(bbox) = glyph.and_then(|g| face.glyph_bounding_box(g)) {
+            lo = lo.min(pen + (bbox.x_min as f64 * scale).floor());
+            hi = hi.max(pen + (bbox.x_max as f64 * scale).ceil());
+        }
+        pen += snap(advance * scale);
+        prev = glyph;
     }
-    total * scale
+    hi = hi.max(pen);
+    ((hi - lo) * 64.0).ceil() / 64.0
+}
+
+/// Pair kerning between two glyphs, in font units.
+///
+/// DejaVu Sans carries both a legacy `kern` table and a GPOS `kern` feature with
+/// the same pair values, so the simpler `kern` table reproduces what HarfBuzz
+/// resolves for these labels. Cross-stream (vertical) and variable subtables are
+/// skipped; the rest accumulate, per the OpenType `kern` spec.
+fn kerning(left: ttf_parser::GlyphId, right: ttf_parser::GlyphId) -> i16 {
+    let Some(table) = face().tables().kern else {
+        return 0;
+    };
+    table
+        .subtables
+        .into_iter()
+        .filter(|s| s.horizontal && !s.variable)
+        .filter_map(|s| s.glyphs_kerning(left, right))
+        .sum()
 }
 
 /// mermaid's default flowchart label wrapping width (config `wrappingWidth`).
