@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.5](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.4...carcimaid-v0.1.5) (2026-07-28)
+
+### Features
+
+* match the oracle's text metrics, stadium shape, and edge styles (#5) ([#5](https://github.com/kinyoklion/carcimaid/issues/5))
+
 ## [0.1.4](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.3...carcimaid-v0.1.4) (2026-07-10)
 
 ### Features
