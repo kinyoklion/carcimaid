@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.5...carcimaid-v0.1.6) (2026-12-07)
+
+### Bug Fixes
+
+* omit dimensionless placeholder rects from flowchart SVG (#8) ([#8](https://github.com/kinyoklion/carcimaid/issues/8)) ([#7](https://github.com/kinyoklion/carcimaid/issues/7))
+
 ## [0.1.5](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.4...carcimaid-v0.1.5) (2026-07-28)
 
 ### Features
