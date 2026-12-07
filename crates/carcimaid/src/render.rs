@@ -474,7 +474,9 @@ fn render_cluster(s: &mut String, cluster: &PlacedCluster, roughness: f64, pal: 
         round(label_x),
         round(y),
     );
-    s.push_str(r#"<rect class="background" style="stroke: none"/>"#);
+    // mermaid also emits a dimensionless `<rect class="background">` here; it
+    // draws nothing and SVG consumers warn about it, so we omit it (the
+    // compliance diff drops such rects from the oracle side too).
     render_text(s, Some(&cluster.title), false, "");
     s.push_str("</g></g></g>");
 }
@@ -540,11 +542,14 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     // `color:` rewritten to `fill:` (see render_text), matching mermaid.
     let _ = write!(
         s,
-        r#"<g class="label"{} transform="translate(0, {})"><rect/><g>"#,
+        r#"<g class="label"{} transform="translate(0, {})"><g>"#,
         style_attr(&node.label_style),
         round(-block_h / 2.0),
     );
-    s.push_str(r#"<rect class="background" style="stroke: none"/>"#);
+    // mermaid's label also carries a bare `<rect/>` placeholder and a
+    // dimensionless `<rect class="background">`. Neither draws anything and
+    // SVG consumers (e.g. usvg) warn about width-less rects, so both are
+    // omitted (the compliance diff drops them from the oracle side too).
     render_text(s, Some(&node.label), false, &node.label_style);
     s.push_str("</g></g></g>");
 }
@@ -3084,14 +3089,16 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
             s.push_str("</g></g></g>");
         }
         None => {
-            // Unlabelled: an empty g.edgeLabel plus a sibling g holding only the
-            // background rect — exactly what mermaid emits.
+            // Unlabelled: an empty g.edgeLabel. mermaid adds a sibling g holding
+            // only a dimensionless background rect; it draws nothing and SVG
+            // consumers warn about it, so it is omitted (the compliance diff
+            // drops it from the oracle side too).
             let _ = write!(
                 s,
                 r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
             );
             render_text(s, None, true, "");
-            s.push_str(r#"</g></g><g><rect class="background" style="stroke: none"/></g>"#);
+            s.push_str("</g></g>");
         }
     }
 }
@@ -3277,6 +3284,24 @@ mod tests {
     /// The root tag up to and including the first `>`.
     fn root_tag(svg: &str) -> &str {
         &svg[..svg.find('>').unwrap() + 1]
+    }
+
+    #[test]
+    fn emits_no_dimensionless_rects() {
+        // A rect without width/height draws nothing, and SVG consumers such as
+        // usvg warn about every one (issue #7): node labels, unlabelled edges,
+        // and cluster titles must not emit mermaid's placeholder rects.
+        let svg = render_to_svg(
+            "flowchart LR\n subgraph S[Group]\n A[one] --> B{two}\n end\n B -- yes --> C[three]",
+        )
+        .unwrap();
+        for rect in svg.split("<rect").skip(1) {
+            let tag = &rect[..rect.find('>').unwrap()];
+            assert!(
+                tag.contains("width=") && tag.contains("height="),
+                "dimensionless rect: <rect{tag}>"
+            );
+        }
     }
 
     #[test]
