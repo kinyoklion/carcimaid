@@ -40,7 +40,22 @@ fn convert(node: roxmltree::Node) -> El {
     let mut children = Vec::new();
     for child in node.children() {
         if child.is_element() {
-            children.push(convert(child));
+            if is_dimensionless_rect(child) {
+                continue;
+            }
+            let el = convert(child);
+            // A bare `<g>` left empty only because its dimensionless rects were
+            // dropped (mermaid's unlabelled-edge `<g><rect class="background"/></g>`)
+            // goes too, so both sides normalize to the same tree.
+            if el.tag == "g"
+                && el.attrs.is_empty()
+                && el.children.is_empty()
+                && el.text.is_empty()
+                && child.children().any(|c| c.is_element())
+            {
+                continue;
+            }
+            children.push(el);
         } else if child.is_text() {
             if let Some(t) = child.text() {
                 let t = t.trim();
@@ -59,6 +74,14 @@ fn convert(node: roxmltree::Node) -> El {
         text,
         children,
     }
+}
+
+/// A `<rect>` with no `width` or no `height`: it draws nothing. mermaid emits
+/// several of these as label placeholders; carcimaid omits them (SVG consumers
+/// such as usvg warn about each one), so they are dropped from both trees.
+fn is_dimensionless_rect(node: roxmltree::Node) -> bool {
+    node.tag_name().name() == "rect"
+        && (node.attribute("width").is_none() || node.attribute("height").is_none())
 }
 
 impl El {
@@ -639,9 +662,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dimensionless_rects_are_ignored() {
+        let oracle = parse(
+            r#"<svg><g class="label"><rect/><g><rect class="background" style="stroke: none"/><text>A</text></g></g><g class="edgeLabel"/><g><rect class="background" style="stroke: none"/></g><rect width="4" height="2"/></svg>"#,
+        )
+        .unwrap();
+        let ours =
+            parse(r#"<svg><g class="label"><g><text>A</text></g></g><g class="edgeLabel"/><rect width="4" height="2"/></svg>"#)
+                .unwrap();
+        assert_eq!(oracle, ours);
+        assert!(compare(&oracle, &ours, &Options::default()).is_match());
+    }
+
+    #[test]
     fn identical_trees_match() {
-        let a = parse(r#"<svg><g><rect x="1" y="2"/></g></svg>"#).unwrap();
-        let b = parse(r#"<svg><g><rect x="1" y="2"/></g></svg>"#).unwrap();
+        let a = parse(r#"<svg><g><rect x="1" y="2" width="5" height="5"/></g></svg>"#).unwrap();
+        let b = parse(r#"<svg><g><rect x="1" y="2" width="5" height="5"/></g></svg>"#).unwrap();
         let report = compare(&a, &b, &Options::default());
         assert!(report.is_match(), "{:?}", report.differences);
         assert!((report.tag_similarity - 1.0).abs() < 1e-9);
@@ -649,8 +685,8 @@ mod tests {
 
     #[test]
     fn numeric_tolerance_applies() {
-        let a = parse(r#"<svg><rect x="10.0" y="20.0"/></svg>"#).unwrap();
-        let b = parse(r#"<svg><rect x="10.4" y="20.3"/></svg>"#).unwrap();
+        let a = parse(r#"<svg><rect x="10.0" y="20.0" width="5" height="5"/></svg>"#).unwrap();
+        let b = parse(r#"<svg><rect x="10.4" y="20.3" width="5" height="5"/></svg>"#).unwrap();
         let opts = Options {
             numeric_tolerance: 0.5,
             ..Options::default()
@@ -678,8 +714,9 @@ mod tests {
     fn inserted_child_does_not_cascade() {
         // Reference has an extra <title> before the shared <g>; the <g> and its
         // contents must still align (no cascade of tag mismatches).
-        let a = parse(r#"<svg><title>t</title><g><rect x="1"/></g></svg>"#).unwrap();
-        let b = parse(r#"<svg><g><rect x="1"/></g></svg>"#).unwrap();
+        let a = parse(r#"<svg><title>t</title><g><rect x="1" width="5" height="5"/></g></svg>"#)
+            .unwrap();
+        let b = parse(r#"<svg><g><rect x="1" width="5" height="5"/></g></svg>"#).unwrap();
         let report = compare(&a, &b, &Options::default());
         let kinds: Vec<_> = report.differences.iter().map(|d| &d.kind).collect();
         // Exactly one missing element (the title); the <g>/<rect> match cleanly.
