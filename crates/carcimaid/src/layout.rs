@@ -7,13 +7,14 @@
 //! sizes as input, this reproduces mermaid's node coordinates, edge waypoints,
 //! and overall dimensions. See `ATTRIBUTION.md` for the dagre/font references.
 
-use crate::ir::{Diagram, Direction, Flowchart, NodeShape};
+use crate::ir::{Diagram, Direction, Flowchart, LayoutEngine, NodeShape};
 use crate::Result;
 
 use dagre::graph::{Graph, GraphOptions};
 use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
+pub mod elk;
 pub mod sequence;
 
 /// A laid-out diagram: geometry plus enough of the model to render.
@@ -49,6 +50,9 @@ pub struct LaidOutFlowchart {
     /// coordinates are absolute, so the renderer subtracts this to get the
     /// group-relative coordinates mermaid emits. `(0,0)` for inline subgraphs.
     pub scope_offsets: Vec<(f64, f64)>,
+    /// The engine that produced this layout; ELK layouts render with mermaid's
+    /// ELK DOM (flat `subgraphs`/`nodes`/`edges` groups, rounded edges).
+    pub engine: LayoutEngine,
 }
 
 /// A subgraph cluster with concrete geometry (its bounding box).
@@ -133,6 +137,10 @@ pub struct PlacedEdge {
     pub label_color: Option<String>,
     /// The enclosing extracted subgraph (render scope), or `None` for the root.
     pub home: Option<usize>,
+    /// The counter in the edge id `L_<from>_<to>_<n>`: mermaid numbers the
+    /// first edge between two nodes 0 and each repeat `existing + 1` (so 0,
+    /// 2, 3, …).
+    pub id_counter: usize,
 }
 
 // --- mermaid layout parameters (its flowchart defaults). ---
@@ -150,7 +158,11 @@ const MARGIN: f64 = 8.0;
 /// Lay out a diagram.
 pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
     match diagram {
-        Diagram::Flowchart(f) => Ok(LaidOut::Flowchart(layout_flowchart(f))),
+        Diagram::Flowchart(f) => Ok(LaidOut::Flowchart(match f.layout {
+            LayoutEngine::Dagre => layout_flowchart(f),
+            LayoutEngine::Elk if !f.nodes.is_empty() => elk::layout_flowchart(f),
+            LayoutEngine::Elk => layout_flowchart(f),
+        })),
         Diagram::Sequence(s) => Ok(LaidOut::Sequence(sequence::layout(s))),
     }
 }
@@ -727,6 +739,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             acc_title: chart.acc_title.clone(),
             acc_descr: chart.acc_descr.clone(),
             scope_offsets: Vec::new(),
+            engine: chart.layout,
         };
     }
 
@@ -763,21 +776,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .iter()
         .map(|&(i, cx, cy)| {
             let (w, h) = sizes[i];
-            let n = &chart.nodes[i];
-            let st = crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true);
-            PlacedNode {
-                id: n.id.clone(),
-                label: n.label.clone(),
-                shape: n.shape,
-                cx,
-                cy,
-                width: w,
-                height: h,
-                home: home_node(chart, &ext, i),
-                shape_style: st.shape,
-                label_style: st.label,
-                classes: n.classes.clone(),
-            }
+            placed_node(chart, i, cx, cy, w, h, home_node(chart, &ext, i))
         })
         .collect();
     // PlacedEdge endpoints index into `nodes`, whose order follows scope traversal.
@@ -792,46 +791,20 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .map(|(i, points)| {
             let e = &chart.edges[*i];
             let label_pos = e.label.as_ref().map(|_| midpoint_by_length(points));
-            // Resolve linkStyle. The effective declarations are the global
-            // `linkStyle default` decls followed, for an edge with its own
-            // per-index linkStyle, by those decls plus `fill:none` (mermaid only
-            // adds fill:none to an edge's own style, not to the default). The
-            // last `stroke:`/`color:` win — stroke selects a colour-matched arrow
-            // marker, color paints the edge label.
-            let mut decls = chart.link_style_default.clone();
-            if !e.link_style.is_empty() {
-                decls.extend(e.link_style.iter().cloned());
-                decls.push("fill:none".into());
-            }
-            let stroke = decls
-                .iter()
-                .rev()
-                .find_map(|d| d.strip_prefix("stroke:").map(|v| v.trim().to_string()));
-            let label_color = decls
-                .iter()
-                .rev()
-                .find_map(|d| d.strip_prefix("color:").map(|v| v.trim().to_string()));
-            let style = decls.join(";");
-            let from_cluster = chart.nodes[e.from].subgraph_ref.is_some();
-            let to_cluster = chart.nodes[e.to].subgraph_ref.is_some();
-            PlacedEdge {
-                from: if from_cluster { 0 } else { node_at[e.from] },
-                to: if to_cluster { 0 } else { node_at[e.to] },
-                from_id: chart.nodes[e.from].id.clone(),
-                to_id: chart.nodes[e.to].id.clone(),
-                from_cluster,
-                to_cluster,
-                label: e.label.clone(),
-                points: points.clone(),
-                arrow_start: e.arrow_start,
-                arrow_end: e.arrow_end,
-                edge_style: e.style,
+            let mut pe = placed_edge(
+                chart,
+                *i,
+                points.clone(),
                 label_pos,
-                style,
-                stroke,
-                label_color,
-                home: endpoint_home(chart, &ext, e.from),
+                endpoint_home(chart, &ext, e.from),
+            );
+            if !pe.from_cluster {
+                pe.from = node_at[e.from];
             }
+            if !pe.to_cluster {
+                pe.to = node_at[e.to];
+            }
+            pe
         })
         .collect();
 
@@ -839,22 +812,10 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .clusters
         .iter()
         .map(|&(s, cx, cy, w, h)| {
-            let sg = &chart.subgraphs[s];
-            let st = crate::style::resolve(&chart.class_defs, &sg.classes, &sg.styles, false);
-            PlacedCluster {
-                id: sg.id.clone(),
-                title: sg.title.clone(),
-                cx,
-                cy,
-                width: w,
-                height: h,
-                sg_index: s,
-                extracted: ext[s],
-                home: home_sg(chart, &ext, s),
-                order: order[s],
-                shape_style: st.shape,
-                classes: sg.classes.clone(),
-            }
+            let mut c = placed_cluster(chart, s, cx, cy, w, h, order[s]);
+            c.extracted = ext[s];
+            c.home = home_sg(chart, &ext, s);
+            c
         })
         .collect();
 
@@ -903,6 +864,121 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         acc_title: chart.acc_title.clone(),
         acc_descr: chart.acc_descr.clone(),
         scope_offsets,
+        engine: LayoutEngine::Dagre,
+    }
+}
+
+/// A [`PlacedNode`] for chart node `i` (styles resolved) at the given box.
+fn placed_node(
+    chart: &Flowchart,
+    i: usize,
+    cx: f64,
+    cy: f64,
+    w: f64,
+    h: f64,
+    home: Option<usize>,
+) -> PlacedNode {
+    let n = &chart.nodes[i];
+    let st = crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true);
+    PlacedNode {
+        id: n.id.clone(),
+        label: n.label.clone(),
+        shape: n.shape,
+        cx,
+        cy,
+        width: w,
+        height: h,
+        home,
+        shape_style: st.shape,
+        label_style: st.label,
+        classes: n.classes.clone(),
+    }
+}
+
+/// A [`PlacedCluster`] for subgraph `s` (styles resolved) at the given box,
+/// laid out inline (not extracted) in the root scope.
+fn placed_cluster(
+    chart: &Flowchart,
+    s: usize,
+    cx: f64,
+    cy: f64,
+    w: f64,
+    h: f64,
+    order: usize,
+) -> PlacedCluster {
+    let sg = &chart.subgraphs[s];
+    let st = crate::style::resolve(&chart.class_defs, &sg.classes, &sg.styles, false);
+    PlacedCluster {
+        id: sg.id.clone(),
+        title: sg.title.clone(),
+        cx,
+        cy,
+        width: w,
+        height: h,
+        sg_index: s,
+        extracted: false,
+        home: None,
+        order,
+        shape_style: st.shape,
+        classes: sg.classes.clone(),
+    }
+}
+
+/// A [`PlacedEdge`] for chart edge `i` routed through `points`, with its
+/// `linkStyle` resolved. `from`/`to` are left at 0 for the caller to set.
+fn placed_edge(
+    chart: &Flowchart,
+    i: usize,
+    points: Vec<(f64, f64)>,
+    label_pos: Option<(f64, f64)>,
+    home: Option<usize>,
+) -> PlacedEdge {
+    let e = &chart.edges[i];
+    // Resolve linkStyle. The effective declarations are the global
+    // `linkStyle default` decls followed, for an edge with its own
+    // per-index linkStyle, by those decls plus `fill:none` (mermaid only
+    // adds fill:none to an edge's own style, not to the default). The
+    // last `stroke:`/`color:` win — stroke selects a colour-matched arrow
+    // marker, color paints the edge label.
+    let mut decls = chart.link_style_default.clone();
+    if !e.link_style.is_empty() {
+        decls.extend(e.link_style.iter().cloned());
+        decls.push("fill:none".into());
+    }
+    let stroke = decls
+        .iter()
+        .rev()
+        .find_map(|d| d.strip_prefix("stroke:").map(|v| v.trim().to_string()));
+    let label_color = decls
+        .iter()
+        .rev()
+        .find_map(|d| d.strip_prefix("color:").map(|v| v.trim().to_string()));
+    let style = decls.join(";");
+    let repeats = chart.edges[..i]
+        .iter()
+        .filter(|o| {
+            chart.nodes[o.from].id == chart.nodes[e.from].id
+                && chart.nodes[o.to].id == chart.nodes[e.to].id
+        })
+        .count();
+    PlacedEdge {
+        id_counter: if repeats == 0 { 0 } else { repeats + 1 },
+        from: 0,
+        to: 0,
+        from_id: chart.nodes[e.from].id.clone(),
+        to_id: chart.nodes[e.to].id.clone(),
+        from_cluster: chart.nodes[e.from].subgraph_ref.is_some(),
+        to_cluster: chart.nodes[e.to].subgraph_ref.is_some(),
+        label: e.label.clone(),
+        points,
+        arrow_start: e.arrow_start,
+        arrow_end: e.arrow_end,
+        edge_style: e.style,
+        label_pos,
+        style,
+        stroke,
+        label_color,
+        home,
     }
 }
 

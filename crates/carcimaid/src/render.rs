@@ -19,6 +19,20 @@
 //!   defs (drop-shadow-small filter)
 //! ```
 //!
+//! ELK layouts (`layout: elk`) follow mermaid's ELK renderer instead, which
+//! appends flat groups straight onto the `<svg>` after the filter defs:
+//!
+//! ```text
+//! svg.flowchart
+//!   style
+//!   g > marker × 12
+//!   defs × 2
+//!   g.subgraphs > g.subgraph > g.cluster
+//!   g.nodes > g.node …
+//!   g.edges.edgePaths > path.flowchart-link   (rounded orthogonal routes)
+//!   g.edgeLabels > g.edgeLabel …
+//! ```
+//!
 //! Geometry is still produced by the placeholder layout, so numeric
 //! coordinates do not yet match mermaid — but the *structure* does, which is
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
@@ -188,19 +202,22 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
     // Emit clusters (and nested subgraph groups) in mermaid's render order.
     rel_clusters.sort_by_key(|c| c.order);
 
+    let elk = chart.engine == crate::ir::LayoutEngine::Elk;
     s.push_str("<g>");
     s.push_str(&markers::block(ID));
-    render_scope(
-        &mut s,
-        &rel_nodes,
-        &rel_edges,
-        &rel_clusters,
-        &chart.scope_offsets,
-        None,
-        (0.0, 0.0),
-        chart.look.roughness(),
-        pal,
-    );
+    if !elk {
+        render_scope(
+            &mut s,
+            &rel_nodes,
+            &rel_edges,
+            &rel_clusters,
+            &chart.scope_offsets,
+            None,
+            (0.0, 0.0),
+            chart.look.roughness(),
+            pal,
+        );
+    }
     // Colour-matched point-arrow markers for stroke-coloured edges (unique
     // (side, colour), first-seen order) — mermaid appends these after g.root.
     let mut seen: Vec<(&str, &str)> = Vec::new();
@@ -248,6 +265,11 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             s0 = stop0,
             s1 = stop1,
         );
+    }
+
+    // 3c. ELK: the diagram groups follow the defs as direct svg children.
+    if elk {
+        render_elk_groups(&mut s, chart, chart.look.roughness(), pal);
     }
 
     // 4. Visible title (last svg child), horizontally centred above the diagram.
@@ -359,7 +381,8 @@ fn render_scope(
             cluster.home == owner
         };
         if here {
-            render_cluster(s, cluster, roughness, pal);
+            let dom_id = format!("{ID}-{}", escape(&cluster.id));
+            render_cluster(s, cluster, &dom_id, roughness, pal);
         }
     }
     s.push_str("</g>");
@@ -402,7 +425,78 @@ fn render_scope(
     s.push_str("</g>"); // close g.root
 }
 
-fn render_cluster(s: &mut String, cluster: &PlacedCluster, roughness: f64, pal: &Palette) {
+/// mermaid's ELK renderer DOM: flat `subgraphs`, `nodes`, `edges edgePaths`
+/// and `edgeLabels` groups. Clusters and nodes come pre-ordered by layout (in
+/// the order mermaid inserts them), edges in definition order.
+fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, pal: &Palette) {
+    let mut clusters: Vec<&PlacedCluster> = chart.clusters.iter().collect();
+    clusters.sort_by_key(|c| c.order);
+    s.push_str(r#"<g class="subgraphs">"#);
+    for c in clusters {
+        s.push_str(r#"<g class="subgraph">"#);
+        // mermaid's ELK renderer passes the whole cluster *object* as the id,
+        // so every ELK cluster group is literally `id="[object Object]"`.
+        render_cluster(s, c, "[object Object]", roughness, pal);
+        s.push_str("</g>");
+    }
+    s.push_str("</g>");
+    s.push_str(r#"<g class="nodes">"#);
+    for node in &chart.nodes {
+        render_node(s, node, roughness, pal);
+    }
+    s.push_str("</g>");
+    s.push_str(r#"<g class="edges edgePaths">"#);
+    for edge in &chart.edges {
+        render_elk_edge_path(s, edge, &chart.nodes);
+    }
+    s.push_str("</g>");
+    s.push_str(r#"<g class="edgeLabels">"#);
+    for edge in &chart.edges {
+        // mermaid follows an unlabelled edge's label with a bare group holding
+        // only a dimensionless background rect; it draws nothing, so it is
+        // omitted (like the other placeholder rects, see render_node).
+        render_edge_label(s, edge, &chart.nodes);
+    }
+    s.push_str("</g>");
+}
+
+/// An ELK edge: the (already clipped) orthogonal route, pulled back at the
+/// arrowheads and drawn with mermaid's `rounded` corners.
+fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+    let pts = crate::layout::elk::marker_offsets(&edge.points, edge.arrow_start, edge.arrow_end);
+    let d = crate::layout::elk::rounded_path(&pts, false);
+    let marker = format!(
+        "{}{}",
+        marker_ref("Start", edge.arrow_start, edge.stroke.as_deref()),
+        marker_ref("End", edge.arrow_end, edge.stroke.as_deref()),
+    );
+    let style = if edge.style.is_empty() {
+        ";".to_string()
+    } else {
+        edge.style.clone()
+    };
+    let _ = write!(
+        s,
+        concat!(
+            r#"<path d="{d}" id="{id}-{eid}" class="{cls}" style="{st}" "#,
+            r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
+        ),
+        d = d,
+        id = ID,
+        eid = edge_id(edge, nodes),
+        cls = edge_classes(edge.edge_style),
+        st = escape(&style),
+        marker = marker,
+    );
+}
+
+fn render_cluster(
+    s: &mut String,
+    cluster: &PlacedCluster,
+    dom_id: &str,
+    roughness: f64,
+    pal: &Palette,
+) {
     let x = cluster.cx - cluster.width / 2.0;
     let y = cluster.cy - cluster.height / 2.0;
     let label_cls = if is_hand_drawn(roughness) {
@@ -414,10 +508,9 @@ fn render_cluster(s: &mut String, cluster: &PlacedCluster, roughness: f64, pal: 
         // rough paths are already in absolute (diagram) coordinates.
         let _ = write!(
             s,
-            r#"<g class="cluster{} " id="{}-{}" data-look="handDrawn"><g>"#,
+            r#"<g class="cluster{} " id="{}" data-look="handDrawn"><g>"#,
             class_suffix(&cluster.classes),
-            ID,
-            escape(&cluster.id),
+            dom_id,
         );
         let o = rough_options(roughness, pal);
         let drawable = roughr::Generator::new().rectangle(x, y, cluster.width, cluster.height, &o);
@@ -453,10 +546,9 @@ fn render_cluster(s: &mut String, cluster: &PlacedCluster, roughness: f64, pal: 
     } else {
         let _ = write!(
             s,
-            r#"<g class="cluster{}" id="{}-{}" data-look="classic"><rect{} x="{}" y="{}" width="{}" height="{}"/>"#,
+            r#"<g class="cluster{}" id="{}" data-look="classic"><rect{} x="{}" y="{}" width="{}" height="{}"/>"#,
             class_suffix(&cluster.classes),
-            ID,
-            escape(&cluster.id),
+            dom_id,
             style_attr(&cluster.shape_style),
             round(x),
             round(y),
@@ -2718,7 +2810,10 @@ fn emit_polygon(s: &mut String, points: &[(f64, f64)], tx: f64, ty: f64, style: 
 /// `L_<fromId>_<toId>_0`, mermaid's stable edge id (uses node ids, not indices).
 /// Escaped so it is always a valid XML attribute value.
 fn edge_id(edge: &PlacedEdge, _nodes: &[PlacedNode]) -> String {
-    escape(&format!("L_{}_{}_0", edge.from_id, edge.to_id))
+    escape(&format!(
+        "L_{}_{}_{}",
+        edge.from_id, edge.to_id, edge.id_counter
+    ))
 }
 
 /// Arrow inset: mermaid shortens the path at the arrow end by this many px so
@@ -2854,7 +2949,7 @@ fn clip_rounded_rect(c: (f64, f64), w: f64, h: f64, r: f64, toward: (f64, f64)) 
 /// The point where the ray from a node's centre toward `toward` crosses the
 /// node's actual shape boundary. `None` for rectangular shapes (dagre already
 /// routes to the rect border, matching mermaid).
-fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f64, f64)> {
+pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f64, f64)> {
     let c = (node.cx, node.cy);
     if let NodeShape::Circle = node.shape {
         let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
@@ -3227,7 +3322,7 @@ fn curve_basis(points: &[(f64, f64)]) -> String {
 
 /// Format a coordinate like d3-path/mermaid: round to 3 decimals, trim trailing
 /// zeros and a trailing dot.
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     let r = (v * 1000.0).round() / 1000.0;
     let mut s = format!("{r:.3}");
     if s.contains('.') {

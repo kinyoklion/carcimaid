@@ -110,6 +110,9 @@ Early but real: two diagram types render, the other 21 are corpus-only so far.
   `curveBasis` routing, and the viewBox match mermaid exactly on supported
   features. The renderer emits mermaid's `htmlLabels:false` SVG DOM
   element-for-element.
+  `layout: elk` (and `flowchart-elk`) switch to a built-in, dependency-free
+  implementation of the ELK layered algorithm with orthogonal edge routing;
+  simple graphs match mermaid's ELK output, nested subgraphs approximate it.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
   create/destroy), all message arrow types, activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels.

@@ -51,9 +51,15 @@ against the wrong element. Remaining flowchart gaps, by corpus frequency:
 - **`<a>` link wrapping** — `click`/`href` nodes get wrapped in `<a>`.
 - **Edge-label positioning** — `g.edgeLabel` groups need to sit at the edge
   midpoint with sized background rects.
-- **ELK layout** — ~13 diagrams request `layout: elk`, a separate engine; out of
-  scope unless an ELK port is undertaken (mark them so pass-rate reflects the
-  dagre-achievable corpus).
+- **ELK layout** — `layout: elk` / `flowchart-elk` now run a from-scratch
+  Rust implementation of ELK layered (`layout/elk/`): greedy cycle breaking
+  with ELK's seeded Java RNG, network-simplex layering, label dummies,
+  barycenter crossing minimisation, Brandes & Köpf placement with edge
+  straightening, orthogonal routing, and `INCLUDE_CHILDREN` hierarchy for
+  subgraphs, followed by mermaid's `layout-elk` post-processing. Flat graphs
+  match the oracle (4 of 13 ELK cases pass outright); remaining gaps: ELK's
+  randomised crossing-minimisation tie-breaks, and port/routing details in
+  nested subgraphs.
 - **~1px width drift** — advance-width sum runs ~0.04px/char under mermaid's
   browser `getBBox`; a fundamental metric limit that caps some long-label passes.
 

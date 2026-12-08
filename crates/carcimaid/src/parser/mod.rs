@@ -4,7 +4,7 @@
 //! line and dispatches to a per-type parser. Only flowcharts are implemented so
 //! far; other types return [`Error::Unsupported`].
 
-use crate::ir::{Diagram, Look, Theme};
+use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
 pub mod flowchart;
@@ -17,14 +17,26 @@ pub fn parse(source: &str) -> Result<Diagram> {
     let rank_spacing = frontmatter_flowchart_num(source, "rankSpacing");
     let look = frontmatter_look(source).or_else(|| init_look(source));
     let theme = frontmatter_theme(source);
+    let layout = frontmatter_value(source, "layout")
+        .or_else(|| init_value(source, "layout"))
+        .and_then(|v| layout_from_str(&v));
+    let elk = frontmatter_elk(source);
     let source = strip_frontmatter(source);
     let header =
         first_keyword(source).ok_or_else(|| Error::Parse("empty diagram (no content)".into()))?;
 
     match header {
-        "flowchart" | "graph" => {
+        "flowchart" | "graph" | "flowchart-elk" => {
             let mut f = flowchart::parse(source)?;
             f.title = title; // visible title from frontmatter
+                             // `flowchart-elk` is mermaid's (deprecated) header alias for
+                             // `flowchart` with `layout: elk`; an explicit `layout:` wins.
+            f.layout = layout.unwrap_or(if header == "flowchart-elk" {
+                LayoutEngine::Elk
+            } else {
+                LayoutEngine::Dagre
+            });
+            f.elk = elk;
             f.node_spacing = node_spacing;
             f.rank_spacing = rank_spacing;
             if let Some(lk) = look {
@@ -99,6 +111,77 @@ fn frontmatter_look(source: &str) -> Option<Look> {
         }
     }
     None
+}
+
+/// The value of the first `key:` line inside the frontmatter block (quotes
+/// stripped), or `None` when absent. Like [`frontmatter_look`], a lightweight
+/// line scan rather than a YAML parse — enough for scalar keys such as
+/// `config.layout` whose names don't collide with other config keys.
+fn frontmatter_value(source: &str, key: &str) -> Option<String> {
+    let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
+    if lines.next()?.trim() != "---" {
+        return None;
+    }
+    for l in lines {
+        let t = l.trim();
+        if t == "---" {
+            break;
+        }
+        if let Some(v) = t.strip_prefix(key).and_then(|r| r.strip_prefix(':')) {
+            let v = v.trim().trim_matches(['"', '\'']);
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Read a string value from a `%%{init: {...}}%%` directive (`"key": "v"` or
+/// `'key': 'v'`). A best-effort substring scan, like [`init_look`].
+fn init_value(source: &str, key: &str) -> Option<String> {
+    for l in source.lines() {
+        let t = l.trim();
+        if !t.starts_with("%%{") {
+            continue;
+        }
+        for q in ['"', '\''] {
+            let needle = format!("{q}{key}{q}");
+            if let Some(i) = t.find(&needle) {
+                let rest = t[i + needle.len()..].trim_start().strip_prefix(':')?;
+                let rest = rest.trim_start().trim_start_matches(['"', '\'']);
+                let end = rest.find(['"', '\'', ',', '}']).unwrap_or(rest.len());
+                return Some(rest[..end].trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Map a mermaid `layout` config value to a [`LayoutEngine`]. mermaid also
+/// accepts the ELK sub-algorithm names (`elk.layered`, …); all of them map to
+/// our ELK layered engine.
+fn layout_from_str(v: &str) -> Option<LayoutEngine> {
+    match v {
+        "dagre" => Some(LayoutEngine::Dagre),
+        v if v == "elk" || v.starts_with("elk.") => Some(LayoutEngine::Elk),
+        _ => None,
+    }
+}
+
+/// Read the `config.elk` options mermaid forwards to ELK from the frontmatter.
+fn frontmatter_elk(source: &str) -> ElkOptions {
+    let mut opts = ElkOptions::default();
+    if let Some(v) = frontmatter_value(source, "mergeEdges") {
+        opts.merge_edges = v == "true";
+    }
+    if let Some(v) = frontmatter_value(source, "cycleBreakingStrategy") {
+        opts.cycle_breaking = match v.as_str() {
+            "MODEL_ORDER" | "GREEDY_MODEL_ORDER" => ElkCycleBreaking::ModelOrder,
+            _ => ElkCycleBreaking::Greedy,
+        };
+    }
+    opts
 }
 
 /// Read the top-level `config.theme` from the frontmatter, mapping mermaid's
@@ -271,6 +354,41 @@ mod tests {
             unreachable!()
         };
         assert_eq!(f.theme, Theme::Default);
+    }
+
+    fn layout_of(src: &str) -> LayoutEngine {
+        let Diagram::Flowchart(f) = parse(src).unwrap() else {
+            unreachable!()
+        };
+        f.layout
+    }
+
+    #[test]
+    fn parses_layout_engine() {
+        assert_eq!(layout_of("flowchart TD\n A --> B"), LayoutEngine::Dagre);
+        assert_eq!(
+            layout_of("---\nconfig:\n  layout: elk\n---\nflowchart TD\n A --> B"),
+            LayoutEngine::Elk
+        );
+        assert_eq!(layout_of("flowchart-elk TD\n A --> B"), LayoutEngine::Elk);
+        assert_eq!(
+            layout_of("%%{init: {\"layout\": \"elk\"}}%%\nflowchart TD\n A --> B"),
+            LayoutEngine::Elk
+        );
+        assert_eq!(
+            layout_of("---\nconfig:\n  layout: dagre\n---\nflowchart-elk TD\n A --> B"),
+            LayoutEngine::Dagre
+        );
+    }
+
+    #[test]
+    fn parses_elk_options() {
+        let src = "---\nconfig:\n  layout: elk\n  elk:\n    mergeEdges: true\n    cycleBreakingStrategy: MODEL_ORDER\n---\nflowchart TD\n A --> B";
+        let Diagram::Flowchart(f) = parse(src).unwrap() else {
+            unreachable!()
+        };
+        assert!(f.elk.merge_edges);
+        assert_eq!(f.elk.cycle_breaking, ElkCycleBreaking::ModelOrder);
     }
 
     #[test]
