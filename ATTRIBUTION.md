@@ -80,6 +80,21 @@ SOFTWARE.
 - Alternatives evaluated: `rust-sugiyama` (MIT) as a fallback core;
   `layout-rs` (MIT) for SVG-emission patterns.
 
+### Eclipse Layout Kernel (ELK) — EPL-2.0 — **algorithm reference**
+- Repository: <https://github.com/eclipse/elk> — Eclipse Public License 2.0.
+- `crates/carcimaid/src/layout/elk/` is an independent Rust reimplementation of
+  the published *ELK layered* algorithm as configured by mermaid (greedy cycle
+  breaking, network-simplex layering, layer-sweep crossing minimisation,
+  Brandes & Köpf node placement with ELK's straightening threshold, orthogonal
+  edge routing, hierarchical `INCLUDE_CHILDREN` layout). It was written from the
+  algorithm descriptions and ELK's documented option defaults, matching ELK's
+  observable output; no ELK source code is copied, and nothing from ELK is
+  bundled or linked. The deterministic tie-breaking reproduces the
+  `java.util.Random` LCG (a published JDK algorithm) seeded as ELK does.
+- Mermaid's `@mermaid-js/layout-elk` (MIT, see the mermaid entry above) is the
+  reference for the post-processing applied around ELK: ELK option values,
+  edge cutting at node shapes, label placement, and the rendered SVG DOM.
+
 ### rough.js — MIT — **ported (derivative work)**
 - Repository: <https://github.com/rough-stuff/rough> — © 2019 Preet Shihn, MIT.
 - `crates/roughr` is a partial Rust port of rough.js 4.6.6 (the subset mermaid

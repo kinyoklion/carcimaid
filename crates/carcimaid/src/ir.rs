@@ -63,6 +63,40 @@ impl Look {
     }
 }
 
+/// The layout engine a flowchart is laid out with (mermaid `config.layout`).
+///
+/// mermaid ships two layered layout engines for flowcharts: dagre (the
+/// default) and ELK's `layered` algorithm (`layout: elk`, or the
+/// `flowchart-elk` header). They produce different geometry *and* a different
+/// SVG DOM, so the choice is carried through layout into rendering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LayoutEngine {
+    /// dagre — mermaid's default (`layout: dagre`).
+    #[default]
+    Dagre,
+    /// ELK layered (`layout: elk`), see [`crate::layout::elk`].
+    Elk,
+}
+
+/// ELK cycle-breaking strategy (`config.elk.cycleBreakingStrategy`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ElkCycleBreaking {
+    /// ELK's default: Eades' greedy heuristic, ties broken by a seeded RNG.
+    #[default]
+    Greedy,
+    /// Reverse every edge that points against the model (definition) order.
+    ModelOrder,
+}
+
+/// The `config.elk` options mermaid forwards to ELK.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ElkOptions {
+    /// `mergeEdges`: edges into/out of a node share one port per side.
+    pub merge_edges: bool,
+    /// `cycleBreakingStrategy`.
+    pub cycle_breaking: ElkCycleBreaking,
+}
+
 /// The colour theme of a diagram (mermaid frontmatter `config.theme`). Selects
 /// the [`Palette`] the renderer paints node/cluster/edge colours from. Defaults
 /// to [`Theme::Default`] (mermaid's built-in default theme).
@@ -336,6 +370,10 @@ pub struct Flowchart {
     /// `config.flowchart.rankSpacing` from YAML frontmatter → dagre `ranksep`
     /// (space between ranks). `None` = mermaid default (50).
     pub rank_spacing: Option<f64>,
+    /// Layout engine (`config.layout`, or the `flowchart-elk` header).
+    pub layout: LayoutEngine,
+    /// ELK options (`config.elk`), used when [`Flowchart::layout`] is ELK.
+    pub elk: ElkOptions,
 }
 
 impl Flowchart {
