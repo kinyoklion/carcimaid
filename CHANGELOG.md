@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.7](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.6...carcimaid-v0.1.7) (2026-12-08)
+
+### Features
+
+* **flowchart:** add a built-in ELK layered layout engine (#11) ([#11](https://github.com/kinyoklion/carcimaid/issues/11)) ([#10](https://github.com/kinyoklion/carcimaid/issues/10))
+
 ## [0.1.6](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.5...carcimaid-v0.1.6) (2026-12-07)
 
 ### Bug Fixes
