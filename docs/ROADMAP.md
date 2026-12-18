@@ -20,16 +20,20 @@ against a complete corpus. Progress is measured two ways, both necessary:
 ## Status
 
 The corpus is **1125 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Two types are implemented:
+cypress specs + demos by `tools/harvest_corpus.py`). Three types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 208 | 27 |
 | sequence  | 156 | 22 |
-| **total compared** | 364 | **49** |
+| class     | 111 | 91 |
+| **total compared** | 475 | **140** |
 
-The other 21 types (git 131, class 111, state 81, er 59, xychart 56, gantt 50,
-block 46, … down to zenuml 3) are harvested but not yet rendered.
+(17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
+94 comparable class cases pass.)
+
+The other 20 types (git 131, state 81, er 59, xychart 56, gantt 50, block 46,
+… down to zenuml 3) are harvested but not yet rendered.
 
 ## Flowchart
 
@@ -91,9 +95,38 @@ Remaining:
 - **`@{type}` shape geometry** — currently visual approximations; exact match
   needs mermaid's browser-`getBBox` label positioning.
 
+## Class
+
+Implemented end-to-end (`parser/class`, `layout/class`, `render/class`). Class
+diagrams use mermaid's unified dagre renderer, so layout goes through the
+flowchart's dagre scopes (namespaces become subgraphs) and rendering reuses the
+flowchart's scope walk (`render_scope` with a class-specific `ScopeDraw`).
+
+Done: class declarations (generics `~T~`, `["label"]` titles, `:::css`,
+`<<annotation>>`, `{ … }` bodies, `A : member` lines) · member/method parsing
+(visibility, `$` static → underline, `*` abstract → italic, return types,
+HTML entities) · the `classBox` geometry (annotation/title/members/methods
+groups and dividers, bold titles measured with DejaVu Sans Bold) · all relation
+types (aggregation/extension/composition/dependency/lollipop, solid/dashed) with
+mermaid's marker offsets and `intersect.rect` clipping · relation labels at
+dagre's label point · cardinality labels (`edgeTerminals`) · notes (`note for`,
+floating) · lollipop interfaces · namespaces: nested, dotted
+(`a.b.c` ancestors), `hierarchicalNamespaces: false`, empty namespaces drawn as
+boxes · the order mermaid-graphlib's cluster extraction gives nodes, clusters,
+and nested namespace directions · `style`/`cssClass`/`classDef` · `link`/`click`
+(href + tooltip) · titles and accessibility text · themes.
+
+Remaining:
+
+- **Self-referential relations** — mermaid splits a self-loop into three edges
+  through two hidden "cyclic-special" nodes; the flowchart has the same gap.
+- **Markdown in members** (`**bold**`, `*italic*`, `_x_`) and **HTML in notes**.
+- **ELK / neo look** for class diagrams (the corpus's `elk-v3` and `handDrawn`
+  cases don't actually select them).
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **class (111)**,
-**state (81)**, and **git (131)**. Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next targets are **state (81)** and
+**git (131)**. Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

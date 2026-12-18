@@ -7,6 +7,7 @@
 use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
+pub mod class;
 pub mod flowchart;
 pub mod sequence;
 
@@ -21,6 +22,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
         .or_else(|| init_value(source, "layout"))
         .and_then(|v| layout_from_str(&v));
     let elk = frontmatter_elk(source);
+    let original = source.to_string();
     let source = strip_frontmatter(source);
     let header =
         first_keyword(source).ok_or_else(|| Error::Parse("empty diagram (no content)".into()))?;
@@ -56,6 +58,20 @@ pub fn parse(source: &str) -> Result<Diagram> {
                 s.theme = th;
             }
             Ok(Diagram::Sequence(s))
+        }
+        "classDiagram" | "classDiagram-v2" => {
+            let mut c = class::parse(source)?;
+            c.title = title;
+            if let Some(lk) = look {
+                c.look = lk;
+            }
+            if let Some(th) = theme {
+                c.theme = th;
+            }
+            if frontmatter_value(&original, "hierarchicalNamespaces").as_deref() == Some("false") {
+                c.hierarchical_namespaces = false;
+            }
+            Ok(Diagram::Class(c))
         }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }

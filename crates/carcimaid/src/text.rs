@@ -13,10 +13,18 @@ use ttf_parser::Face;
 
 /// The font mermaid's headless Chromium resolves the default stack to.
 const FONT: &[u8] = include_bytes!("../resources/DejaVuSans.ttf");
+/// Its bold face, which `font-weight: bolder` text (class-diagram titles)
+/// resolves to.
+const FONT_BOLD: &[u8] = include_bytes!("../resources/DejaVuSans-Bold.ttf");
 
 fn face() -> &'static Face<'static> {
     static FACE: OnceLock<Face<'static>> = OnceLock::new();
     FACE.get_or_init(|| Face::parse(FONT, 0).expect("vendored DejaVuSans.ttf is valid"))
+}
+
+fn bold_face() -> &'static Face<'static> {
+    static FACE: OnceLock<Face<'static>> = OnceLock::new();
+    FACE.get_or_init(|| Face::parse(FONT_BOLD, 0).expect("vendored DejaVuSans-Bold.ttf is valid"))
 }
 
 /// Width of `text` rendered at `font_size` px, in px — what mermaid reads off
@@ -40,7 +48,13 @@ fn face() -> &'static Face<'static> {
 /// Pair kerning is applied too (HarfBuzz honours DejaVu Sans's kern pairs, and
 /// `Ta` alone is -2.65px at 16px).
 pub fn measure_width(text: &str, font_size: f64) -> f64 {
-    measure(text, font_size, false)
+    measure(face(), text, font_size, false)
+}
+
+/// Like [`measure_width`], in the bold face (DejaVu Sans Bold), for text drawn
+/// with `font-weight: bolder` such as class-diagram class names.
+pub fn measure_width_bold(text: &str, font_size: f64) -> f64 {
+    measure(bold_face(), text, font_size, false)
 }
 
 /// Like [`measure_width`], but with each advance and kern value rounded to a
@@ -53,11 +67,10 @@ pub fn measure_width(text: &str, font_size: f64) -> f64 {
 /// 4.445px and the `Tw` kern lands on -3px rather than -2.648px. The ink
 /// grid-fitting is the same, so a leading `T` still adds its 1px.
 pub fn measure_width_hinted(text: &str, font_size: f64) -> f64 {
-    measure(text, font_size, true)
+    measure(face(), text, font_size, true)
 }
 
-fn measure(text: &str, font_size: f64, hinted: bool) -> f64 {
-    let face = face();
+fn measure(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> f64 {
     let upem = face.units_per_em() as f64;
     let scale = font_size / upem;
     // Whole-pixel snapping goes through 26.6 fixed point the way FreeType does:
@@ -80,7 +93,7 @@ fn measure(text: &str, font_size: f64, hinted: bool) -> f64 {
     for ch in text.chars() {
         let glyph = face.glyph_index(ch);
         if let (Some(l), Some(r)) = (prev, glyph) {
-            pen += snap(kerning(l, r) as f64 * scale);
+            pen += snap(kerning(face, l, r) as f64 * scale);
         }
         let advance = match glyph.and_then(|g| face.glyph_hor_advance(g)) {
             Some(a) => a as f64,
@@ -106,8 +119,8 @@ fn measure(text: &str, font_size: f64, hinted: bool) -> f64 {
 /// the same pair values, so the simpler `kern` table reproduces what HarfBuzz
 /// resolves for these labels. Cross-stream (vertical) and variable subtables are
 /// skipped; the rest accumulate, per the OpenType `kern` spec.
-fn kerning(left: ttf_parser::GlyphId, right: ttf_parser::GlyphId) -> i16 {
-    let Some(table) = face().tables().kern else {
+fn kerning(face: &Face<'static>, left: ttf_parser::GlyphId, right: ttf_parser::GlyphId) -> i16 {
+    let Some(table) = face.tables().kern else {
         return 0;
     };
     table
@@ -245,6 +258,44 @@ pub fn decode_entities(s: &str) -> String {
     out
 }
 
+/// Decode HTML character references (`&lt;`, `&amp;`, `&#60;`, `&#x3c;`, …)
+/// as a browser does when text is set as HTML. Unknown references are kept.
+pub fn decode_html_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find('&') {
+        out.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+        let decoded = rest[1..].find(';').and_then(|end| {
+            let body = &rest[1..1 + end];
+            let c = match body.strip_prefix('#') {
+                Some(hex) if hex.starts_with(['x', 'X']) => u32::from_str_radix(&hex[1..], 16)
+                    .ok()
+                    .and_then(char::from_u32),
+                Some(dec) => dec.parse::<u32>().ok().and_then(char::from_u32),
+                None if body.chars().all(|c| c.is_ascii_alphanumeric()) => entity_char(body),
+                None => None,
+            }?;
+            Some((c, end + 2))
+        });
+        match decoded {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &rest[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Resolve a mermaid entity body (without the `#`/`;`) to a character.
 fn entity_char(code: &str) -> Option<char> {
     if let Ok(n) = code.parse::<u32>() {
@@ -306,6 +357,14 @@ mod tests {
 
 #[cfg(test)]
 mod decode_tests {
+    #[test]
+    fn decodes_html_entities() {
+        assert_eq!(
+            super::decode_html_entities("&lt;&lt;interface&gt;&gt; &#35;&#x41; &bogus; a&b"),
+            "<<interface>> #A &bogus; a&b"
+        );
+    }
+
     #[test]
     fn decodes_mermaid_entities() {
         assert_eq!(super::decode_entities("using #lt;br#gt;"), "using <br>");

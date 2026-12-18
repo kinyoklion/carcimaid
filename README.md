@@ -95,7 +95,7 @@ docker pull docker.io/minlag/mermaid-cli:latest
 
 ## Status
 
-Early but real: two diagram types render, the other 21 are corpus-only so far.
+Early but real: three diagram types render, the other 20 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -116,6 +116,12 @@ Early but real: two diagram types render, the other 21 are corpus-only so far.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
   create/destroy), all message arrow types, activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels.
+- **Class**: classes with generics, labels, annotations, members/methods
+  (visibility, `$` static, `*` abstract), all relation types with cardinality
+  labels, notes, lollipop interfaces, namespaces (nested, dotted, and
+  `hierarchicalNamespaces`), `style`/`cssClass`/`:::`, `link`/`click`, and
+  `direction`. It reuses the flowchart's dagre layout and scope rendering, and
+  measures class titles with DejaVu Sans Bold.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

@@ -37,6 +37,8 @@
 //! coordinates do not yet match mermaid — but the *structure* does, which is
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
 
+mod class;
+mod class_markers;
 mod markers;
 mod seq_defs;
 mod sequence;
@@ -69,6 +71,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
     match diagram {
         LaidOut::Flowchart(f) => flowchart_svg(f, background),
         LaidOut::Sequence(s) => sequence::to_svg(s, background),
+        LaidOut::Class(c) => class::to_svg(c, background),
     }
 }
 
@@ -155,67 +158,25 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
     s.push_str(&style_block(pal));
 
     // 2. wrapper <g> with markers + the (possibly nested) g.root tree.
-    //    Extracted subgraphs render inside a translated g.root, so shift each
-    //    element's absolute coordinates into its scope's local frame; the group
-    //    transform re-applies the offset (matching mermaid's DOM exactly).
-    let off = |h: Option<usize>| h.map(|s| chart.scope_offsets[s]).unwrap_or((0.0, 0.0));
-    let rel_nodes: Vec<PlacedNode> = chart
-        .nodes
-        .iter()
-        .map(|n| {
-            let (dx, dy) = off(n.home);
-            PlacedNode {
-                cx: n.cx - dx,
-                cy: n.cy - dy,
-                ..n.clone()
-            }
-        })
-        .collect();
-    let rel_edges: Vec<PlacedEdge> = chart
-        .edges
-        .iter()
-        .map(|e| {
-            let (dx, dy) = off(e.home);
-            PlacedEdge {
-                points: e.points.iter().map(|&(x, y)| (x - dx, y - dy)).collect(),
-                label_pos: e.label_pos.map(|(x, y)| (x - dx, y - dy)),
-                ..e.clone()
-            }
-        })
-        .collect();
-    let mut rel_clusters: Vec<PlacedCluster> = chart
-        .clusters
-        .iter()
-        .map(|c| {
-            let (dx, dy) = off(if c.extracted {
-                Some(c.sg_index)
-            } else {
-                c.home
-            });
-            PlacedCluster {
-                cx: c.cx - dx,
-                cy: c.cy - dy,
-                ..c.clone()
-            }
-        })
-        .collect();
-    // Emit clusters (and nested subgraph groups) in mermaid's render order.
-    rel_clusters.sort_by_key(|c| c.order);
+    let (rel_nodes, rel_edges, rel_clusters) = scope_relative(chart);
 
     let elk = chart.engine == crate::ir::LayoutEngine::Elk;
     s.push_str("<g>");
     s.push_str(&markers::block(ID));
     if !elk {
+        let draw = FlowDraw {
+            roughness: chart.look.roughness(),
+            pal,
+        };
         render_scope(
             &mut s,
+            &draw,
             &rel_nodes,
             &rel_edges,
             &rel_clusters,
             &chart.scope_offsets,
             None,
             (0.0, 0.0),
-            chart.look.roughness(),
-            pal,
         );
     }
     // Colour-matched point-arrow markers for stroke-coloured edges (unique
@@ -286,6 +247,63 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
     s
 }
 
+/// The diagram's nodes, edges and clusters shifted into the local frame of the
+/// layout scope each belongs to. Extracted subgraphs render inside a translated
+/// `g.root`, so each element's absolute coordinates are made relative to its
+/// scope; the group transform re-applies the offset (matching mermaid's DOM
+/// exactly). Clusters come back sorted into mermaid's render order.
+pub(crate) fn scope_relative(
+    chart: &LaidOutFlowchart,
+) -> (Vec<PlacedNode>, Vec<PlacedEdge>, Vec<PlacedCluster>) {
+    //    Extracted subgraphs render inside a translated g.root, so shift each
+    //    element's absolute coordinates into its scope's local frame; the group
+    //    transform re-applies the offset (matching mermaid's DOM exactly).
+    let off = |h: Option<usize>| h.map(|s| chart.scope_offsets[s]).unwrap_or((0.0, 0.0));
+    let rel_nodes: Vec<PlacedNode> = chart
+        .nodes
+        .iter()
+        .map(|n| {
+            let (dx, dy) = off(n.home);
+            PlacedNode {
+                cx: n.cx - dx,
+                cy: n.cy - dy,
+                ..n.clone()
+            }
+        })
+        .collect();
+    let rel_edges: Vec<PlacedEdge> = chart
+        .edges
+        .iter()
+        .map(|e| {
+            let (dx, dy) = off(e.home);
+            PlacedEdge {
+                points: e.points.iter().map(|&(x, y)| (x - dx, y - dy)).collect(),
+                label_pos: e.label_pos.map(|(x, y)| (x - dx, y - dy)),
+                dagre_label_pos: e.dagre_label_pos.map(|(x, y)| (x - dx, y - dy)),
+                ..e.clone()
+            }
+        })
+        .collect();
+    let mut rel_clusters: Vec<PlacedCluster> = chart
+        .clusters
+        .iter()
+        .map(|c| {
+            let (dx, dy) = off(if c.extracted {
+                Some(c.sg_index)
+            } else {
+                c.home
+            });
+            PlacedCluster {
+                cx: c.cx - dx,
+                cy: c.cy - dy,
+                ..c.clone()
+            }
+        })
+        .collect();
+    rel_clusters.sort_by_key(|c| c.order);
+    (rel_nodes, rel_edges, rel_clusters)
+}
+
 /// A focused stylesheet mirroring mermaid's default theme for the elements we
 /// emit. Scoped to the diagram id so it doesn't leak. Mirrors mermaid's own
 /// approach of embedding node/edge/label styling (which is why label centering
@@ -337,21 +355,58 @@ fn style_block(pal: &Palette) -> String {
     format!("<style>{}</style>", css.replace("SVGID", &format!("#{ID}")))
 }
 
+/// How a diagram type draws the members of a layout scope. Flowcharts and
+/// class diagrams share mermaid's dagre-wrapper DOM (`g.root` > clusters,
+/// edgePaths, edgeLabels, nodes, with extracted subgraphs nested) but draw
+/// their nodes, edges and labels differently.
+pub(crate) trait ScopeDraw {
+    /// One cluster (subgraph / namespace) box with its title.
+    fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str);
+    /// One edge's path.
+    fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]);
+    /// The `edgeLabels` group's contents for a scope's edges.
+    fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]);
+    /// One node.
+    fn node(&self, s: &mut String, node: &PlacedNode);
+}
+
+/// The flowchart's [`ScopeDraw`].
+struct FlowDraw<'a> {
+    roughness: f64,
+    pal: &'a Palette,
+}
+
+impl ScopeDraw for FlowDraw<'_> {
+    fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
+        render_cluster(s, cluster, dom_id, self.roughness, self.pal, true);
+    }
+    fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+        render_edge_path(s, edge, nodes);
+    }
+    fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]) {
+        for edge in edges {
+            render_edge_label(s, edge, nodes);
+        }
+    }
+    fn node(&self, s: &mut String, node: &PlacedNode) {
+        render_node(s, node, self.roughness, self.pal);
+    }
+}
+
 /// Emit one layout scope's `g.root` (clusters, edgePaths, edgeLabels, nodes).
 /// `owner` is `None` for the diagram root, or a subgraph index for a separately
 /// laid-out (extracted) subgraph. Extracted child subgraphs are emitted as
 /// nested `g.root` groups inside this scope's `nodes` group, mirroring mermaid.
 #[allow(clippy::too_many_arguments)]
-fn render_scope(
+pub(crate) fn render_scope(
     s: &mut String,
+    draw: &dyn ScopeDraw,
     nodes: &[PlacedNode],
     edges: &[PlacedEdge],
     clusters: &[PlacedCluster],
     scope_offsets: &[(f64, f64)],
     owner: Option<usize>,
     parent_off: (f64, f64),
-    roughness: f64,
-    pal: &Palette,
 ) {
     // A nested (extracted-subgraph) g.root carries the offset that positions its
     // (otherwise local) contents; the root g.root has no transform.
@@ -382,21 +437,20 @@ fn render_scope(
         };
         if here {
             let dom_id = format!("{ID}-{}", escape(&cluster.id));
-            render_cluster(s, cluster, &dom_id, roughness, pal);
+            draw.cluster(s, cluster, &dom_id);
         }
     }
     s.push_str("</g>");
 
     s.push_str(r#"<g class="edgePaths">"#);
     for edge in edges.iter().filter(|e| e.home == owner) {
-        render_edge_path(s, edge, nodes);
+        draw.edge_path(s, edge, nodes);
     }
     s.push_str("</g>");
 
     s.push_str(r#"<g class="edgeLabels">"#);
-    for edge in edges.iter().filter(|e| e.home == owner) {
-        render_edge_label(s, edge, nodes);
-    }
+    let here: Vec<&PlacedEdge> = edges.iter().filter(|e| e.home == owner).collect();
+    draw.edge_labels(s, &here, nodes);
     s.push_str("</g>");
 
     s.push_str(r#"<g class="nodes">"#);
@@ -407,18 +461,17 @@ fn render_scope(
     for cluster in clusters.iter().filter(|c| c.extracted && c.home == owner) {
         render_scope(
             s,
+            draw,
             nodes,
             edges,
             clusters,
             scope_offsets,
             Some(cluster.sg_index),
             my_off,
-            roughness,
-            pal,
         );
     }
     for node in nodes.iter().filter(|n| n.home == owner) {
-        render_node(s, node, roughness, pal);
+        draw.node(s, node);
     }
     s.push_str("</g>");
 
@@ -436,7 +489,7 @@ fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, p
         s.push_str(r#"<g class="subgraph">"#);
         // mermaid's ELK renderer passes the whole cluster *object* as the id,
         // so every ELK cluster group is literally `id="[object Object]"`.
-        render_cluster(s, c, "[object Object]", roughness, pal);
+        render_cluster(s, c, "[object Object]", roughness, pal, true);
         s.push_str("</g>");
     }
     s.push_str("</g>");
@@ -490,12 +543,15 @@ fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode])
     );
 }
 
+/// `wrap_title`: wrap the title like a markdown label (flowchart subgraphs);
+/// otherwise it stays on one line (class namespaces).
 fn render_cluster(
     s: &mut String,
     cluster: &PlacedCluster,
     dom_id: &str,
     roughness: f64,
     pal: &Palette,
+    wrap_title: bool,
 ) {
     let x = cluster.cx - cluster.width / 2.0;
     let y = cluster.cy - cluster.height / 2.0;
@@ -569,8 +625,21 @@ fn render_cluster(
     // mermaid also emits a dimensionless `<rect class="background">` here; it
     // draws nothing and SVG consumers warn about it, so we omit it (the
     // compliance diff drops such rects from the oracle side too).
-    render_text(s, Some(&cluster.title), false, "");
+    if wrap_title {
+        render_text(s, Some(&cluster.title), false, "");
+    } else {
+        render_text_lines(s, &single_line(&cluster.title), false, "");
+    }
     s.push_str("</g></g></g>");
+}
+
+/// `text` as one unwrapped row of words (none if it is empty).
+fn single_line(text: &str) -> Vec<Vec<String>> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        vec![text.split(' ').map(str::to_string).collect()]
+    }
 }
 
 /// A `;`-separated style declaration string with any `fill:` declaration
@@ -3205,6 +3274,14 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
 /// emitted (mermaid's shape for an unlabelled edge). `anchor` adds
 /// `text-anchor="middle"` (edge labels) on the `<text>` and each row.
 fn render_text(s: &mut String, label: Option<&str>, anchor: bool, style: &str) {
+    let lines = label
+        .map(|l| crate::text::wrap_label(l, crate::text::WRAP_WIDTH, 16.0))
+        .unwrap_or_default();
+    render_text_lines(s, &lines, anchor, style);
+}
+
+/// [`render_text`] for pre-split rows of words.
+fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style: &str) {
     let ta = if anchor {
         r#" text-anchor="middle""#
     } else {
@@ -3219,10 +3296,6 @@ fn render_text(s: &mut String, label: Option<&str>, anchor: bool, style: &str) {
         ta = ta,
         st = st
     );
-
-    let lines = label
-        .map(|l| crate::text::wrap_label(l, crate::text::WRAP_WIDTH, 16.0))
-        .unwrap_or_default();
 
     if lines.is_empty() {
         // Empty label: a single self-closed outer row (matches mermaid).

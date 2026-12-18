@@ -140,6 +140,8 @@ PERFORMANCE OF THIS SOFTWARE.
   carcimaid measures label text with the very same font file
   (`crates/carcimaid/resources/DejaVuSans.ttf`) so node/label sizes match
   mermaid's. See `crates/carcimaid/src/text.rs`.
+- `DejaVuSans-Bold.ttf` (same license, same upstream release) measures the
+  bold (`font-weight: bolder`) class-diagram titles.
 
 ### warpdotdev/mermaid-to-svg — MIT
 - Repository: <https://github.com/warpdotdev/mermaid-to-svg>

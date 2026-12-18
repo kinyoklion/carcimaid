@@ -14,6 +14,7 @@ use dagre::graph::{Graph, GraphOptions};
 use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
+pub mod class;
 pub mod elk;
 pub mod sequence;
 
@@ -22,6 +23,7 @@ pub mod sequence;
 pub enum LaidOut {
     Flowchart(LaidOutFlowchart),
     Sequence(sequence::LaidOutSequence),
+    Class(Box<class::LaidOutClass>),
 }
 
 /// A flowchart with concrete geometry.
@@ -127,6 +129,8 @@ pub struct PlacedEdge {
     pub edge_style: crate::ir::EdgeStyle,
     /// Dagre-computed label position (center), if the edge has a label.
     pub label_pos: Option<(f64, f64)>,
+    /// Where dagre put the edge's label node (its centre), labelled or not.
+    pub dagre_label_pos: Option<(f64, f64)>,
     /// Inline `style` for the edge path (resolved from `linkStyle`), or empty.
     pub style: String,
     /// Edge stroke colour (from `linkStyle`), which selects a colour-matched
@@ -141,6 +145,8 @@ pub struct PlacedEdge {
     /// first edge between two nodes 0 and each repeat `existing + 1` (so 0,
     /// 2, 3, …).
     pub id_counter: usize,
+    /// Index of the source edge in the input graph's edge list.
+    pub index: usize,
 }
 
 // --- mermaid layout parameters (its flowchart defaults). ---
@@ -164,6 +170,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
             LayoutEngine::Elk => layout_flowchart(f),
         })),
         Diagram::Sequence(s) => Ok(LaidOut::Sequence(sequence::layout(s))),
+        Diagram::Class(c) => Ok(LaidOut::Class(Box::new(class::layout(c)))),
     }
 }
 
@@ -399,7 +406,7 @@ fn node_ancestors(chart: &Flowchart, n: usize) -> Vec<usize> {
 
 /// Which subgraphs are laid out separately: those with no edge having exactly
 /// one endpoint as an interior descendant node (no boundary-crossing edge).
-fn compute_extracted(chart: &Flowchart) -> Vec<bool> {
+pub(crate) fn compute_extracted(chart: &Flowchart) -> Vec<bool> {
     let mut ext = vec![true; chart.subgraphs.len()];
     for e in &chart.edges {
         let (fa, ta) = (node_ancestors(chart, e.from), node_ancestors(chart, e.to));
@@ -471,6 +478,10 @@ fn home_sg(chart: &Flowchart, ext: &[bool], s: usize) -> Option<usize> {
     None
 }
 
+/// A routed edge of a [`Scope`]: (edge index, route, dagre's label-node
+/// centre).
+type ScopeEdge = (usize, Vec<(f64, f64)>, Option<(f64, f64)>);
+
 /// Geometry of one layout scope (the root or a separately-laid-out subgraph), in
 /// its own dagre frame. For an extracted subgraph, `own_*` is its cluster box
 /// (from the compound layout) — the size/centre a parent uses to place it.
@@ -478,7 +489,7 @@ fn home_sg(chart: &Flowchart, ext: &[bool], s: usize) -> Option<usize> {
 struct Scope {
     nodes: Vec<(usize, f64, f64)>,
     clusters: Vec<(usize, f64, f64, f64, f64)>,
-    edges: Vec<(usize, Vec<(f64, f64)>)>,
+    edges: Vec<ScopeEdge>,
     own_cx: f64,
     own_cy: f64,
     own_w: f64,
@@ -492,9 +503,11 @@ struct Scope {
 /// compound clusters; extracted child subgraphs are collapsed to a node sized to
 /// their own cluster box, then their contents merged back in at that position.
 /// `offsets[s]` records each extracted child's placement offset in this frame.
+#[allow(clippy::too_many_arguments)]
 fn layout_scope(
     chart: &Flowchart,
     sizes: &[(f64, f64)],
+    opts: &SizedLayout,
     ext: &[bool],
     owner: Option<usize>,
     dir: Direction,
@@ -511,6 +524,7 @@ fn layout_scope(
             let sc = layout_scope(
                 chart,
                 sizes,
+                opts,
                 ext,
                 Some(s),
                 sdir,
@@ -537,6 +551,22 @@ fn layout_scope(
     // initial ordering breaks rank ties by insertion order, so this decides the
     // cross-axis stacking of disconnected pieces (e.g. an edge-less subgraph
     // sits *before* the connected chain, not after it).
+    let add_node = |g: &mut Graph<NodeLabel, EdgeLabel>, n: usize| {
+        if chart.nodes[n].subgraph_ref.is_none() && home_node(chart, ext, n) == owner {
+            let (w, h) = sizes[n];
+            g.set_node(
+                format!("n{n}"),
+                Some(NodeLabel {
+                    width: w,
+                    height: h,
+                    ..Default::default()
+                }),
+            );
+        }
+    };
+    for n in 0..opts.lead_nodes {
+        add_node(&mut g, n);
+    }
     for s in (0..chart.subgraphs.len()).rev() {
         if home_sg(chart, ext, s) != owner {
             continue;
@@ -555,21 +585,10 @@ fn layout_scope(
             g.set_node(format!("c{s}"), Some(NodeLabel::default()));
         }
     }
-    for (n, node) in chart.nodes.iter().enumerate() {
-        if node.subgraph_ref.is_some() {
-            continue; // stands in for a subgraph; the cluster node carries it
-        }
-        if home_node(chart, ext, n) == owner {
-            let (w, h) = sizes[n];
-            g.set_node(
-                format!("n{n}"),
-                Some(NodeLabel {
-                    width: w,
-                    height: h,
-                    ..Default::default()
-                }),
-            );
-        }
+    // (A subgraph-reference node stands in for a subgraph; the cluster node
+    // carries it.)
+    for n in opts.lead_nodes..chart.nodes.len() {
+        add_node(&mut g, n);
     }
     // Compound parent of a member: its enclosing subgraph when that is this
     // scope's own cluster, or an inline sub-cluster of this scope.
@@ -604,10 +623,7 @@ fn layout_scope(
     for (i, e) in chart.edges.iter().enumerate() {
         if endpoint_home(chart, ext, e.from) == owner && endpoint_home(chart, ext, e.to) == owner {
             let (lw, lh) = match &e.label {
-                Some(l) => (
-                    crate::text::measure_width(l, FONT_SIZE),
-                    crate::text::line_height(FONT_SIZE),
-                ),
+                Some(l) => (opts.label_size)(l),
                 None => (0.0, 0.0),
             };
             g.set_edge(
@@ -617,6 +633,11 @@ fn layout_scope(
                     width: lw,
                     height: lh,
                     minlen: e.min_len.max(1) as i32,
+                    labelpos: if opts.center_labels {
+                        dagre::layout::types::LabelPos::Center
+                    } else {
+                        dagre::layout::types::LabelPos::Right
+                    },
                     ..Default::default()
                 }),
                 Some(i.to_string().as_str()),
@@ -663,7 +684,7 @@ fn layout_scope(
             // Merge the child's contents in this frame, aligning its own cluster
             // centre to where dagre placed the collapsed node.
             let c = &sub[&s];
-            let (ox, oy) = (px - c.own_cx, py - c.own_cy);
+            let (ox, oy) = (px - c.own_cx + opts.extracted_shift_x, py - c.own_cy);
             offsets[s] = (ox, oy);
             for &(ni, x, y) in &c.nodes {
                 out.nodes.push((ni, x + ox, y + oy));
@@ -671,9 +692,12 @@ fn layout_scope(
             for &(s2, cx, cy, w, h) in &c.clusters {
                 out.clusters.push((s2, cx + ox, cy + oy, w, h));
             }
-            for (e2, pts) in &c.edges {
-                out.edges
-                    .push((*e2, pts.iter().map(|&(x, y)| (x + ox, y + oy)).collect()));
+            for (e2, pts, lp) in &c.edges {
+                out.edges.push((
+                    *e2,
+                    pts.iter().map(|&(x, y)| (x + ox, y + oy)).collect(),
+                    lp.map(|(x, y)| (x + ox, y + oy)),
+                ));
             }
         } else {
             let node = g.node(&format!("c{s}"));
@@ -695,7 +719,8 @@ fn layout_scope(
             if let Some(el) = g.edge(&fk, &tk, Some(&i.to_string())) {
                 let pts: Vec<(f64, f64)> = el.points.iter().map(|p| (p.x, p.y)).collect();
                 if !pts.is_empty() {
-                    out.edges.push((i, pts));
+                    let lp = el.x.zip(el.y);
+                    out.edges.push((i, pts, lp));
                 }
             }
         }
@@ -722,7 +747,48 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .iter()
         .map(|n| node_size(&n.label, n.shape, chart.direction))
         .collect();
+    layout_flowchart_sized(
+        chart,
+        &sizes,
+        &SizedLayout {
+            label_size: &|l: &str| {
+                (
+                    crate::text::measure_width(l, FONT_SIZE),
+                    crate::text::line_height(FONT_SIZE),
+                )
+            },
+            extracted_shift_x: 0.0,
+            center_labels: false,
+            lead_nodes: 0,
+        },
+    )
+}
 
+/// Diagram-specific knobs for [`layout_flowchart_sized`].
+pub(crate) struct SizedLayout<'a> {
+    /// The (width, height) dagre reserves for an edge label.
+    pub label_size: &'a dyn Fn(&str) -> (f64, f64),
+    /// Extra x offset of a separately laid-out subgraph. mermaid positions one
+    /// at `node.x + diff - width/2`, where `diff` is `-padding` of its cluster;
+    /// with a flowchart's 8px padding that cancels the 8px graph margin, but
+    /// e.g. class namespaces (16px) end up `8 - padding` to the left.
+    pub extracted_shift_x: f64,
+    /// Give dagre `labelpos: 'c'` edge labels (centred on the edge) instead of
+    /// its default right-of-edge placement.
+    pub center_labels: bool,
+    /// How many leading `chart.nodes` dagre receives *before* the subgraph
+    /// clusters (the rest follow them).
+    pub lead_nodes: usize,
+}
+
+/// Lay out a flowchart-shaped graph with dagre using caller-supplied node box
+/// sizes. Diagram types rendered through mermaid's unified (dagre-wrapper)
+/// renderer — class diagrams — size their own nodes and reuse this.
+pub(crate) fn layout_flowchart_sized(
+    chart: &Flowchart,
+    sizes: &[(f64, f64)],
+    opts: &SizedLayout,
+) -> LaidOutFlowchart {
     if chart.nodes.is_empty() {
         return LaidOutFlowchart {
             direction: chart.direction,
@@ -750,7 +816,8 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     let mut offsets = vec![(0.0, 0.0); chart.subgraphs.len()];
     let scope = layout_scope(
         chart,
-        &sizes,
+        sizes,
+        opts,
         &ext,
         None,
         chart.direction,
@@ -788,7 +855,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     let edges: Vec<PlacedEdge> = scope
         .edges
         .iter()
-        .map(|(i, points)| {
+        .map(|(i, points, dagre_label)| {
             let e = &chart.edges[*i];
             let label_pos = e.label.as_ref().map(|_| midpoint_by_length(points));
             let mut pe = placed_edge(
@@ -798,6 +865,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                 label_pos,
                 endpoint_home(chart, &ext, e.from),
             );
+            pe.dagre_label_pos = *dagre_label;
             if !pe.from_cluster {
                 pe.from = node_at[e.from];
             }
@@ -962,6 +1030,7 @@ fn placed_edge(
         })
         .count();
     PlacedEdge {
+        index: i,
         id_counter: if repeats == 0 { 0 } else { repeats + 1 },
         from: 0,
         to: 0,
@@ -975,6 +1044,7 @@ fn placed_edge(
         arrow_end: e.arrow_end,
         edge_style: e.style,
         label_pos,
+        dagre_label_pos: None,
         style,
         stroke,
         label_color,
@@ -983,7 +1053,7 @@ fn placed_edge(
 }
 
 /// The point at 50% of a polyline's arc length — where mermaid places edge labels.
-fn midpoint_by_length(points: &[(f64, f64)]) -> (f64, f64) {
+pub(crate) fn midpoint_by_length(points: &[(f64, f64)]) -> (f64, f64) {
     match points {
         [] => (0.0, 0.0),
         [p] => *p,

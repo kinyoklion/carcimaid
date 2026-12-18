@@ -10,6 +10,8 @@ pub enum Diagram {
     Flowchart(Flowchart),
     /// `sequenceDiagram` diagrams.
     Sequence(SequenceDiagram),
+    /// `classDiagram` / `classDiagram-v2` diagrams.
+    Class(ClassDiagram),
 }
 
 impl Diagram {
@@ -18,11 +20,12 @@ impl Diagram {
     /// the source did not select a theme itself (see
     /// [`crate::render_to_svg_with`]).
     ///
-    /// Honoured for flowcharts and sequence diagrams.
+    /// Honoured for flowcharts, sequence and class diagrams.
     pub fn set_default_theme(&mut self, theme: Theme) {
         match self {
             Diagram::Flowchart(f) => f.theme = theme,
             Diagram::Sequence(s) => s.theme = theme,
+            Diagram::Class(c) => c.theme = theme,
         }
     }
 }
@@ -796,4 +799,194 @@ impl SeqArrow {
                 | SeqArrow::StickBottomRevDotted
         )
     }
+}
+
+// ---------------------------------------------------------------------------
+// Class diagrams (`classDiagram`).
+// ---------------------------------------------------------------------------
+
+/// A parsed `classDiagram`. Mirrors the state of mermaid's `ClassDB` after
+/// parsing: classes (in definition order), relations, notes, namespaces and the
+/// hidden lollipop-interface nodes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassDiagram {
+    /// `direction TB|BT|LR|RL` (default top-to-bottom).
+    pub direction: Direction,
+    /// The rough.js look (`look: handDrawn`).
+    pub look: Look,
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (frontmatter `title:`).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// Classes in the order they were first referenced.
+    pub classes: Vec<ClassNode>,
+    /// Relations in definition order.
+    pub relations: Vec<ClassRelation>,
+    /// Notes in definition order (`note0`, `note1`, …).
+    pub notes: Vec<ClassNote>,
+    /// Namespaces in creation order (ancestors of a dotted name first).
+    pub namespaces: Vec<ClassNamespace>,
+    /// Lollipop interfaces (`Foo ()-- Bar`), in definition order.
+    pub interfaces: Vec<ClassInterface>,
+    /// `config.class.hierarchicalNamespaces` (default `true`).
+    pub hierarchical_namespaces: bool,
+    /// Declared with the `classDiagram-v2` header. mermaid registers that as a
+    /// separate diagram type (`classDiagram` rather than `class`), which shows
+    /// in the SVG's `aria-roledescription` and marker ids.
+    pub v2: bool,
+}
+
+impl ClassDiagram {
+    /// mermaid's diagram-type id: `class`, or `classDiagram` for the
+    /// `classDiagram-v2` header.
+    pub fn type_id(&self) -> &'static str {
+        if self.v2 {
+            "classDiagram"
+        } else {
+            "class"
+        }
+    }
+}
+
+impl ClassDiagram {
+    /// Index of the class with id `id`.
+    pub fn class_index(&self, id: &str) -> Option<usize> {
+        self.classes.iter().position(|c| c.id == id)
+    }
+    /// Index of the namespace with (qualified) id `id`.
+    pub fn namespace_index(&self, id: &str) -> Option<usize> {
+        self.namespaces.iter().position(|n| n.id == id)
+    }
+}
+
+/// One class box.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassNode {
+    /// The class id (its name without any generic suffix).
+    pub id: String,
+    /// The displayed title: the label (or id) plus `<T>` for a generic class.
+    /// May contain `\n` line breaks.
+    pub text: String,
+    /// `<<annotation>>`s; only the first is drawn.
+    pub annotations: Vec<String>,
+    /// Attribute rows.
+    pub members: Vec<ClassMember>,
+    /// Method rows.
+    pub methods: Vec<ClassMember>,
+    /// CSS classes after `default` (from `cssClass`, `:::`, `link`, `click`).
+    pub css_classes: Vec<String>,
+    /// Inline style declarations (`style`, matching `classDef`s).
+    pub styles: Vec<String>,
+    /// The namespace this class was declared in.
+    pub parent: Option<String>,
+    /// The insertion counter mermaid appends to the DOM id.
+    pub dom_counter: usize,
+    /// `link`/`click … href` target URL.
+    pub link: Option<String>,
+    /// The link's `target`.
+    pub link_target: Option<String>,
+    /// Tooltip text.
+    pub tooltip: Option<String>,
+}
+
+/// A rendered member/method row.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassMember {
+    /// The text drawn for the row (visibility, name, generics resolved).
+    pub text: String,
+    /// The classifier style: `font-style:italic;` (`*`), `text-decoration:underline;`
+    /// (`$`) or empty.
+    pub css_style: String,
+}
+
+/// The arrowhead at one end of a class relation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ClassArrow {
+    /// No marker.
+    #[default]
+    None,
+    /// `o` — hollow diamond.
+    Aggregation,
+    /// `<|` / `|>` — hollow triangle.
+    Extension,
+    /// `*` — filled diamond.
+    Composition,
+    /// `<` / `>` — open arrow.
+    Dependency,
+    /// `()` — lollipop circle.
+    Lollipop,
+}
+
+impl ClassArrow {
+    /// mermaid's marker name for this arrowhead (`aggregation`, …), or `None`.
+    pub fn marker(self) -> Option<&'static str> {
+        match self {
+            ClassArrow::None => None,
+            ClassArrow::Aggregation => Some("aggregation"),
+            ClassArrow::Extension => Some("extension"),
+            ClassArrow::Composition => Some("composition"),
+            ClassArrow::Dependency => Some("dependency"),
+            ClassArrow::Lollipop => Some("lollipop"),
+        }
+    }
+}
+
+/// A relation (edge) between two classes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassRelation {
+    /// Source node id (a class id, or `interfaceN` for a lollipop).
+    pub id1: String,
+    /// Target node id.
+    pub id2: String,
+    /// Cardinality drawn near the source (`"1"`), empty when absent.
+    pub title1: String,
+    /// Cardinality drawn near the target, empty when absent.
+    pub title2: String,
+    /// Arrowhead at the source end.
+    pub arrow_start: ClassArrow,
+    /// Arrowhead at the target end.
+    pub arrow_end: ClassArrow,
+    /// `..` (dashed) rather than `--` (solid).
+    pub dashed: bool,
+    /// The relation label (`: label`).
+    pub label: Option<String>,
+}
+
+/// A note, optionally attached to a class.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassNote {
+    /// `noteN`.
+    pub id: String,
+    /// The class it annotates (`note for X`), if any.
+    pub class: Option<String>,
+    /// The note text (`\n` / `<br>` are line breaks).
+    pub text: String,
+    /// The namespace it was declared in.
+    pub parent: Option<String>,
+}
+
+/// A namespace (drawn as a cluster).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassNamespace {
+    /// Fully qualified id (`A.B.C`).
+    pub id: String,
+    /// Displayed label.
+    pub label: String,
+    /// Enclosing namespace id.
+    pub parent: Option<String>,
+    /// Declared by the user (not an auto-created dotted ancestor).
+    pub explicit: bool,
+}
+
+/// A lollipop interface: a hidden, labelled node attached to a class.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClassInterface {
+    /// `interfaceN`.
+    pub id: String,
+    /// The interface name.
+    pub label: String,
 }
