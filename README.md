@@ -127,7 +127,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: three diagram types render, the other 20 are corpus-only so far.
+Early but real: four diagram types render, the other 19 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -154,6 +154,11 @@ Early but real: three diagram types render, the other 20 are corpus-only so far.
   `hierarchicalNamespaces`), `style`/`cssClass`/`:::`, `link`/`click`, and
   `direction`. It reuses the flowchart's dagre layout and scope rendering, and
   measures class titles with DejaVu Sans Bold.
+- **State**: states with descriptions, start/end, fork/join/choice, composite
+  states with concurrency regions, notes, self-transitions, `direction`, and
+  `classDef`/`class`/`:::`/`style`. It reproduces mermaid's cluster extraction
+  and edge re-pointing on top of the shared dagre layout; every state diagram
+  in the corpus matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

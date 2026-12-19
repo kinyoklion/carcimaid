@@ -696,7 +696,7 @@ fn render_terminal(s: &mut String, start: bool, text: &str, x: f64, y: f64) {
 
 /// mermaid `isLabelCoordinateInPath`: whether the rounded x or y of `p`
 /// appears anywhere in `d` once its decimals are rounded away.
-fn label_coordinate_in_path(p: (f64, f64), d: &str) -> bool {
+pub(crate) fn label_coordinate_in_path(p: (f64, f64), d: &str) -> bool {
     let mut sanitized = String::with_capacity(d.len());
     let mut rest = d;
     while !rest.is_empty() {

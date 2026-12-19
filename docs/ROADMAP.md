@@ -20,20 +20,21 @@ against a complete corpus. Progress is measured two ways, both necessary:
 ## Status
 
 The corpus is **1125 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Three types are implemented:
+cypress specs + demos by `tools/harvest_corpus.py`). Four types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 208 | 27 |
 | sequence  | 156 | 22 |
 | class     | 111 | 91 |
-| **total compared** | 475 | **140** |
+| state     | 81  | 81 |
+| **total compared** | 556 | **221** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass.)
 
-The other 20 types (git 131, state 81, er 59, xychart 56, gantt 50, block 46,
-… down to zenuml 3) are harvested but not yet rendered.
+The other 19 types (git 131, er 59, xychart 56, gantt 50, block 46, … down to
+zenuml 3) are harvested but not yet rendered.
 
 ## Flowchart
 
@@ -119,14 +120,40 @@ and nested namespace directions · `style`/`cssClass`/`classDef` · `link`/`clic
 Remaining:
 
 - **Self-referential relations** — mermaid splits a self-loop into three edges
-  through two hidden "cyclic-special" nodes; the flowchart has the same gap.
+  through two hidden "cyclic-special" nodes (state diagrams do this); the
+  flowchart has the same gap.
 - **Markdown in members** (`**bold**`, `*italic*`, `_x_`) and **HTML in notes**.
 - **ELK / neo look** for class diagrams (the corpus's `elk-v3` and `handDrawn`
   cases don't actually select them).
 
+## State
+
+Implemented end-to-end (`parser/state`, `layout/state`, `render/state`); every
+corpus case matches the oracle exactly. Like class diagrams, state diagrams go
+through mermaid's unified dagre renderer, so the layout reuses the flowchart's
+dagre scopes and the rendering reuses `render_scope`.
+
+Done: a port of the jison grammar and lexer (states, `state "…" as id`,
+descriptions, `[*]` start/end per composite, `<<fork>>`/`<<join>>`/`<<choice>>`,
+composite states with `--` concurrency regions, notes (`left of`/`right of`,
+multi-line), `direction`, `classDef`/`class`/`:::`/`style`, titles and
+accessibility text) · `StateDB.extract` + the `dataFetcher` that turns the
+document into nodes and edges · mermaid-graphlib's `adjustClustersAndEdges`
+(which composite states are laid out on their own, re-pointing transitions on a
+composite at one of its states and cutting them at its box) · self-transitions
+split through two hidden "cyclic-special" waypoints · the shapes (rounded
+states, title/description boxes, start/end circles, fork/join bars, choice
+diamonds, notes, composite and region clusters) with their `intersect`
+clipping · edge labels at dagre's point or the cut path's midpoint · themes.
+
+Remaining:
+
+- **`look: handDrawn`** and the **neo** look draw states like the classic look.
+- **`click` links** on states are parsed but not drawn.
+- **Markdown** in labels is limited to dropping escape tokens (`\\`).
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **state (81)** and
-**git (131)**. Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **git (131)**, then er (59). Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

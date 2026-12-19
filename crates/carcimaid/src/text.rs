@@ -71,6 +71,49 @@ pub fn measure_width_hinted(text: &str, font_size: f64) -> f64 {
 }
 
 fn measure(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> f64 {
+    let (lo, hi, _) = extent(face, text, font_size, hinted);
+    ((hi - lo) * 64.0).ceil() / 64.0
+}
+
+/// Width of a multi-row label: the union of its rows' boxes. Every row starts
+/// at x = 0, but a row whose first glyph's ink reaches left of the origin
+/// (`T`) pushes the whole label's left edge out, so the union can be wider
+/// than the widest row.
+pub fn rows_width(rows: &[Vec<String>], font_size: f64) -> f64 {
+    rows_extent(rows, font_size).1
+}
+
+/// A multi-row label's box as `(left, width)`: `left` is the box's x
+/// relative to the rows' origin (negative when ink reaches left of it).
+pub fn rows_extent(rows: &[Vec<String>], font_size: f64) -> (f64, f64) {
+    let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
+    for r in rows {
+        let (l, h, _) = extent(face(), &r.join(" "), font_size, false);
+        lo = lo.min(l);
+        hi = hi.max(h);
+    }
+    (lo, ((hi - lo) * 64.0).ceil() / 64.0)
+}
+
+/// Like [`rows_width`] for `text-anchor="middle"` text, where each row is
+/// centred on its own advance before the boxes are unioned.
+pub fn centered_rows_width(rows: &[Vec<String>], font_size: f64) -> f64 {
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for r in rows {
+        let (l, h, pen) = extent(face(), &r.join(" "), font_size, false);
+        lo = lo.min(l - pen / 2.0);
+        hi = hi.max(h - pen / 2.0);
+    }
+    if lo > hi {
+        return 0.0;
+    }
+    ((hi - lo) * 64.0).ceil() / 64.0
+}
+
+/// The horizontal extent `(left, right)` of `text`'s box relative to its
+/// origin (the advance box unioned with each glyph's grid-fitted ink), and
+/// the advance.
+fn extent(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> (f64, f64, f64) {
     let upem = face.units_per_em() as f64;
     let scale = font_size / upem;
     // Whole-pixel snapping goes through 26.6 fixed point the way FreeType does:
@@ -110,7 +153,7 @@ fn measure(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> f6
         prev = glyph;
     }
     hi = hi.max(pen);
-    ((hi - lo) * 64.0).ceil() / 64.0
+    (lo, hi, pen)
 }
 
 /// Pair kerning between two glyphs, in font units.
@@ -140,6 +183,23 @@ pub const WRAP_WIDTH: f64 = 200.0;
 /// wider than `max_width` occupies its own line. Returns lines, each a list of
 /// words (without inter-word spaces); blank segments are dropped.
 pub fn wrap_label(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String>> {
+    wrap_with(label, max_width, &|t| measure_width(t, font_size))
+}
+
+/// Like [`wrap_label`], fitting lines by their advance width (SVG
+/// `getComputedTextLength`, which mermaid's SVG-label `createText` checks)
+/// rather than their bounding box, so ink overhanging the ends (a leading
+/// `T`) does not push a line over.
+pub fn wrap_label_advance(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String>> {
+    wrap_with(label, max_width, &|t| advance_width(t, font_size))
+}
+
+/// The advance width of `text`: the pen's travel, kerning included.
+pub fn advance_width(text: &str, font_size: f64) -> f64 {
+    extent(face(), text, font_size, false).2
+}
+
+fn wrap_with(label: &str, max_width: f64, measure: &dyn Fn(&str) -> f64) -> Vec<Vec<String>> {
     let mut lines: Vec<Vec<String>> = Vec::new();
     let label = replace_br(label);
     for segment in label.split('\n') {
@@ -150,7 +210,7 @@ pub fn wrap_label(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String
             } else {
                 format!("{} {}", cur.join(" "), word)
             };
-            if measure_width(&candidate, font_size) <= max_width {
+            if measure(&candidate) <= max_width {
                 cur.push(word.to_string());
                 continue;
             }
@@ -160,8 +220,8 @@ pub fn wrap_label(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String
             }
             // A word longer than the whole line is broken at character level
             // (matching mermaid); the last chunk stays open for following words.
-            if measure_width(word, font_size) > max_width {
-                let mut chunks = break_word(word, max_width, font_size);
+            if measure(word) > max_width {
+                let mut chunks = break_word(word, max_width, measure);
                 let last = chunks.pop().unwrap_or_default();
                 for chunk in chunks {
                     lines.push(vec![chunk]);
@@ -180,11 +240,11 @@ pub fn wrap_label(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String
 
 /// Break a single over-long word into consecutive character chunks that each fit
 /// within `max_width` (mermaid's break-word behaviour for unbreakable tokens).
-fn break_word(word: &str, max_width: f64, font_size: f64) -> Vec<String> {
+fn break_word(word: &str, max_width: f64, measure: &dyn Fn(&str) -> f64) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut cur = String::new();
     for ch in word.chars() {
-        if !cur.is_empty() && measure_width(&format!("{cur}{ch}"), font_size) > max_width {
+        if !cur.is_empty() && measure(&format!("{cur}{ch}")) > max_width {
             chunks.push(std::mem::take(&mut cur));
         }
         cur.push(ch);
@@ -371,4 +431,24 @@ mod decode_tests {
         assert_eq!(super::decode_entities("#35;x#quot;"), "#x\"");
         assert_eq!(super::decode_entities("plain"), "plain");
     }
+}
+
+/// How far the ink of `text` reaches below the 16px row box mermaid's
+/// `getBBox` gives a label (19px: the rounded 15px ascent plus 4px descent),
+/// in whole pixels.
+///
+/// Chromium unions the line box with the glyphs' rasterised bounds, which
+/// carry about half a pixel of antialiasing margin. Ordinary descenders
+/// (`g`, `p`: 3.3px) stay inside the 4px descent; a glyph reaching the font's
+/// full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label ending in
+/// such a row measures 20px rather than 19px.
+pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
+    let face = face();
+    let scale = font_size / face.units_per_em() as f64;
+    let descent = (-(face.descender() as f64) * scale).round();
+    text.chars()
+        .filter_map(|ch| face.glyph_index(ch))
+        .filter_map(|g| face.glyph_bounding_box(g))
+        .map(|b| ((-(b.y_min as f64) * scale + 0.5).ceil() - descent).max(0.0))
+        .fold(0.0, f64::max)
 }

@@ -42,6 +42,7 @@ mod class_markers;
 mod markers;
 mod seq_defs;
 mod sequence;
+mod state;
 
 use crate::ir::{ArrowType, NodeShape, Palette};
 use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
@@ -72,6 +73,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Flowchart(f) => flowchart_svg(f, background),
         LaidOut::Sequence(s) => sequence::to_svg(s, background),
         LaidOut::Class(c) => class::to_svg(c, background),
+        LaidOut::State(d) => state::to_svg(d, background),
     }
 }
 
@@ -368,6 +370,22 @@ pub(crate) trait ScopeDraw {
     fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]);
     /// One node.
     fn node(&self, s: &mut String, node: &PlacedNode);
+    /// Where an extracted subgraph's nested `g.root` and a node fall in their
+    /// scope's `nodes` group, when the two are interleaved (mermaid inserts
+    /// both in `graph.nodes()` order). `None` keeps the nested roots ahead of
+    /// all the nodes.
+    fn member_rank(&self, _member: Member<'_>) -> Option<usize> {
+        None
+    }
+}
+
+/// A member of a scope's `nodes` group, for [`ScopeDraw::member_rank`].
+#[derive(Clone, Copy)]
+pub(crate) enum Member<'a> {
+    /// An extracted subgraph's nested `g.root`.
+    Root(&'a PlacedCluster),
+    /// A node.
+    Node(&'a PlacedNode),
 }
 
 /// The flowchart's [`ScopeDraw`].
@@ -454,24 +472,33 @@ pub(crate) fn render_scope(
     s.push_str("</g>");
 
     s.push_str(r#"<g class="nodes">"#);
-    // Nested extracted subgraphs come *first*: mermaid walks `graph.nodes()` in
-    // dagre insertion order and its renderer registers cluster nodes ahead of
-    // the plain vertices, so each nested `g.root` lands before its siblings.
+    // Nested extracted subgraphs come *first* unless the drawer interleaves
+    // them: mermaid walks `graph.nodes()` in dagre insertion order and, for a
+    // flowchart, its renderer registers cluster nodes ahead of the plain
+    // vertices, so each nested `g.root` lands before its siblings.
     // (Clusters are pre-sorted into mermaid's reverse-definition order.)
-    for cluster in clusters.iter().filter(|c| c.extracted && c.home == owner) {
-        render_scope(
-            s,
-            draw,
-            nodes,
-            edges,
-            clusters,
-            scope_offsets,
-            Some(cluster.sg_index),
-            my_off,
-        );
-    }
-    for node in nodes.iter().filter(|n| n.home == owner) {
-        draw.node(s, node);
+    let mut members: Vec<Member> = clusters
+        .iter()
+        .filter(|c| c.extracted && c.home == owner)
+        .map(Member::Root)
+        .chain(nodes.iter().filter(|n| n.home == owner).map(Member::Node))
+        .collect();
+    // A stable sort, so members without a rank keep their places.
+    members.sort_by_key(|m| draw.member_rank(*m).unwrap_or(0));
+    for m in members {
+        match m {
+            Member::Root(cluster) => render_scope(
+                s,
+                draw,
+                nodes,
+                edges,
+                clusters,
+                scope_offsets,
+                Some(cluster.sg_index),
+                my_off,
+            ),
+            Member::Node(node) => draw.node(s, node),
+        }
     }
     s.push_str("</g>");
 
@@ -3446,6 +3473,25 @@ mod tests {
         assert!(svg.contains("flowchart-v2-pointEnd"));
         assert!(svg.contains("text-inner-tspan"));
         assert!(!svg.contains("foreignObject"));
+        assert!(svg.ends_with("</svg>"));
+    }
+
+    #[test]
+    fn renders_state_diagrams() {
+        let svg = render_to_svg(
+            "stateDiagram-v2\n[*] --> Still\nStill --> Moving : push\nMoving --> Moving : coast\n\
+             state Moving {\n  [*] --> Rolling\n}\nMoving --> [*]",
+        )
+        .unwrap();
+        assert!(svg.contains(r#"class="statediagram""#));
+        assert!(svg.contains(r#"aria-roledescription="stateDiagram""#));
+        assert!(svg.contains(r#"<circle class="state-start""#));
+        assert!(svg.contains("statediagram-cluster"));
+        assert!(svg.contains("my-svg_stateDiagram-barbEnd"));
+        // A self-transition is routed through two invisible waypoints.
+        assert!(svg.contains(r#"id="Moving---Moving---1""#));
+        assert!(svg.contains("Moving-cyclic-special-mid"));
+        assert!(svg.contains(">push</tspan>"));
         assert!(svg.ends_with("</svg>"));
     }
 

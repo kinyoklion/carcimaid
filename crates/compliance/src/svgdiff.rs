@@ -241,9 +241,41 @@ fn child_key(el: &El) -> String {
     let id = el
         .attrs
         .get("id")
-        .map(|i| strip_id_counter(i))
-        .unwrap_or("");
+        .map(|i| strip_random_id(strip_id_counter(i)))
+        .unwrap_or_default();
     format!("{}|{}|{}", el.tag, class, id)
+}
+
+/// Drop the random part of a mermaid `generateId()` id (`id-<base36>-N`, as
+/// state diagrams give concurrency regions: `…-state-id-htdeo2tgz7f-1`, and
+/// their start / end states: `…-id-htdeo2tgz7f-1_start`). It differs on every
+/// run, so only the `id-` stem and what follows the id can be matched.
+fn strip_random_id(id: &str) -> String {
+    let stem = if id.starts_with("id-") {
+        Some(0)
+    } else {
+        id.find("-id-").map(|p| p + 1)
+    };
+    let Some(p) = stem else {
+        return id.to_string();
+    };
+    let rest = &id[p + 3..];
+    let rand = rest
+        .bytes()
+        .take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        .count();
+    if rand == 0 {
+        return id.to_string();
+    }
+    let mut tail = &rest[rand..];
+    // generateId's own `-N` counter.
+    if let Some(t) = tail.strip_prefix('-') {
+        let n = t.bytes().take_while(u8::is_ascii_digit).count();
+        if n > 0 {
+            tail = &t[n..];
+        }
+    }
+    format!("{}id-{}", &id[..p], tail)
 }
 
 /// Strip a trailing `-N`/`_N` insertion counter from an id. mermaid suffixes
@@ -660,6 +692,35 @@ fn histogram_similarity(a: &El, b: &El) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn random_ids_match_by_stem() {
+        assert_eq!(
+            strip_random_id("my-svg-state-id-htdeo2tgz7f"),
+            "my-svg-state-id-"
+        );
+        assert_eq!(
+            strip_random_id("my-svg-state-id-region"),
+            "my-svg-state-id-"
+        );
+        assert_eq!(
+            strip_random_id("my-svg-state-id-htdeo2tgz7f-1"),
+            "my-svg-state-id-"
+        );
+        assert_eq!(
+            strip_random_id("my-svg-state-id-9oo2mf12w0t-1_start"),
+            "my-svg-state-id-_start"
+        );
+        assert_eq!(
+            strip_random_id("my-svg-state-id-region-1_start"),
+            "my-svg-state-id-_start"
+        );
+        assert_eq!(strip_random_id("my-svg-state-Idle"), "my-svg-state-Idle");
+        assert_eq!(
+            strip_random_id("my-svg-state-id-Big_State"),
+            "my-svg-state-id-Big_State"
+        );
+    }
 
     #[test]
     fn dimensionless_rects_are_ignored() {

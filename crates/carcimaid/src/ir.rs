@@ -12,6 +12,8 @@ pub enum Diagram {
     Sequence(SequenceDiagram),
     /// `classDiagram` / `classDiagram-v2` diagrams.
     Class(ClassDiagram),
+    /// `stateDiagram` / `stateDiagram-v2` diagrams.
+    State(StateDiagram),
 }
 
 impl Diagram {
@@ -26,6 +28,7 @@ impl Diagram {
             Diagram::Flowchart(f) => f.theme = theme,
             Diagram::Sequence(s) => s.theme = theme,
             Diagram::Class(c) => c.theme = theme,
+            Diagram::State(d) => d.theme = theme,
         }
     }
 }
@@ -989,4 +992,118 @@ pub struct ClassInterface {
     pub id: String,
     /// The interface name.
     pub label: String,
+}
+
+// ---------------------------------------------------------------------------
+// State diagrams (`stateDiagram` / `stateDiagram-v2`).
+// ---------------------------------------------------------------------------
+
+/// A parsed state diagram, in the form mermaid's `StateDB.getData()` hands
+/// its unified renderer: a flat list of nodes (states, composite states and
+/// concurrency regions as groups, notes and their wrapping groups) and edges
+/// (transitions and note links), each carrying mermaid's ids and classes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct StateDiagram {
+    /// The root document's direction (`direction LR`, default top-to-bottom).
+    pub direction: Direction,
+    /// The rough.js look (`look: handDrawn`).
+    pub look: Look,
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (frontmatter `title:`).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// Nodes in mermaid's insertion order.
+    pub nodes: Vec<StateNode>,
+    /// Edges in mermaid's insertion order.
+    pub edges: Vec<StateEdge>,
+    /// `click` / `href` links: (state id, url, tooltip), quotes kept.
+    pub links: Vec<(String, String, String)>,
+    /// `classDef`s, in definition order: name and style declarations.
+    pub class_defs: Vec<(String, Vec<String>)>,
+    /// The configured `look` as written, which mermaid echoes in `data-look`
+    /// (`None`: `classic`).
+    pub look_name: Option<String>,
+    /// `config.state.nodeSpacing` / `rankSpacing`.
+    pub node_spacing: Option<f64>,
+    pub rank_spacing: Option<f64>,
+}
+
+/// How a state-diagram node is drawn (mermaid's shape names).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StateShape {
+    /// A plain state: `rect` with rounded corners (`roundedRect`).
+    #[default]
+    Rect,
+    /// A state with a title and description rows (`rectWithTitle`).
+    RectWithTitle,
+    /// The `[*]` start pseudo-state (`stateStart`).
+    Start,
+    /// The `[*]` end pseudo-state (`stateEnd`).
+    End,
+    /// `<<fork>>` / `<<join>>` bars (`forkJoin`).
+    ForkJoin,
+    /// `<<choice>>` diamond.
+    Choice,
+    /// A note (`note`).
+    Note,
+    /// A composite state (cluster `roundedWithTitle`).
+    Group,
+    /// A concurrency region of a composite state (cluster `divider`).
+    Divider,
+    /// The invisible cluster wrapping a note (`noteGroup`).
+    NoteGroup,
+    /// One of the two invisible 0.1px waypoints (`labelRect`) mermaid's
+    /// layout routes a self-transition through. Only the layout creates these.
+    LoopPoint,
+}
+
+impl StateShape {
+    /// Whether mermaid renders this as a cluster rather than a node.
+    pub fn is_cluster(self) -> bool {
+        matches!(
+            self,
+            StateShape::Group | StateShape::Divider | StateShape::NoteGroup
+        )
+    }
+}
+
+/// One node of a state diagram (a mermaid `NodeData`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct StateNode {
+    pub id: String,
+    pub shape: StateShape,
+    /// The label (title row for `RectWithTitle`).
+    pub label: String,
+    /// Description rows of a `RectWithTitle` state.
+    pub description: Vec<String>,
+    /// mermaid's `cssClasses` string (e.g. `" statediagram-state"`).
+    pub css_classes: String,
+    /// `style` declarations on the state.
+    pub css_styles: Vec<String>,
+    /// Declarations gathered from the `classDef`s the state uses.
+    pub css_compiled_styles: Vec<String>,
+    /// mermaid's DOM id (`state-<id>-<n>`).
+    pub dom_id: String,
+    /// The enclosing group's id.
+    pub parent: Option<String>,
+    /// A group's layout direction.
+    pub dir: Option<Direction>,
+    /// `padding` (8 for states and groups, 15 for notes, 16 for note groups).
+    pub padding: f64,
+}
+
+/// One edge of a state diagram.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct StateEdge {
+    /// mermaid's edge id (`edge<n>`, or `<from>-<to>` for a note link).
+    pub id: String,
+    pub start: String,
+    pub end: String,
+    pub label: String,
+    /// A note link: dashed, no arrowhead.
+    pub note: bool,
 }

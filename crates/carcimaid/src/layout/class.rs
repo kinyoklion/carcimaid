@@ -464,11 +464,14 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         &sizes,
         &super::SizedLayout {
             label_size: &label_size,
-            extracted_shift_x: super::MARGIN - NAMESPACE_PADDING,
+            extracted_shift: &|_| (super::MARGIN - NAMESPACE_PADDING, 0.0),
+            extracted_size: &|_, w, h| (w, h),
             center_labels: true,
             // mermaid adds every namespace (empty ones are plain nodes) ahead
             // of the classes.
             lead_nodes: empty.len(),
+            extracted: None,
+            order: None,
         },
     );
     // mermaid's viewBox is the getBBox of everything drawn, so content that
@@ -561,6 +564,19 @@ fn dom_order(
     for e in &chart.edges {
         g.set_edge(&chart.nodes[e.from].id, &chart.nodes[e.to].id);
     }
+    let r = replay_extraction(g, chart, extracted, None);
+    (r.rank, r.dirs)
+}
+
+/// Run [`dom_order`]'s replay over an already-built root graph `g` (whose
+/// cluster nodes are keyed by [`namespace_key`] of the subgraph ids).
+pub(crate) fn replay_extraction(
+    mut g: MiniGraph,
+    chart: &Flowchart,
+    extracted: &[bool],
+    own_dir: Option<&dyn Fn(usize) -> Direction>,
+) -> Replay {
+    let sg_key = |s: usize| namespace_key(&chart.subgraphs[s].id);
     // Every cluster's descendants, from the original graph.
     fn collect(g: &MiniGraph, v: &str, out: &mut Vec<String>) {
         for c in g.children(v) {
@@ -581,16 +597,33 @@ fn dom_order(
         index: &index,
         extracted,
         descendants: &descendants,
+        own_dir,
         rank: HashMap::new(),
+        graph_rank: HashMap::new(),
         dirs: vec![None; chart.subgraphs.len()],
     };
     extract(&mut g, None, &mut ctx);
-    (ctx.rank, ctx.dirs)
+    Replay {
+        rank: ctx.rank,
+        graph_rank: ctx.graph_rank,
+        dirs: ctx.dirs,
+    }
+}
+
+/// What [`replay_extraction`] finds.
+pub(crate) struct Replay {
+    /// Node / namespace key → DOM insertion rank within its scope.
+    pub rank: HashMap<String, usize>,
+    /// Node / namespace key → position in its scope graph's `nodes()` (the
+    /// order dagre receives them in).
+    pub graph_rank: HashMap<String, usize>,
+    /// Each extracted namespace's layout direction.
+    pub dirs: Vec<Option<Direction>>,
 }
 
 /// A namespace's node key in the [`dom_order`] graphs (kept apart from class
 /// ids, which may coincide with namespace names).
-fn namespace_key(id: &str) -> String {
+pub(crate) fn namespace_key(id: &str) -> String {
     format!("\u{1}{id}")
 }
 
@@ -600,8 +633,13 @@ struct Extraction<'a> {
     index: &'a HashMap<String, usize>,
     extracted: &'a [bool],
     descendants: &'a HashMap<String, Vec<String>>,
+    /// An extracted cluster's own layout direction, when it has one (state
+    /// diagrams); otherwise it runs across its parent's.
+    own_dir: Option<&'a dyn Fn(usize) -> Direction>,
     /// Node / namespace key → insertion rank within its scope.
     rank: HashMap<String, usize>,
+    /// Node / namespace key → position in its scope graph's `nodes()`.
+    graph_rank: HashMap<String, usize>,
     dirs: Vec<Option<Direction>>,
 }
 
@@ -615,10 +653,10 @@ fn extract(g: &mut MiniGraph, owner: Option<&str>, ctx: &mut Extraction) {
         if !ctx.extracted[s] || g.children(&v).is_empty() {
             continue;
         }
-        let dir = if matches!(g.dir, Direction::TopBottom) {
-            Direction::LeftRight
-        } else {
-            Direction::TopBottom
+        let dir = match ctx.own_dir {
+            Some(f) => f(s),
+            None if matches!(g.dir, Direction::TopBottom) => Direction::LeftRight,
+            None => Direction::TopBottom,
         };
         ctx.dirs[s] = Some(dir);
         let mut sub = MiniGraph {
@@ -627,6 +665,9 @@ fn extract(g: &mut MiniGraph, owner: Option<&str>, ctx: &mut Extraction) {
         };
         copy(&v, g, &mut sub, &v, ctx.descendants);
         g.cluster_graphs.insert(v, sub);
+    }
+    for (i, v) in g.nodes().into_iter().enumerate() {
+        ctx.graph_rank.entry(v).or_insert(i);
     }
     // Leaf nodes enter the DOM in `graph.nodes()` order.
     for (i, v) in g.nodes().into_iter().enumerate() {
@@ -711,9 +752,9 @@ fn copy(
 
 /// Just enough of a compound graphlib graph to reproduce its node order.
 #[derive(Default)]
-struct MiniGraph {
+pub(crate) struct MiniGraph {
     /// The graph's `rankdir`.
-    dir: Direction,
+    pub(crate) dir: Direction,
     /// Extracted clusters' own graphs, keyed by their node here.
     cluster_graphs: HashMap<String, MiniGraph>,
     order: Vec<String>,
@@ -745,15 +786,35 @@ impl MiniGraph {
         out
     }
 
+    /// graphlib's `nodes()`: `Object.keys` of its node table, so keys that
+    /// read as array indices (`"1"`, `"20"`) come first in numeric order,
+    /// then the rest in insertion order.
     fn nodes(&self) -> Vec<String> {
-        self.order.clone()
+        let index = |v: &str| -> Option<u32> {
+            let k = v.strip_prefix('\u{1}').unwrap_or(v);
+            let digits = !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit());
+            if digits && (k == "0" || !k.starts_with('0')) {
+                k.parse::<u32>().ok().filter(|&n| n != u32::MAX)
+            } else {
+                None
+            }
+        };
+        let mut ints: Vec<(u32, &String)> = self
+            .order
+            .iter()
+            .filter_map(|v| index(v).map(|n| (n, v)))
+            .collect();
+        ints.sort_by_key(|&(n, _)| n);
+        let mut out: Vec<String> = ints.into_iter().map(|(_, v)| v.clone()).collect();
+        out.extend(self.order.iter().filter(|v| index(v).is_none()).cloned());
+        out
     }
 
     fn has(&self, v: &str) -> bool {
         self.order.iter().any(|x| x == v)
     }
 
-    fn set_node(&mut self, v: &str) {
+    pub(crate) fn set_node(&mut self, v: &str) {
         if !self.has(v) {
             self.order.push(v.to_string());
         }
@@ -763,7 +824,7 @@ impl MiniGraph {
         self.children.get(v).cloned().unwrap_or_default()
     }
 
-    fn set_parent(&mut self, v: &str, p: &str) {
+    pub(crate) fn set_parent(&mut self, v: &str, p: &str) {
         self.set_node(p);
         self.set_node(v);
         if let Some(old) = self.parent.remove(v) {
@@ -778,7 +839,7 @@ impl MiniGraph {
             .push(v.to_string());
     }
 
-    fn set_edge(&mut self, v: &str, w: &str) {
+    pub(crate) fn set_edge(&mut self, v: &str, w: &str) {
         self.set_node(v);
         self.set_node(w);
         if !self.edges.iter().any(|(a, b)| a == v && b == w) {

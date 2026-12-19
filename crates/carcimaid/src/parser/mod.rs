@@ -10,6 +10,7 @@ use crate::{Error, Result};
 pub mod class;
 pub mod flowchart;
 pub mod sequence;
+pub mod state;
 
 /// Parse mermaid source into a [`Diagram`].
 pub fn parse(source: &str) -> Result<Diagram> {
@@ -17,6 +18,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
     let node_spacing = frontmatter_flowchart_num(source, "nodeSpacing");
     let rank_spacing = frontmatter_flowchart_num(source, "rankSpacing");
     let look = frontmatter_look(source).or_else(|| init_look(source));
+    let look_name = frontmatter_look_name(source);
     let theme = frontmatter_theme(source);
     let layout = frontmatter_value(source, "layout")
         .or_else(|| init_value(source, "layout"))
@@ -73,6 +75,18 @@ pub fn parse(source: &str) -> Result<Diagram> {
             }
             Ok(Diagram::Class(c))
         }
+        "stateDiagram" | "stateDiagram-v2" => {
+            let mut d = state::parse(source)?;
+            d.title = title;
+            d.look_name = look_name;
+            if let Some(lk) = look {
+                d.look = lk;
+            }
+            if let Some(th) = theme {
+                d.theme = th;
+            }
+            Ok(Diagram::State(d))
+        }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }
@@ -113,6 +127,12 @@ fn frontmatter_flowchart_num(source: &str, key: &str) -> Option<f64> {
 /// in the frontmatter is the diagram look (the `flowchart:` sub-map has no such
 /// key), so a lightweight scan for the first `look:` line suffices.
 fn frontmatter_look(source: &str) -> Option<Look> {
+    look_from_str(&frontmatter_look_name(source)?)
+}
+
+/// The frontmatter's `look:` value as written (mermaid echoes it verbatim in
+/// `data-look` attributes, e.g. `default`).
+fn frontmatter_look_name(source: &str) -> Option<String> {
     let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
     if lines.next()?.trim() != "---" {
         return None;
@@ -123,7 +143,7 @@ fn frontmatter_look(source: &str) -> Option<Look> {
             break;
         }
         if let Some(v) = t.strip_prefix("look:") {
-            return look_from_str(v.trim().trim_matches(['"', '\'']));
+            return Some(v.trim().trim_matches(['"', '\'']).to_string());
         }
     }
     None

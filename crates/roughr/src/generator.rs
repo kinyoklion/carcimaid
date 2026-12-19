@@ -443,8 +443,31 @@ fn round_fixed(d: f64, n: usize) -> f64 {
 
 /// Format a number the way JS `${number}` (Number.prototype.toString) does for
 /// the coordinate ranges rough.js emits: shortest round-trip, no trailing
-/// `.0`, and `-0` normalized to `0`.
+/// `.0`, `-0` normalized to `0`, and exponent notation below 1e-6 or from
+/// 1e21 on (`3.28e-14`, `1e+21`).
 fn fmt_num(d: f64) -> String {
     let d = if d == 0.0 { 0.0 } else { d }; // normalize -0.0 -> 0
+    let a = d.abs();
+    if a != 0.0 && !(1e-6..1e21).contains(&a) {
+        let e = format!("{:e}", d);
+        return match e.split_once('e') {
+            Some((m, x)) if !x.starts_with('-') => format!("{m}e+{x}"),
+            _ => e,
+        };
+    }
     format!("{}", d)
+}
+
+#[cfg(test)]
+mod fmt_tests {
+    #[test]
+    fn fmt_num_uses_js_exponents() {
+        assert_eq!(
+            super::fmt_num(-3.2800750208310675e-14),
+            "-3.2800750208310675e-14"
+        );
+        assert_eq!(super::fmt_num(1e21), "1e+21");
+        assert_eq!(super::fmt_num(0.000001), "0.000001");
+        assert_eq!(super::fmt_num(-0.0), "0");
+    }
 }

@@ -17,6 +17,7 @@ use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 pub mod class;
 pub mod elk;
 pub mod sequence;
+pub mod state;
 
 /// A laid-out diagram: geometry plus enough of the model to render.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +25,7 @@ pub enum LaidOut {
     Flowchart(LaidOutFlowchart),
     Sequence(sequence::LaidOutSequence),
     Class(Box<class::LaidOutClass>),
+    State(Box<state::LaidOutState>),
 }
 
 /// A flowchart with concrete geometry.
@@ -171,6 +173,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         })),
         Diagram::Sequence(s) => Ok(LaidOut::Sequence(sequence::layout(s))),
         Diagram::Class(c) => Ok(LaidOut::Class(Box::new(class::layout(c)))),
+        Diagram::State(d) => Ok(LaidOut::State(Box::new(state::layout(d)))),
     }
 }
 
@@ -564,31 +567,53 @@ fn layout_scope(
             );
         }
     };
-    for n in 0..opts.lead_nodes {
-        add_node(&mut g, n);
-    }
-    for s in (0..chart.subgraphs.len()).rev() {
-        if home_sg(chart, ext, s) != owner {
-            continue;
-        }
+    let add_sub = |g: &mut Graph<NodeLabel, EdgeLabel>, s: usize| {
         if ext[s] {
             let c = &sub[&s];
             g.set_node(
                 format!("s{s}"),
                 Some(NodeLabel {
-                    width: c.own_w,
-                    height: c.own_h,
+                    width: (opts.extracted_size)(s, c.own_w, c.own_h).0,
+                    height: (opts.extracted_size)(s, c.own_w, c.own_h).1,
                     ..Default::default()
                 }),
             );
         } else {
             g.set_node(format!("c{s}"), Some(NodeLabel::default()));
         }
-    }
-    // (A subgraph-reference node stands in for a subgraph; the cluster node
-    // carries it.)
-    for n in opts.lead_nodes..chart.nodes.len() {
-        add_node(&mut g, n);
+    };
+    if let Some(rank) = opts.order {
+        // An explicit insertion order (the diagram's own graph order).
+        let mut members: Vec<Member> = (0..chart.nodes.len())
+            .filter(|&n| chart.nodes[n].subgraph_ref.is_none() && home_node(chart, ext, n) == owner)
+            .map(Member::Node)
+            .chain(
+                (0..chart.subgraphs.len())
+                    .filter(|&s| home_sg(chart, ext, s) == owner)
+                    .map(Member::Sub),
+            )
+            .collect();
+        members.sort_by_key(|&m| rank(m));
+        for m in members {
+            match m {
+                Member::Node(n) => add_node(&mut g, n),
+                Member::Sub(s) => add_sub(&mut g, s),
+            }
+        }
+    } else {
+        for n in 0..opts.lead_nodes {
+            add_node(&mut g, n);
+        }
+        for s in (0..chart.subgraphs.len()).rev() {
+            if home_sg(chart, ext, s) == owner {
+                add_sub(&mut g, s);
+            }
+        }
+        // (A subgraph-reference node stands in for a subgraph; the cluster node
+        // carries it.)
+        for n in opts.lead_nodes..chart.nodes.len() {
+            add_node(&mut g, n);
+        }
     }
     // Compound parent of a member: its enclosing subgraph when that is this
     // scope's own cluster, or an inline sub-cluster of this scope.
@@ -684,7 +709,8 @@ fn layout_scope(
             // Merge the child's contents in this frame, aligning its own cluster
             // centre to where dagre placed the collapsed node.
             let c = &sub[&s];
-            let (ox, oy) = (px - c.own_cx + opts.extracted_shift_x, py - c.own_cy);
+            let (sx, sy) = (opts.extracted_shift)(s);
+            let (ox, oy) = (px - c.own_cx + sx, py - c.own_cy + sy);
             offsets[s] = (ox, oy);
             for &(ni, x, y) in &c.nodes {
                 out.nodes.push((ni, x + ox, y + oy));
@@ -757,9 +783,12 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                     crate::text::line_height(FONT_SIZE),
                 )
             },
-            extracted_shift_x: 0.0,
+            extracted_shift: &|_| (0.0, 0.0),
+            extracted_size: &|_, w, h| (w, h),
             center_labels: false,
             lead_nodes: 0,
+            extracted: None,
+            order: None,
         },
     )
 }
@@ -768,17 +797,37 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
 pub(crate) struct SizedLayout<'a> {
     /// The (width, height) dagre reserves for an edge label.
     pub label_size: &'a dyn Fn(&str) -> (f64, f64),
-    /// Extra x offset of a separately laid-out subgraph. mermaid positions one
-    /// at `node.x + diff - width/2`, where `diff` is `-padding` of its cluster;
+    /// Extra offset of a separately laid-out subgraph's contents from where
+    /// its cluster box centres on the collapsed node. mermaid positions one at
+    /// `node.x + diff - width/2`, where `diff` is `-padding` of its cluster;
     /// with a flowchart's 8px padding that cancels the 8px graph margin, but
-    /// e.g. class namespaces (16px) end up `8 - padding` to the left.
-    pub extracted_shift_x: f64,
+    /// e.g. class namespaces (16px) end up `8 - padding` to the left. Given
+    /// the subgraph's index.
+    pub extracted_shift: &'a dyn Fn(usize) -> (f64, f64),
+    /// The size a separately laid-out subgraph takes in its parent's layout,
+    /// given its index and its cluster box's size. mermaid sizes it by its
+    /// rendered group's bounding box, which a title can grow.
+    pub extracted_size: &'a dyn Fn(usize, f64, f64) -> (f64, f64),
     /// Give dagre `labelpos: 'c'` edge labels (centred on the edge) instead of
     /// its default right-of-edge placement.
     pub center_labels: bool,
     /// How many leading `chart.nodes` dagre receives *before* the subgraph
     /// clusters (the rest follow them).
     pub lead_nodes: usize,
+    /// Which subgraphs are laid out separately, when the diagram decides
+    /// that itself (default: [`compute_extracted`]).
+    pub extracted: Option<&'a [bool]>,
+    /// The order nodes and subgraphs are added to each scope's dagre graph,
+    /// as a sort key (default: `lead_nodes`, then the subgraphs in reverse,
+    /// then the other nodes).
+    pub order: Option<&'a dyn Fn(Member) -> usize>,
+}
+
+/// A member of a layout scope: a node or a subgraph (by index).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Member {
+    Node(usize),
+    Sub(usize),
 }
 
 /// Lay out a flowchart-shaped graph with dagre using caller-supplied node box
@@ -809,7 +858,10 @@ pub(crate) fn layout_flowchart_sized(
         };
     }
 
-    let ext = compute_extracted(chart);
+    let ext = match opts.extracted {
+        Some(e) => e.to_vec(),
+        None => compute_extracted(chart),
+    };
     let order = render_order(chart);
     // Per-subgraph render offset (relative to the parent scope), filled in by
     // layout, then composed to absolute offsets below.
