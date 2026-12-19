@@ -36,3 +36,46 @@ jobs:
 
       - name: Test
         run: cargo test --locked --verbose
+
+  compliance:
+    name: compliance baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      # Shared with the Pages workflow: the oracle's SVGs only change with the
+      # corpus or the pinned image (oracle.rs).
+      - name: Cache oracle SVGs
+        uses: actions/cache@v4
+        with:
+          path: artifacts/corpus
+          key: oracle-v3-${{ hashFiles('corpus/**/*.mmd', 'crates/compliance/src/oracle.rs') }}
+
+      - name: Pull mermaid-cli oracle image
+        run: docker pull "$(cargo run --release --locked -q -p compliance -- --print-oracle-image)"
+
+      # Fails if any corpus case has more structural differences from the
+      # oracle than compliance-baseline.tsv records, or fewer without the
+      # baseline being updated (so improvements are locked in). The run's own
+      # counts are uploaded as `compliance-baseline`: drop that file in to
+      # record an improvement without rendering the oracle locally.
+      - name: Check against the baseline
+        run: |
+          cargo run --release --locked -p compliance -- \
+            --corpus ./corpus --artifacts artifacts/corpus --reuse-oracle \
+            --baseline compliance-baseline.tsv \
+            --write-baseline compliance-baseline.new.tsv
+
+      - name: Upload this run's baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compliance-baseline
+          path: compliance-baseline.new.tsv
+          if-no-files-found: ignore

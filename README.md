@@ -90,8 +90,31 @@ driver = "overlay"
 [storage.options.overlay]
 ignore_chown_errors = "true"
 
-docker pull docker.io/minlag/mermaid-cli:latest
+docker pull "$(cargo run -q -p compliance -- --print-oracle-image)"
 ```
+
+The image is pinned to the mermaid release carcimaid targets (11.15.0, see
+`ORACLE_IMAGE` in `crates/compliance/src/oracle.rs`), not `:latest`: a newer
+mermaid changes the reference output (mermaid 12 lays flowcharts out with ELK
+and draws its `neo` look by default), so moving the pin is a deliberate change
+made together with a new baseline.
+
+## The compliance baseline (CI)
+
+[`compliance-baseline.tsv`](compliance-baseline.tsv) records, for every corpus
+case, how many structural differences carcimaid's SVG has from the oracle's
+(`ERR` where carcimaid can't render it yet). CI's *compliance baseline* job
+re-runs the suite and fails if any case gets **worse**, or gets **better**
+without the baseline being updated, so diffs only ever go down. To record an
+improvement:
+
+```sh
+cargo run --release -p compliance -- --corpus corpus --artifacts artifacts/corpus \
+  --reuse-oracle --write-baseline compliance-baseline.tsv
+```
+
+(or take `compliance-baseline.new.tsv` from the job's `compliance-baseline`
+artifact) and commit the changed lines with the pull request.
 
 ## Status
 

@@ -45,6 +45,16 @@ const MERMAID_CONFIG: &str = r#"{
   "radar": { "useMaxWidth": false }
 }"#;
 
+/// The pinned mermaid-cli image the oracle runs.
+///
+/// carcimaid targets mermaid **11.15.0**; the corpus, the layout ports and the
+/// renderer are all matched against that release. Pinning the tag (rather than
+/// `:latest`) keeps the reference stable: mermaid 12 changed the defaults (ELK
+/// layout for flowcharts, the `neo` look with drop shadows), and a floating tag
+/// silently swapped every reference SVG under us. Bump this deliberately, with
+/// the matching baseline (`compliance-baseline.tsv`) regenerated alongside.
+pub const ORACLE_IMAGE: &str = "docker.io/minlag/mermaid-cli:11.15.0";
+
 /// Configuration for invoking the oracle.
 #[derive(Debug, Clone)]
 pub struct Oracle {
@@ -59,7 +69,7 @@ impl Default for Oracle {
         Oracle {
             runtime: "docker".to_string(),
             // Fully qualified so podman's short-name resolution does not fail.
-            image: "docker.io/minlag/mermaid-cli:latest".to_string(),
+            image: ORACLE_IMAGE.to_string(),
         }
     }
 }

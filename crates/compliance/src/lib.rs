@@ -6,6 +6,7 @@
 //! the development signal: we drive carcimaid's parser/layout/render until the
 //! structural diff shrinks to within tolerance.
 
+pub mod baseline;
 pub mod corpus;
 pub mod oracle;
 pub mod svgdiff;

@@ -5,11 +5,20 @@
 //!
 //! Usage:
 //!   compliance [--corpus DIR] [--artifacts DIR] [--filter SUBSTR]
-//!              [--tolerance N] [--no-oracle] [-v]
+//!              [--tolerance N] [--no-oracle] [--reuse-oracle] [-v]
+//!              [--baseline FILE] [--write-baseline FILE]
+//!   compliance --print-oracle-image
+//!
+//! `--baseline FILE` checks every case against the recorded per-case diff
+//! counts (see [`compliance::baseline`]) and exits non-zero if any case got
+//! worse — or better without the baseline being updated. `--write-baseline
+//! FILE` records this run's counts into FILE (only the cases this run
+//! covered change).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use compliance::baseline::{self, Baseline, Outcome};
 use compliance::{corpus, oracle::Oracle, svgdiff};
 
 struct Args {
@@ -22,6 +31,10 @@ struct Args {
     /// re-rendering it (the oracle is deterministic per input + mermaid
     /// version). Lets CI cache the slow oracle passes.
     reuse_oracle: bool,
+    /// Check the run against this baseline file.
+    baseline: Option<PathBuf>,
+    /// Record the run's outcomes into this baseline file.
+    write_baseline: Option<PathBuf>,
     verbose: bool,
 }
 
@@ -34,6 +47,8 @@ impl Args {
             tolerance: 1.0,
             use_oracle: true,
             reuse_oracle: false,
+            baseline: None,
+            write_baseline: None,
             verbose: false,
         };
         let mut it = std::env::args().skip(1);
@@ -50,6 +65,17 @@ impl Args {
                 }
                 "--no-oracle" => a.use_oracle = false,
                 "--reuse-oracle" => a.reuse_oracle = true,
+                "--baseline" => {
+                    a.baseline = Some(it.next().expect("--baseline needs a path").into())
+                }
+                "--write-baseline" => {
+                    a.write_baseline =
+                        Some(it.next().expect("--write-baseline needs a path").into())
+                }
+                "--print-oracle-image" => {
+                    println!("{}", compliance::oracle::ORACLE_IMAGE);
+                    std::process::exit(0);
+                }
                 "-v" | "--verbose" => a.verbose = true,
                 other => {
                     eprintln!("unknown argument: {other}");
@@ -92,6 +118,20 @@ fn main() -> ExitCode {
         numeric_tolerance: args.tolerance,
         ..Default::default()
     };
+
+    // Baseline bookkeeping: diff counts are uncapped so a regression inside a
+    // case that already has many differences still shows.
+    let baseline_mode = args.baseline.is_some() || args.write_baseline.is_some();
+    if baseline_mode && !oracle_ready && !args.reuse_oracle {
+        eprintln!("error: a baseline needs the oracle, and it is not available");
+        return ExitCode::FAILURE;
+    }
+    let uncapped = svgdiff::Options {
+        max_differences: usize::MAX,
+        ..opts.clone()
+    };
+    let covered: Vec<String> = cases.iter().map(|c| c.id.clone()).collect();
+    let mut current = Baseline::default();
 
     let mut passed = 0usize;
     let mut compared = 0usize;
@@ -149,6 +189,7 @@ fn main() -> ExitCode {
                 if args.verbose {
                     println!("    carcimaid error: {e}");
                 }
+                current.0.insert(case.id.clone(), Outcome::Error);
                 errored += 1;
                 continue;
             }
@@ -184,7 +225,14 @@ fn main() -> ExitCode {
         };
 
         let report = match (svgdiff::parse(&reference), svgdiff::parse(&ours)) {
-            (Ok(r), Ok(c)) => svgdiff::compare(&r, &c, &opts),
+            (Ok(r), Ok(c)) => {
+                let report = svgdiff::compare(&r, &c, &opts);
+                if baseline_mode {
+                    let n = svgdiff::compare(&r, &c, &uncapped).differences.len();
+                    current.0.insert(case.id.clone(), Outcome::Diffs(n));
+                }
+                report
+            }
             _ => {
                 println!(
                     "{:<40} {:>10} {:>8} {:>8}",
@@ -193,6 +241,7 @@ fn main() -> ExitCode {
                     "-",
                     "PARSE-ERR"
                 );
+                current.0.insert(case.id.clone(), Outcome::Error);
                 errored += 1;
                 continue;
             }
@@ -228,11 +277,85 @@ fn main() -> ExitCode {
         errored
     );
 
+    let mut failed = false;
+    if let Some(path) = &args.baseline {
+        failed = !check_baseline(path, &current, &covered);
+    }
+    if let Some(path) = &args.write_baseline {
+        let old = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| Baseline::parse(&t).ok())
+            .unwrap_or_default();
+        let new = baseline::updated(&old, &current, &covered);
+        if let Err(e) = std::fs::write(path, new.to_tsv()) {
+            eprintln!("failed to write {}: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+        println!("wrote baseline {} ({} cases)", path.display(), new.0.len());
+    }
+    if failed {
+        return ExitCode::FAILURE;
+    }
+
     // The harness ran to completion. Per-case errors (unsupported diagram types,
     // oracle-unrenderable inputs) are expected while coverage grows and are
     // reported in the summary above — they are not a process failure. Only fatal
     // problems (e.g. an unreadable corpus, handled earlier) exit non-zero.
     ExitCode::SUCCESS
+}
+
+/// Check `current` against the baseline at `path`, printing every change.
+/// Returns whether the run matches it.
+fn check_baseline(path: &Path, current: &Baseline, covered: &[String]) -> bool {
+    let base = match std::fs::read_to_string(path).map(|t| Baseline::parse(&t)) {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => {
+            eprintln!("bad baseline {}: {e}", path.display());
+            return false;
+        }
+        Err(e) => {
+            eprintln!("cannot read baseline {}: {e}", path.display());
+            return false;
+        }
+    };
+    let check = baseline::check(&base, current, covered);
+    let section = |title: &str, items: Vec<String>| {
+        if !items.is_empty() {
+            println!("\n{title} ({}):", items.len());
+            for i in items {
+                println!("  {i}");
+            }
+        }
+    };
+    let show = |v: &[baseline::Change]| v.iter().map(|c| c.to_string()).collect();
+    section("REGRESSIONS (diffs went up)", show(&check.regressions));
+    section(
+        "improvements (not yet in the baseline)",
+        show(&check.improvements),
+    );
+    section("new cases (not in the baseline)", show(&check.added));
+    section(
+        "baseline cases with no comparison this run",
+        check.missing.clone(),
+    );
+    if check.is_clean() {
+        println!("\nbaseline {}: no changes", path.display());
+        return true;
+    }
+    if check.regressions.is_empty() {
+        println!(
+            "\nNo regressions, but the baseline is out of date. Record the new counts with:\n  \
+             cargo run --release -p compliance -- --write-baseline {}",
+            path.display()
+        );
+    } else {
+        println!(
+            "\n{} case(s) regressed against {}.",
+            check.regressions.len(),
+            path.display()
+        );
+    }
+    false
 }
 
 fn write_report(dir: &Path, report: &svgdiff::Report) {
