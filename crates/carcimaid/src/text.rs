@@ -81,6 +81,16 @@ pub fn text_extent(text: &str, font_size: f64) -> (f64, f64, f64) {
     extent(face(), text, font_size, false)
 }
 
+/// Like [`text_extent`], in the bold face when `bold`.
+pub fn text_extent_styled(text: &str, font_size: f64, bold: bool) -> (f64, f64, f64) {
+    extent(
+        if bold { bold_face() } else { face() },
+        text,
+        font_size,
+        false,
+    )
+}
+
 /// Width of a multi-row label: the union of its rows' boxes. Every row starts
 /// at x = 0, but a row whose first glyph's ink reaches left of the origin
 /// (`T`) pushes the whole label's left edge out, so the union can be wider

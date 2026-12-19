@@ -43,7 +43,7 @@ pub fn parse(source: &str) -> Result<StateDiagram> {
 /// directives and `%%` comment lines are removed (`cleanupComments`), and
 /// `#name;` entity escapes are encoded (`encodeEntities`) so their `;` does
 /// not end a description.
-fn preprocess(source: &str) -> String {
+pub(crate) fn preprocess(source: &str) -> String {
     // Drop `%%{ … }%%` directives.
     let mut s = String::with_capacity(source.len());
     let mut rest = source;

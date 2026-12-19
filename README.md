@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: five diagram types render, the other 18 are corpus-only so far.
+Early but real: six diagram types render, the other 17 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -169,6 +169,15 @@ Early but real: five diagram types render, the other 18 are corpus-only so far.
   `mainBranchName` and `mainBranchOrder`. Generated commit ids replay the
   oracle's seeded `Math.random`, so they match it too; every git graph in the
   corpus that mermaid renders matches the oracle.
+- **Entity relationship**: entities (quoted names, `name[alias]`), attribute
+  tables (types with `~generic~`s, names, `PK`/`FK`/`UK` keys, comments),
+  every cardinality spelling (`||`, `o{`, `one or more`, `1+`, `many(0)`, …)
+  with identifying and non-identifying lines, self-relationships, `direction`,
+  `classDef`/`class`/`:::`/`style`, titles, accessibility text and themes.
+  Labels are markdown (`**bold**`, `*italic*`, `<br>`), measured as mermaid's
+  SVG text is. It reuses the shared dagre layout; the ER corpus matches the
+  oracle except where a label holds glyphs DejaVu Sans lacks (emoji, some
+  symbols), whose fallback-font widths are not modelled.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

@@ -19,8 +19,8 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1127 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Five types are implemented:
+The corpus is **1130 cases across 23 diagram types** (harvested from mermaid's
+cypress specs + demos by `tools/harvest_corpus.py`). Six types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -29,13 +29,15 @@ cypress specs + demos by `tools/harvest_corpus.py`). Five types are implemented:
 | class     | 111 | 91 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
-| **total compared** | 689 | **334** |
+| er        | 62  | 55  |
+| **total compared** | 751 | **389** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
-`---` frontmatter block, which mermaid rejects; all 113 others pass.)
+`---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
+cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.)
 
-The other 18 types (er 59, xychart 56, gantt 50, block 46, … down to zenuml 3)
+The other 17 types (xychart 56, gantt 50, block 46, … down to zenuml 3)
 are harvested but not yet rendered.
 
 ## Flowchart
@@ -185,8 +187,44 @@ Remaining:
   the stylesheet is the theme's stock one.
 - Commit ids and tags are not passed through mermaid's `sanitizeText`.
 
+## Entity relationship
+
+Implemented end-to-end (`parser/er`, `layout/er`, `render/er`). ER diagrams go
+through mermaid's unified dagre renderer, so the layout reuses the flowchart's
+dagre pass (with ER's 140px node / 80px rank spacing); entities are sized the
+way mermaid's `erBox` shape sizes them, and edges are clipped to the boxes.
+
+Done: a port of the jison lexer (first-match rule order, case-insensitive,
+exclusive start states, the implicit `\b` jison adds to rules ending in a
+word character) and grammar · `ErDB`'s entity ids, aliases (`p[Person]`),
+attributes, relationships, `classDef`/`class`/`:::`/`style` and `direction` ·
+every cardinality spelling and identifying (`--`, `to`) / non-identifying
+(`..`, `.-`, `-.`, `optionally to`) lines, with the four marker pairs · plain
+entities (`drawRect`, 100px minimum width) and attribute tables (type / name /
+keys / comment columns, absent columns dropped and the slack spread over the
+rest, odd/even row stripes, dividers) · `~generic~` types, which mermaid
+flattens to plain text · markdown labels (`**strong**`, `*em*`, `_em_`, inline
+HTML tags kept as words, `<br>` breaks, wrapping at 200px for edge labels and
+plain entities) · label styles (their font size is measured; a bold
+`font-weight` never reaches the words) · self-relationships split through two
+waypoints · edge labels at dagre's point, measured at 16px and centred at
+14px · titles, accessibility text, the stylesheet and gradient for the five
+themes (the corpus adds hand-written `base`, `dark` and `neutral` cases).
+
+Remaining:
+
+- **Fallback-font glyphs** — emoji, CJK and some symbols are measured as one
+  em; Chromium draws them from fallback fonts with their own widths, which
+  leaves the four non-passing cases a few pixels off.
+- **`look: handDrawn`** and the **neo** look (and its markers) draw like the
+  classic look; `layout: elk` is not used for ER diagrams.
+- **Markdown** beyond emphasis, inline HTML and line breaks (headings, lists,
+  code spans, `~~strikethrough~~`) is treated as plain text.
+- `config.er` options (`nodeSpacing`, `entityPadding`, `minEntityWidth`, …)
+  are not read from frontmatter.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **er (59)**, then xychart (56). Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **xychart (56)**, then gantt (50). Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

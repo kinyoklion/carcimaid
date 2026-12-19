@@ -542,7 +542,8 @@ fn path_anchor_points(d: &str) -> Vec<(f64, f64)> {
         let mut cur = String::new();
         while j < bytes.len() {
             let ch = bytes[j] as char;
-            if ch.is_ascii_alphabetic() {
+            // `e` / `E` are exponents (`1.4e-14`), not commands.
+            if ch.is_ascii_alphabetic() && ch != 'e' && ch != 'E' {
                 break;
             }
             let is_num = ch.is_ascii_digit() || ch == '.' || ch == 'e' || ch == 'E';
@@ -813,6 +814,14 @@ mod tests {
         let a = parse(r##"<svg><path fill="#eee" d="M0 0 C10 0, 20 0, 30 0"/></svg>"##).unwrap();
         let b = parse(r##"<svg><path fill="#eee" d="M0 0 C5 5, 25 5, 30 0"/></svg>"##).unwrap();
         assert!(!compare(&a, &b, &Options::default()).is_match());
+    }
+
+    #[test]
+    fn anchor_points_read_exponents() {
+        assert_eq!(
+            path_anchor_points("M1 -1.5e-14 L2 3e2"),
+            vec![(1.0, -1.5e-14), (2.0, 300.0)]
+        );
     }
 
     #[test]

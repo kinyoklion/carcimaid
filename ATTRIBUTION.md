@@ -19,8 +19,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/flowchart/parser/flow.jison` and its
     `*.spec.js` tests) and sequence
     (`packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison`),
-    and git graphs (`packages/parser/src/language/gitGraph/gitGraph.langium`,
-    with the statement semantics of `gitGraphAst.ts`).
+    git graphs (`packages/parser/src/language/gitGraph/gitGraph.langium`,
+    with the statement semantics of `gitGraphAst.ts`), and entity relationship
+    diagrams (`packages/mermaid/src/diagrams/er/parser/erDiagram.jison`, with
+    the bookkeeping of `erDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
     structure produced by mermaid's renderers (flowchart:
     `flowRenderer-v3-unified.ts`, `rendering-elements/nodes.ts`, `edges.js`,
@@ -28,13 +30,17 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     layout (`crates/carcimaid/src/layout/sequence.rs`) is a Rust port of the
     geometry in mermaid's `sequenceRenderer`, and the git-graph layout
     (`crates/carcimaid/src/layout/git.rs`) a port of `gitGraphRenderer.ts`.
+    The ER entity boxes (`crates/carcimaid/src/layout/er.rs`) follow the
+    arithmetic of mermaid's `erBox` shape and its markdown text handling
+    (`handle-markdown-text.ts`, `createText.ts`).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
     reproduced verbatim from mermaid's output so the structural comparison
-    matches element-for-element. The git-graph stylesheets
-    (`crates/carcimaid/resources/git/*.css`) are mermaid's generated CSS for
-    each theme, captured from the oracle.
+    matches element-for-element, as are the ER cardinality markers
+    (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
+    (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
+    are mermaid's generated CSS for each theme, captured from the oracle.
   - **Corpus**: diagram source text harvested from mermaid's `cypress/` specs
     and `demos/` is vendored under `corpus/` with attribution — see
     `corpus/ATTRIBUTION.md`.

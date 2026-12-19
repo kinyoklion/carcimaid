@@ -16,6 +16,8 @@ pub enum Diagram {
     State(StateDiagram),
     /// `gitGraph` diagrams.
     Git(GitDiagram),
+    /// `erDiagram` diagrams.
+    Er(ErDiagram),
 }
 
 impl Diagram {
@@ -32,6 +34,7 @@ impl Diagram {
             Diagram::Class(c) => c.theme = theme,
             Diagram::State(d) => d.theme = theme,
             Diagram::Git(g) => g.theme = theme,
+            Diagram::Er(e) => e.theme = theme,
         }
     }
 }
@@ -1208,4 +1211,119 @@ impl Default for GitConfig {
             diagram_padding: 8.0,
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Entity relationship diagrams (`erDiagram`).
+// ---------------------------------------------------------------------------
+
+/// An entity relationship diagram, as mermaid's `ErDB` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ErDiagram {
+    /// `direction TB|BT|LR|RL` (default top to bottom).
+    pub direction: Direction,
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (frontmatter `title:`).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// Entities in the order they were first named.
+    pub entities: Vec<ErEntity>,
+    /// Relationships in source order.
+    pub relationships: Vec<ErRelationship>,
+    /// `classDef`s in definition order.
+    pub classes: Vec<ErClass>,
+    /// `config.er.nodeSpacing` / `rankSpacing`.
+    pub node_spacing: Option<f64>,
+    pub rank_spacing: Option<f64>,
+}
+
+/// An entity: a box with its name and an attribute table.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ErEntity {
+    /// The entity's name as written (quotes removed).
+    pub name: String,
+    /// mermaid's node id, `entity-<name>-<n>`.
+    pub id: String,
+    /// The `name[alias]` display name, if any.
+    pub alias: String,
+    /// Attributes in source order.
+    pub attributes: Vec<ErAttribute>,
+    /// `default` followed by each `class` / `:::` class name.
+    pub css_classes: String,
+    /// `style` declarations.
+    pub css_styles: Vec<String>,
+}
+
+impl ErEntity {
+    /// The text drawn as the entity's name: its alias, if it has one.
+    pub fn label(&self) -> &str {
+        if self.alias.is_empty() {
+            &self.name
+        } else {
+            &self.alias
+        }
+    }
+}
+
+/// One attribute row: `type name [PK, FK] ["comment"]`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ErAttribute {
+    pub ty: String,
+    pub name: String,
+    /// `PK` / `FK` / `UK` keys as written.
+    pub keys: Vec<String>,
+    pub comment: String,
+}
+
+/// The cardinality at one end of a relationship.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cardinality {
+    ZeroOrOne,
+    ZeroOrMore,
+    OneOrMore,
+    OnlyOne,
+    /// `u`: a parent in a multi-entity relationship. mermaid has no marker
+    /// for it, so that end is drawn bare.
+    MdParent,
+}
+
+impl Cardinality {
+    /// The id stem of the marker mermaid draws for it.
+    pub fn marker(self) -> Option<&'static str> {
+        match self {
+            Cardinality::ZeroOrOne => Some("zeroOrOne"),
+            Cardinality::ZeroOrMore => Some("zeroOrMore"),
+            Cardinality::OneOrMore => Some("oneOrMore"),
+            Cardinality::OnlyOne => Some("onlyOne"),
+            Cardinality::MdParent => None,
+        }
+    }
+}
+
+/// A relationship line between two entities (by id).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ErRelationship {
+    pub entity_a: String,
+    pub entity_b: String,
+    /// The label.
+    pub role: String,
+    /// The cardinality written next to entity A (drawn at the line's start).
+    pub card_a: Cardinality,
+    /// The cardinality written next to entity B (drawn at the line's end).
+    pub card_b: Cardinality,
+    /// `--` (solid) rather than `..` (dashed).
+    pub identifying: bool,
+}
+
+/// A `classDef`: its declarations, and those that set a colour (which mermaid
+/// also applies to the text).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ErClass {
+    pub id: String,
+    pub styles: Vec<String>,
+    pub text_styles: Vec<String>,
 }

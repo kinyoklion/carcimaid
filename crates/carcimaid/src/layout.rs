@@ -16,6 +16,7 @@ use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
 pub mod class;
 pub mod elk;
+pub mod er;
 pub mod git;
 pub mod sequence;
 pub mod state;
@@ -28,6 +29,7 @@ pub enum LaidOut {
     Class(Box<class::LaidOutClass>),
     State(Box<state::LaidOutState>),
     Git(Box<git::LaidOutGit>),
+    Er(Box<er::LaidOutEr>),
 }
 
 /// A flowchart with concrete geometry.
@@ -177,6 +179,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Class(c) => Ok(LaidOut::Class(Box::new(class::layout(c)))),
         Diagram::State(d) => Ok(LaidOut::State(Box::new(state::layout(d)))),
         Diagram::Git(g) => Ok(LaidOut::Git(Box::new(git::layout(g)))),
+        Diagram::Er(e) => Ok(LaidOut::Er(Box::new(er::layout(e)))),
     }
 }
 

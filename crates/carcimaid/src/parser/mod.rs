@@ -1,13 +1,14 @@
 //! Parsing mermaid source text into the [`crate::ir`] diagram model.
 //!
 //! The top-level [`parse`] sniffs the diagram type from the first significant
-//! line and dispatches to a per-type parser. Only flowcharts are implemented so
-//! far; other types return [`Error::Unsupported`].
+//! line and dispatches to a per-type parser; types without one return
+//! [`Error::Unsupported`].
 
 use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
 pub mod class;
+pub mod er;
 pub mod flowchart;
 pub mod git;
 pub mod sequence;
@@ -129,6 +130,14 @@ pub fn parse(source: &str) -> Result<Diagram> {
                 }
             }
             Ok(Diagram::Git(g))
+        }
+        "erDiagram" => {
+            let mut e = er::parse(source)?;
+            e.title = title;
+            if let Some(th) = theme {
+                e.theme = th;
+            }
+            Ok(Diagram::Er(e))
         }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }

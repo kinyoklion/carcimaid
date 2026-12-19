@@ -37,8 +37,9 @@
 //! coordinates do not yet match mermaid — but the *structure* does, which is
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
 
-mod class;
+pub(crate) mod class;
 mod class_markers;
+mod er;
 mod git;
 mod markers;
 mod seq_defs;
@@ -76,6 +77,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Class(c) => class::to_svg(c, background),
         LaidOut::State(d) => state::to_svg(d, background),
         LaidOut::Git(g) => git::to_svg(g, background),
+        LaidOut::Er(e) => er::to_svg(e, background),
     }
 }
 
@@ -3360,7 +3362,7 @@ fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style:
 /// Render a path through `points` as a B-spline, matching d3's `curveBasis`
 /// (mermaid's default flowchart edge curve). Reproduces d3's open-basis curve
 /// lifecycle exactly so the emitted `M…L…C…C…L…` matches mermaid's `d`.
-fn curve_basis(points: &[(f64, f64)]) -> String {
+pub(crate) fn curve_basis(points: &[(f64, f64)]) -> String {
     let n = points.len();
     if n == 0 {
         return String::new();
