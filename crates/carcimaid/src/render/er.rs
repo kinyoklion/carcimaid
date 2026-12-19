@@ -590,4 +590,20 @@ mod tests {
         assert!(svg.contains(r##"flood-color="#FFFFFF""##));
         assert!(svg.contains(r#"<linearGradient id="my-svg-gradient""#));
     }
+
+    #[test]
+    fn a_second_self_relationship_replaces_the_first() {
+        let svg =
+            render_to_svg("erDiagram\n  A ||--o{ A : parent\n  A }|..|{ A : sibling\n").unwrap();
+        // One loop of three edges, drawn with the last relationship.
+        assert_eq!(
+            svg.matches(r#"id="my-svg-entity-A-0-cyclic-special-mid""#)
+                .count(),
+            1
+        );
+        assert_eq!(svg.matches(r#"relationshipLine""#).count(), 3);
+        assert!(svg.contains("oneOrMoreStart"));
+        assert!(svg.contains(">sibling<"));
+        assert!(!svg.contains(">parent<"));
+    }
 }

@@ -1,0 +1,9 @@
+erDiagram
+    EMPLOYEE ||--o{ EMPLOYEE : manages
+    EMPLOYEE }o..o{ EMPLOYEE : mentors
+    EMPLOYEE ||--|{ TEAM : "belongs to"
+    TEAM |o--o| TEAM : "reports to"
+    accDescr {
+      Employees, their managers
+      and mentors
+    }

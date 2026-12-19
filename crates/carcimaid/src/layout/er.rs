@@ -837,18 +837,32 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
 
     let mut edges = Vec::new();
     let mut er_edges = Vec::new();
+    // `edges[k]` is drawn as `er_edges[k]`. An edge whose id is taken
+    // replaces the earlier one where it stands, as graphlib's `setEdge` does:
+    // a second self-relationship on an entity reuses the first one's
+    // `<id>-cyclic-special-*` ids, so only the last of them is drawn.
     let mut add_edge = |edges: &mut Vec<Edge>, from: usize, to: usize, e: ErEdge| {
-        edges.push(Edge {
+        let k = er_edges
+            .iter()
+            .position(|o: &ErEdge| o.id == e.id)
+            .unwrap_or(er_edges.len());
+        let edge = Edge {
             from,
             to,
-            label: e.label.as_ref().map(|_| er_edges.len().to_string()),
+            label: e.label.as_ref().map(|_| k.to_string()),
             style: EdgeStyle::Solid,
             arrow_start: crate::ir::ArrowType::None,
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
-        });
-        er_edges.push(e);
+        };
+        if k == er_edges.len() {
+            edges.push(edge);
+            er_edges.push(e);
+        } else {
+            edges[k] = edge;
+            er_edges[k] = e;
+        }
     };
     for (i, r) in d.relationships.iter().enumerate() {
         let dashed = !r.identifying;

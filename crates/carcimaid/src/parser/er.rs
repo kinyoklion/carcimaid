@@ -575,7 +575,7 @@ impl Parser {
             }
             Tok::AccDescr(v) | Tok::AccDescrMultiline(v) => {
                 self.bump();
-                self.d.acc_descr = Some(v);
+                self.d.acc_descr = Some(acc_description(&v));
             }
             Tok::Direction(dir) => {
                 self.bump();
@@ -898,6 +898,23 @@ impl Parser {
     }
 }
 
+/// mermaid's `setAccDescription`: whitespace after a newline is dropped
+/// (`/\n\s+/g` → `\n`), so continuation lines lose their indentation and
+/// blank lines go.
+fn acc_description(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut chars = v.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '\n' {
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -961,5 +978,12 @@ mod tests {
     fn direction() {
         let d = parse("erDiagram\ndirection LR\nA ||--|| B : r\n").unwrap();
         assert_eq!(d.direction, Direction::LeftRight);
+    }
+
+    #[test]
+    fn multiline_acc_descr_drops_indentation() {
+        let d = parse("erDiagram\n  accDescr {\n    multi line\n\n    description\n  }\n  A\n")
+            .unwrap();
+        assert_eq!(d.acc_descr.as_deref(), Some("multi line\ndescription"));
     }
 }
