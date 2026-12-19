@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1125 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1127 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`). Five types are implemented:
 
 | type | cases | exact passes |
@@ -28,12 +28,12 @@ cypress specs + demos by `tools/harvest_corpus.py`). Five types are implemented:
 | sequence  | 156 | 22 |
 | class     | 111 | 91 |
 | state     | 81  | 81 |
-| git       | 131 | 111 |
-| **total compared** | 687 | **332** |
+| git       | 133 | 113 |
+| **total compared** | 689 | **334** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
-`---` frontmatter block, which mermaid rejects; all 111 others pass.)
+`---` frontmatter block, which mermaid rejects; all 113 others pass.)
 
 The other 18 types (er 59, xychart 56, gantt 50, block 46, … down to zenuml 3)
 are harvested but not yet rendered.
@@ -174,7 +174,8 @@ symbols (normal, merge, reverse, highlight, cherry-pick) · commit labels
 (rotated or not) and tags in all three directions · arrows with mermaid's lane
 search for rerouted ones · `parallelCommits` · `showBranches`,
 `showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder` ·
-the git stylesheet for the five themes.
+the git stylesheet and gradient `<defs>` for the five themes (the corpus
+adds hand-written `dark` and `forest` cases).
 
 Remaining:
 

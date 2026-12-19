@@ -59,8 +59,27 @@ pub fn to_svg(g: &LaidOutGit, background: &Background) -> String {
     s.push_str("<style>");
     s.push_str(stylesheet(g.theme));
     s.push_str("</style>");
-    for e in &g.elements {
+    for (i, e) in g.elements.iter().enumerate() {
         write_el(&mut s, e);
+        // Every theme but `default` has a gradient, which mermaid's git
+        // renderer appends in its own `<defs>` right after the leading `<g/>`.
+        if i == 0 {
+            if let Some((stop0, stop1)) = g.theme.palette().gradient_stops {
+                let _ = write!(
+                    s,
+                    concat!(
+                        r#"<defs><linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
+                        r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
+                        r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
+                        r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/>"#,
+                        r#"</linearGradient></defs>"#,
+                    ),
+                    id = ID,
+                    s0 = stop0,
+                    s1 = stop1,
+                );
+            }
+        }
     }
     s.push_str("</svg>");
     s
@@ -105,5 +124,19 @@ mod tests {
         assert!(svg.contains(r#"<circle cx="10" cy="-2" r="10" class="commit A commit0"/>"#));
         assert!(svg.contains(r#"<path d="M 10 -2 L 60 -2" class="arrow arrow0"/>"#));
         assert!(svg.contains(">main</tspan>"));
+        assert!(!svg.contains("<defs>"));
+    }
+
+    #[test]
+    fn themed_graphs_carry_the_gradient_defs() {
+        // The oracle's output for `theme: dark`: the gradient sits in its own
+        // `<defs>` between the leading `<g/>` and the first `g.commit-bullets`.
+        let svg = render_to_svg("---\nconfig:\n  theme: dark\n---\ngitGraph\n  commit\n").unwrap();
+        assert!(svg.contains(concat!(
+            r#"</style><g/><defs><linearGradient id="my-svg-gradient" gradientUnits="objectBoundingBox" "#,
+            r##"x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#cccccc" stop-opacity="1"/>"##,
+            r#"<stop offset="100%" stop-color="hsl(180, 0%, 18.3529411765%)" stop-opacity="1"/>"#,
+            r#"</linearGradient></defs><g class="commit-bullets"/>"#,
+        )));
     }
 }
