@@ -273,6 +273,15 @@ fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
         err = "#552222",
     );
     for (name, styles) in &ls.diagram.class_defs {
+        // Diagram text must not escape its rule (or the `<style>` element):
+        // only identifier class names and plain declarations go in.
+        if !is_css_ident(name) {
+            continue;
+        }
+        let styles: Vec<&String> = styles.iter().filter(|d| is_inert_decl(d)).collect();
+        if styles.is_empty() {
+            continue;
+        }
         let decls: String = styles.iter().map(|d| format!("{d}!important;")).collect();
         for el in ["rect", "polygon", "ellipse", "circle", "path"] {
             let _ = write!(css, "SVGID .{name} {el}{{{decls}}}");
@@ -287,6 +296,23 @@ fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
         }
     }
     format!("<style>{}</style>", css.replace("SVGID", &format!("#{ID}")))
+}
+
+/// Whether `name` is safe as a CSS class selector: letters, digits, `-`
+/// and `_`, not starting with a digit.
+fn is_css_ident(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Whether a `classDef` declaration can go into the stylesheet as is: one
+/// that could end the declaration, the rule or the `<style>` element
+/// (`;`, `{`, `}`, `<`, `>`) or start a comment or escape is dropped.
+fn is_inert_decl(decl: &str) -> bool {
+    !decl.contains(['<', '>', '{', '}', ';', '\\']) && !decl.contains("/*")
 }
 
 /// The state diagram's [`ScopeDraw`].

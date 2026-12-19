@@ -1463,7 +1463,39 @@ fn build(root: Vec<Stmt>) -> Result<StateDiagram> {
     for e in &mut d.edges {
         e.label = decode_placeholders(&e.label);
     }
+    check_containment(&d)?;
     Ok(d)
+}
+
+/// Reject a state nested inside itself (`state A { A }`, or through other
+/// composites), as graphlib's `setParent` does: everything downstream walks
+/// the containment tree and would never finish.
+fn check_containment(d: &StateDiagram) -> Result<()> {
+    let parent: HashMap<&str, &str> = d
+        .nodes
+        .iter()
+        .filter_map(|n| Some((n.id.as_str(), n.parent.as_deref()?)))
+        .collect();
+    for n in &d.nodes {
+        let Some(&first) = parent.get(n.id.as_str()) else {
+            continue;
+        };
+        let mut cur = first;
+        // A chain longer than the node count must have looped.
+        for _ in 0..=d.nodes.len() {
+            if cur == n.id {
+                return Err(Error::Parse(format!(
+                    "Setting {first} as parent of {} would create a cycle",
+                    n.id
+                )));
+            }
+            match parent.get(cur) {
+                Some(&p) => cur = p,
+                None => break,
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The persistent per-id record `dataFetcher` keeps (`nodeDb`).
@@ -1742,6 +1774,20 @@ mod tests {
 
     fn ids(d: &StateDiagram) -> Vec<&str> {
         d.nodes.iter().map(|n| n.id.as_str()).collect()
+    }
+
+    #[test]
+    fn rejects_a_state_nested_in_itself() {
+        for src in [
+            "stateDiagram-v2\nstate A {\n  A\n}",
+            "stateDiagram-v2\nstate A {\n state B {\n  A\n }\n}",
+            "stateDiagram-v2\nstate A {\n state B {\n  b\n }\n}\nstate B {\n A\n}",
+        ] {
+            let err = parse(src).unwrap_err().to_string();
+            assert!(err.contains("would create a cycle"), "{src:?}: {err}");
+        }
+        // Reopening a composite without a cycle is fine.
+        assert!(parse("stateDiagram-v2\nstate A {\n b\n}\nstate A {\n c\n}").is_ok());
     }
 
     #[test]

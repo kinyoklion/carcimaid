@@ -3477,6 +3477,30 @@ mod tests {
     }
 
     #[test]
+    fn state_cycles_are_errors_not_crashes() {
+        assert!(render_to_svg("stateDiagram-v2\nstate A {\n  A\n}").is_err());
+        assert!(render_to_svg("stateDiagram-v2\nstate A {\n state B {\n  A\n }\n}").is_err());
+    }
+
+    #[test]
+    fn state_class_defs_cannot_inject_markup_or_rules() {
+        let svg = render_to_svg(
+            "stateDiagram-v2\nclassDef k fill:red;}</style><script>alert(5)</script>\n\
+             classDef ok fill:#f00,color:white\nclass C k\nclass D ok\nC --> D",
+        )
+        .unwrap();
+        assert!(!svg.to_lowercase().contains("<script"));
+        assert_eq!(svg.matches("</style>").count(), 1);
+        let style = &svg[svg.find("<style>").unwrap()..svg.find("</style>").unwrap()];
+        assert!(
+            !style.contains(".k "),
+            "unsafe classDef reached the stylesheet"
+        );
+        assert!(style.contains(".ok rect{fill:#f00!important;color:white!important;}"));
+        assert!(style.contains(".ok tspan{fill:white!important;}"));
+    }
+
+    #[test]
     fn renders_state_diagrams() {
         let svg = render_to_svg(
             "stateDiagram-v2\n[*] --> Still\nStill --> Moving : push\nMoving --> Moving : coast\n\
