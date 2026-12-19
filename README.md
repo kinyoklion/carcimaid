@@ -121,13 +121,15 @@ arm64 build of the same image) can differ by a diff or two on
 hand-drawn cases, so prefer the job's artifact when the two disagree.
 
 The oracle must be deterministic for this to work, so its config pins
-`handDrawnSeed: 1` (mermaid's default seeds the hand-drawn look randomly). If
+`handDrawnSeed: 1` (mermaid's default seeds the hand-drawn look randomly), and
+its Chromium runs V8 with `--random-seed=1`, so `Math.random` (which names git
+commits that have no `id:`) gives the same sequence on every run. If
 some case still turns out noisy, its entry can be a range (e.g. `8-9`) that
 any count inside matches.
 
 ## Status
 
-Early but real: four diagram types render, the other 19 are corpus-only so far.
+Early but real: five diagram types render, the other 18 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -159,6 +161,14 @@ Early but real: four diagram types render, the other 19 are corpus-only so far.
   `classDef`/`class`/`:::`/`style`. It reproduces mermaid's cluster extraction
   and edge re-pointing on top of the shared dagre layout; every state diagram
   in the corpus matches the oracle.
+- **Git**: commits (`id:`, `msg:`, `tag:`, `type: NORMAL | REVERSE |
+  HIGHLIGHT`), `branch` (with `order:`), `checkout`/`switch`, `merge` (with its
+  own id, tags and type) and `cherry-pick` (with `parent:` for merges);
+  `LR`/`TB`/`BT`; titles and accessibility text; and the `gitGraph` options
+  `showBranches`, `showCommitLabel`, `rotateCommitLabel`, `parallelCommits`,
+  `mainBranchName` and `mainBranchOrder`. Generated commit ids replay the
+  oracle's seeded `Math.random`, so they match it too; every git graph in the
+  corpus that mermaid renders matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

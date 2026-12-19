@@ -9,6 +9,7 @@ use crate::{Error, Result};
 
 pub mod class;
 pub mod flowchart;
+pub mod git;
 pub mod sequence;
 pub mod state;
 
@@ -86,6 +87,48 @@ pub fn parse(source: &str) -> Result<Diagram> {
                 d.theme = th;
             }
             Ok(Diagram::State(d))
+        }
+        "gitGraph" | "gitGraph:" => {
+            let bool_opt = |key: &str| {
+                frontmatter_value(&original, key)
+                    .or_else(|| init_value(&original, key))
+                    .and_then(|v| match v.as_str() {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    })
+            };
+            let mut pc = git::GitParseConfig::default();
+            if let Some(v) = frontmatter_value(&original, "mainBranchName")
+                .or_else(|| init_value(&original, "mainBranchName"))
+            {
+                pc.main_branch_name = v;
+            }
+            if let Some(v) = frontmatter_value(&original, "mainBranchOrder")
+                .or_else(|| init_value(&original, "mainBranchOrder"))
+                .and_then(|v| v.parse().ok())
+            {
+                pc.main_branch_order = v;
+            }
+            let mut g = git::parse(source, &pc)?;
+            if g.title.is_none() {
+                g.title = title;
+            }
+            if let Some(th) = theme {
+                g.theme = th;
+            }
+            let c = &mut g.config;
+            for (key, slot) in [
+                ("showBranches", &mut c.show_branches),
+                ("showCommitLabel", &mut c.show_commit_label),
+                ("rotateCommitLabel", &mut c.rotate_commit_label),
+                ("parallelCommits", &mut c.parallel_commits),
+            ] {
+                if let Some(v) = bool_opt(key) {
+                    *slot = v;
+                }
+            }
+            Ok(Diagram::Git(g))
         }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }

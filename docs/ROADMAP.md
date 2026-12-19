@@ -20,7 +20,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 ## Status
 
 The corpus is **1125 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Four types are implemented:
+cypress specs + demos by `tools/harvest_corpus.py`). Five types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -28,13 +28,15 @@ cypress specs + demos by `tools/harvest_corpus.py`). Four types are implemented:
 | sequence  | 156 | 22 |
 | class     | 111 | 91 |
 | state     | 81  | 81 |
-| **total compared** | 556 | **221** |
+| git       | 131 | 111 |
+| **total compared** | 687 | **332** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
-94 comparable class cases pass.)
+94 comparable class cases pass. Likewise 20 git cases open with an indented
+`---` frontmatter block, which mermaid rejects; all 111 others pass.)
 
-The other 19 types (git 131, er 59, xychart 56, gantt 50, block 46, … down to
-zenuml 3) are harvested but not yet rendered.
+The other 18 types (er 59, xychart 56, gantt 50, block 46, … down to zenuml 3)
+are harvested but not yet rendered.
 
 ## Flowchart
 
@@ -152,8 +154,38 @@ Remaining:
 - **`click` links** on states are parsed but not drawn.
 - **Markdown** in labels is limited to dropping escape tokens (`\\`).
 
+## Git
+
+Implemented end-to-end (`parser/git`, `layout/git`, `render/git`); every corpus
+case the oracle renders matches it exactly. mermaid's git renderer places everything
+itself and measures text as it draws, so `layout/git` ports
+`gitGraphRenderer.ts` as one piece: it builds the element tree in DOM order
+and computes Chromium's bounding boxes (rotated commit labels included) for
+the title position and the viewBox. `render/git` only serialises it.
+
+Done: a port of the langium grammar (`commit` with `id:`/`msg:`/`tag:`/`type:`,
+`branch … order:`, `checkout`/`switch`, `merge` with `id:`/`tag:`/`type:`,
+`cherry-pick` with `id:`/`tag:`/`parent:`, `LR`/`TB`/`BT`, titles and
+accessibility text) · `gitGraphAst`'s statement semantics and errors · commit
+ids without `id:` (`<seq>-<7 hex>`), which replay V8's seeded `Math.random`:
+the oracle runs Chromium with `--random-seed=1`, and `parser::git::V8Random`
+reproduces its xorshift128+ sequence · branch lanes and label boxes · commit
+symbols (normal, merge, reverse, highlight, cherry-pick) · commit labels
+(rotated or not) and tags in all three directions · arrows with mermaid's lane
+search for rerouted ones · `parallelCommits` · `showBranches`,
+`showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder` ·
+the git stylesheet for the five themes.
+
+Remaining:
+
+- **`look: neo`** and the `redux*`/`neo*` themes (their geometry and
+  drop-shadow filters) are not modelled; the corpus has none.
+- **`themeVariables`** overrides (`git0`…, `commitLabelColor`, …) are ignored:
+  the stylesheet is the theme's stock one.
+- Commit ids and tags are not passed through mermaid's `sanitizeText`.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **git (131)**, then er (59). Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **er (59)**, then xychart (56). Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

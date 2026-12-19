@@ -75,6 +75,12 @@ fn measure(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> f6
     ((hi - lo) * 64.0).ceil() / 64.0
 }
 
+/// `text`'s box relative to its origin as `(left, right, advance)`: the advance
+/// box unioned with each glyph's grid-fitted ink (see [`measure_width`]).
+pub fn text_extent(text: &str, font_size: f64) -> (f64, f64, f64) {
+    extent(face(), text, font_size, false)
+}
+
 /// Width of a multi-row label: the union of its rows' boxes. Every row starts
 /// at x = 0, but a row whose first glyph's ink reaches left of the origin
 /// (`T`) pushes the whole label's left edge out, so the union can be wider
@@ -374,6 +380,18 @@ fn entity_char(code: &str) -> Option<char> {
         "equals" => '=',
         _ => return None,
     })
+}
+
+/// The font's ascent and descent at `font_size`, each rounded to a whole
+/// pixel the way Chromium's `getBBox` reports a text row (15 + 4 = 19px at
+/// 16px, 9 + 2 = 11px at 10px).
+pub fn ascent_descent(font_size: f64) -> (f64, f64) {
+    let face = face();
+    let scale = font_size / face.units_per_em() as f64;
+    (
+        (face.ascender() as f64 * scale).round(),
+        (-(face.descender() as f64) * scale).round(),
+    )
 }
 
 /// Line height in px at `font_size`, from the font's ascent/descent/line-gap.

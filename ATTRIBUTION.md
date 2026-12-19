@@ -18,18 +18,23 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     grammars and feature tests — flowchart
     (`packages/mermaid/src/diagrams/flowchart/parser/flow.jison` and its
     `*.spec.js` tests) and sequence
-    (`packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison`).
+    (`packages/mermaid/src/diagrams/sequence/parser/sequenceDiagram.jison`),
+    and git graphs (`packages/parser/src/language/gitGraph/gitGraph.langium`,
+    with the statement semantics of `gitGraphAst.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
     structure produced by mermaid's renderers (flowchart:
     `flowRenderer-v3-unified.ts`, `rendering-elements/nodes.ts`, `edges.js`,
     `markers.js`; sequence: `sequenceRenderer.ts`, `svgDraw.js`). The sequence
     layout (`crates/carcimaid/src/layout/sequence.rs`) is a Rust port of the
-    geometry in mermaid's `sequenceRenderer`.
+    geometry in mermaid's `sequenceRenderer`, and the git-graph layout
+    (`crates/carcimaid/src/layout/git.rs`) a port of `gitGraphRenderer.ts`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
     reproduced verbatim from mermaid's output so the structural comparison
-    matches element-for-element.
+    matches element-for-element. The git-graph stylesheets
+    (`crates/carcimaid/resources/git/*.css`) are mermaid's generated CSS for
+    each theme, captured from the oracle.
   - **Corpus**: diagram source text harvested from mermaid's `cypress/` specs
     and `demos/` is vendored under `corpus/` with attribution — see
     `corpus/ATTRIBUTION.md`.

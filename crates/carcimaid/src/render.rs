@@ -39,6 +39,7 @@
 
 mod class;
 mod class_markers;
+mod git;
 mod markers;
 mod seq_defs;
 mod sequence;
@@ -74,6 +75,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Sequence(s) => sequence::to_svg(s, background),
         LaidOut::Class(c) => class::to_svg(c, background),
         LaidOut::State(d) => state::to_svg(d, background),
+        LaidOut::Git(g) => git::to_svg(g, background),
     }
 }
 

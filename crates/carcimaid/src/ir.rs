@@ -14,6 +14,8 @@ pub enum Diagram {
     Class(ClassDiagram),
     /// `stateDiagram` / `stateDiagram-v2` diagrams.
     State(StateDiagram),
+    /// `gitGraph` diagrams.
+    Git(GitDiagram),
 }
 
 impl Diagram {
@@ -22,13 +24,14 @@ impl Diagram {
     /// the source did not select a theme itself (see
     /// [`crate::render_to_svg_with`]).
     ///
-    /// Honoured for flowcharts, sequence and class diagrams.
+    /// Honoured for every diagram type carcimaid renders.
     pub fn set_default_theme(&mut self, theme: Theme) {
         match self {
             Diagram::Flowchart(f) => f.theme = theme,
             Diagram::Sequence(s) => s.theme = theme,
             Diagram::Class(c) => c.theme = theme,
             Diagram::State(d) => d.theme = theme,
+            Diagram::Git(g) => g.theme = theme,
         }
     }
 }
@@ -1106,4 +1109,103 @@ pub struct StateEdge {
     pub label: String,
     /// A note link: dashed, no arrowhead.
     pub note: bool,
+}
+
+/// A git graph (`gitGraph`): commits on branches, as mermaid's `gitGraphAst`
+/// records them once every statement has run.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GitDiagram {
+    /// `gitGraph LR:` / `TB:` / `BT:` (default left-to-right).
+    pub direction: GitDirection,
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (frontmatter `title:` or a `title` statement).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// Commits in the order mermaid's commit map holds them (creation order;
+    /// a reused id keeps its first slot).
+    pub commits: Vec<GitCommit>,
+    /// Branch names in drawing order (sorted by `order`, then creation).
+    pub branches: Vec<String>,
+    /// `config.gitGraph` options.
+    pub config: GitConfig,
+}
+
+/// A git graph's direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GitDirection {
+    /// Left to right (the default).
+    #[default]
+    LR,
+    /// Top to bottom.
+    TB,
+    /// Bottom to top.
+    BT,
+}
+
+impl GitDirection {
+    /// Whether branches run vertically (`TB` / `BT`).
+    pub fn is_vertical(self) -> bool {
+        self != GitDirection::LR
+    }
+}
+
+/// mermaid's `commitType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GitCommitType {
+    #[default]
+    Normal,
+    Reverse,
+    Highlight,
+    Merge,
+    CherryPick,
+}
+
+/// One commit.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GitCommit {
+    /// The commit id (`id:`, or `<seq>-<random hex>`).
+    pub id: String,
+    pub message: String,
+    /// Creation order.
+    pub seq: usize,
+    /// What created it (a merge, a cherry-pick) or the `type:` given.
+    pub kind: GitCommitType,
+    /// A merge's `type:`, which decides its symbol.
+    pub custom_type: Option<GitCommitType>,
+    /// Whether a merge was given an `id:` (only then is it labelled).
+    pub custom_id: bool,
+    /// `tag:` values, in the order written.
+    pub tags: Vec<String>,
+    /// Parent ids: the previous head, then the merged / picked commit.
+    pub parents: Vec<String>,
+    /// The branch the commit was made on.
+    pub branch: String,
+}
+
+/// The `config.gitGraph` options the renderer reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GitConfig {
+    pub show_branches: bool,
+    pub show_commit_label: bool,
+    pub rotate_commit_label: bool,
+    pub parallel_commits: bool,
+    pub title_top_margin: f64,
+    pub diagram_padding: f64,
+}
+
+impl Default for GitConfig {
+    fn default() -> Self {
+        GitConfig {
+            show_branches: true,
+            show_commit_label: true,
+            rotate_commit_label: true,
+            parallel_commits: false,
+            title_top_margin: 25.0,
+            diagram_padding: 8.0,
+        }
+    }
 }

@@ -52,6 +52,24 @@ const MERMAID_CONFIG: &str = r#"{
   "radar": { "useMaxWidth": false }
 }"#;
 
+/// Puppeteer launch config for the oracle's Chromium, passed via `-p`.
+///
+/// It repeats the image's own `/puppeteer-config.json` and adds V8's
+/// `--random-seed`, which makes `Math.random` start from the same state on
+/// every page load. mermaid draws some ids from `Math.random` (a git commit
+/// without `id:` is named `<seq>-<7 random hex digits>`, and the id is printed
+/// as the commit's label), so an unseeded oracle drew a different diagram on
+/// every run. carcimaid replays the same seeded sequence (see
+/// `carcimaid::parser::git::V8Random`), so its generated ids match.
+const PUPPETEER_CONFIG: &str = r#"{
+  "executablePath": "/usr/bin/chromium-browser",
+  "args": ["--no-sandbox", "--js-flags=--random-seed=1"]
+}"#;
+
+/// The `mmdc` binary inside the image. The image's entrypoint runs it with its
+/// own `-p` config, so the oracle replaces the entrypoint to pass ours.
+const MMDC: &str = "/home/mermaidcli/node_modules/.bin/mmdc";
+
 /// The pinned mermaid-cli image the oracle runs.
 ///
 /// carcimaid targets mermaid **11.15.0**; the corpus, the layout ports and the
@@ -118,6 +136,7 @@ impl Oracle {
         let config = workdir.join("config.json");
         fs::write(&input, source)?;
         fs::write(&config, MERMAID_CONFIG)?;
+        fs::write(workdir.join("puppeteer-config.json"), PUPPETEER_CONFIG)?;
         // Remove any stale output so a silent failure can't masquerade as success.
         let _ = fs::remove_file(&output);
 
@@ -129,7 +148,9 @@ impl Oracle {
         // the single available host UID under rootless podman. Without it the
         // image's default USER (1001) triggers `setresgid: Invalid argument`.
         let out = Command::new(&self.runtime)
-            .args(["run", "--rm", "--user", "0:0", "-v", &mount, &self.image])
+            .args(["run", "--rm", "--user", "0:0", "-v", &mount])
+            .args(["--entrypoint", MMDC, &self.image])
+            .args(["-p", "/data/puppeteer-config.json"])
             .args(["-c", "/data/config.json"])
             .args(["-i", "/data/input.mmd", "-o", "/data/output.svg"])
             .output()?;
