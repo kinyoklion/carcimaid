@@ -107,6 +107,35 @@ fn main() -> ExitCode {
         let out_dir = args.artifacts.join(&case.id);
         let _ = std::fs::create_dir_all(&out_dir);
 
+        // Obtain the oracle reference first, independently of whether carcimaid
+        // can render the case yet. This keeps the cached oracle SVGs complete:
+        // when support for a new diagram type lands, its references are already
+        // on hand instead of being missing from a cache keyed only on the corpus.
+        //
+        // Reuse a cached oracle.svg if present (deterministic output); this lets
+        // CI restore the slow oracle passes from cache and skip docker entirely.
+        let oracle_svg = out_dir.join("oracle.svg");
+        let cached = if args.reuse_oracle {
+            std::fs::read_to_string(&oracle_svg)
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        } else {
+            None
+        };
+        let reference: Result<Option<String>, String> = if let Some(svg) = cached {
+            Ok(Some(svg))
+        } else if !oracle_ready {
+            Ok(None)
+        } else {
+            match oracle.render(&case.source, &out_dir.join("oracle")) {
+                Ok(svg) => {
+                    let _ = std::fs::write(&oracle_svg, &svg);
+                    Ok(Some(svg))
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        };
+
         let ours = match carcimaid::render_to_svg(&case.source) {
             Ok(svg) => svg,
             Err(e) => {
@@ -126,48 +155,31 @@ fn main() -> ExitCode {
         };
         let _ = std::fs::write(out_dir.join("carcimaid.svg"), &ours);
 
-        // Reuse a cached oracle.svg if present (deterministic output); this lets
-        // CI restore the slow oracle passes from cache and skip docker entirely.
-        let oracle_svg = out_dir.join("oracle.svg");
-        let cached = if args.reuse_oracle {
-            std::fs::read_to_string(&oracle_svg)
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        } else {
-            None
-        };
-
-        let reference = if let Some(svg) = cached {
-            svg
-        } else if !oracle_ready {
-            println!(
-                "{:<40} {:>10} {:>8} {:>8}",
-                trunc(&case.id),
-                "-",
-                "-",
-                "ours"
-            );
-            continue;
-        } else {
-            match oracle.render(&case.source, &out_dir.join("oracle")) {
-                Ok(svg) => {
-                    let _ = std::fs::write(&oracle_svg, &svg);
-                    svg
+        let reference = match reference {
+            Ok(Some(svg)) => svg,
+            Ok(None) => {
+                println!(
+                    "{:<40} {:>10} {:>8} {:>8}",
+                    trunc(&case.id),
+                    "-",
+                    "-",
+                    "ours"
+                );
+                continue;
+            }
+            Err(e) => {
+                println!(
+                    "{:<40} {:>10} {:>8} {:>8}",
+                    trunc(&case.id),
+                    "-",
+                    "-",
+                    "ORACLE-ERR"
+                );
+                if args.verbose {
+                    println!("    {e}");
                 }
-                Err(e) => {
-                    println!(
-                        "{:<40} {:>10} {:>8} {:>8}",
-                        trunc(&case.id),
-                        "-",
-                        "-",
-                        "ORACLE-ERR"
-                    );
-                    if args.verbose {
-                        println!("    {e}");
-                    }
-                    errored += 1;
-                    continue;
-                }
+                errored += 1;
+                continue;
             }
         };
 
