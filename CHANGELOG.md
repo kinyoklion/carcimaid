@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.7](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.6...carcimaid-v0.1.7) (2026-12-19)
+
+### Features
+
+* **git:** render git graphs (#25) ([#25](https://github.com/kinyoklion/carcimaid/issues/25))
+* **state:** render state diagrams (#24) ([#24](https://github.com/kinyoklion/carcimaid/issues/24)) ([#19](https://github.com/kinyoklion/carcimaid/issues/19))
+* **class:** render class diagrams (#14) ([#14](https://github.com/kinyoklion/carcimaid/issues/14))
+* **flowchart:** add a built-in ELK layered layout engine (#11) ([#11](https://github.com/kinyoklion/carcimaid/issues/11)) ([#10](https://github.com/kinyoklion/carcimaid/issues/10))
+
+### Bug Fixes
+
+* **compliance:** pin the oracle to mermaid 11.15.0 and gate CI on a diff baseline (#18) ([#18](https://github.com/kinyoklion/carcimaid/issues/18)) ([#15](https://github.com/kinyoklion/carcimaid/issues/15))
+* **compliance:** render the oracle even when carcimaid cannot (#17) ([#17](https://github.com/kinyoklion/carcimaid/issues/17)) ([#16](https://github.com/kinyoklion/carcimaid/issues/16))
+
 ## [0.1.6](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.5...carcimaid-v0.1.6) (2026-12-07)
 
 ### Bug Fixes
