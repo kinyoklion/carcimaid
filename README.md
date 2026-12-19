@@ -116,9 +116,13 @@ cargo run --release -p compliance -- --corpus corpus --artifacts artifacts/corpu
 (or take `compliance-baseline.new.tsv` from the job's `compliance-baseline`
 artifact) and commit the changed lines with the pull request.
 
-CI's counts are the reference: an oracle run on another architecture (e.g. an
-arm64 laptop running the amd64 image under emulation) can differ by a diff or two on
+CI's counts are the reference: an oracle run on another architecture (e.g. the
+arm64 build of the same image) can differ by a diff or two on
 hand-drawn cases, so prefer the job's artifact when the two disagree.
+
+A few cases aren't deterministic in the oracle itself: mermaid's `handDrawn`
+look uses a random seed, which can nudge the diagram's bounding box. Their
+entry is a range (e.g. `8-9`) that any count inside matches.
 
 ## Status
 

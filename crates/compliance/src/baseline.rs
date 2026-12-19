@@ -14,6 +14,13 @@
 //!
 //! The file is plain TSV (`case-id <TAB> diffs|ERR`), sorted by case id, so a
 //! pull request's effect on compliance reads straight off its diff.
+//!
+//! A count may also be a range, `lo-hi`, for a case whose oracle output isn't
+//! deterministic (mermaid's `handDrawn` look draws with a random seed, which
+//! can move the diagram's bounding box by a pixel or two between renders).
+//! Any count inside the range matches; above it is a regression, below it an
+//! improvement. Ranges are written by hand; `--write-baseline` keeps them
+//! while the run stays inside.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -23,6 +30,8 @@ use std::fmt;
 pub enum Outcome {
     /// Both sides rendered; this many structural differences (0 is a pass).
     Diffs(usize),
+    /// Baseline only: a noisy case, any count in `lo..=hi` matches.
+    Range(usize, usize),
     /// carcimaid could not render the case (or emitted an unparseable SVG).
     Error,
 }
@@ -31,9 +40,20 @@ impl Outcome {
     /// Is `self` worse than `before`?
     fn worse_than(self, before: Outcome) -> bool {
         match (before, self) {
-            (Outcome::Diffs(a), Outcome::Diffs(b)) => b > a,
-            (Outcome::Diffs(_), Outcome::Error) => true,
+            (
+                Outcome::Diffs(a) | Outcome::Range(_, a),
+                Outcome::Diffs(b) | Outcome::Range(_, b),
+            ) => b > a,
+            (Outcome::Diffs(_) | Outcome::Range(..), Outcome::Error) => true,
             (Outcome::Error, _) => false,
+        }
+    }
+
+    /// Does a run's outcome `self` match the baseline entry `before`?
+    fn matches(self, before: Outcome) -> bool {
+        match (before, self) {
+            (Outcome::Range(lo, hi), Outcome::Diffs(n)) => (lo..=hi).contains(&n),
+            (b, a) => a == b,
         }
     }
 }
@@ -42,6 +62,7 @@ impl fmt::Display for Outcome {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Outcome::Diffs(n) => write!(f, "{n}"),
+            Outcome::Range(lo, hi) => write!(f, "{lo}-{hi}"),
             Outcome::Error => f.write_str("ERR"),
         }
     }
@@ -63,12 +84,20 @@ impl Baseline {
             let (id, value) = line
                 .split_once('\t')
                 .ok_or_else(|| format!("line {}: expected `<case-id>\\t<diffs|ERR>`", i + 1))?;
+            let bad = |v: &str| format!("line {}: bad diff count `{v}`", i + 1);
             let outcome = match value.trim() {
                 "ERR" => Outcome::Error,
-                n => Outcome::Diffs(
-                    n.parse()
-                        .map_err(|_| format!("line {}: bad diff count `{n}`", i + 1))?,
-                ),
+                v => match v.split_once('-') {
+                    Some((lo, hi)) => {
+                        let lo: usize = lo.parse().map_err(|_| bad(v))?;
+                        let hi: usize = hi.parse().map_err(|_| bad(v))?;
+                        if lo > hi {
+                            return Err(bad(v));
+                        }
+                        Outcome::Range(lo, hi)
+                    }
+                    None => Outcome::Diffs(v.parse().map_err(|_| bad(v))?),
+                },
             };
             map.insert(id.trim().to_string(), outcome);
         }
@@ -145,7 +174,7 @@ pub fn check(baseline: &Baseline, current: &Baseline, covered: &[String]) -> Che
                 before,
                 after: a,
             }),
-            (Some(b), Some(a)) if b != a => out.improvements.push(Change {
+            (Some(b), Some(a)) if !a.matches(b) => out.improvements.push(Change {
                 id: id.clone(),
                 before,
                 after: a,
@@ -169,10 +198,16 @@ pub fn check(baseline: &Baseline, current: &Baseline, covered: &[String]) -> Che
 pub fn updated(baseline: &Baseline, current: &Baseline, covered: &[String]) -> Baseline {
     let mut map = baseline.0.clone();
     for id in covered {
-        match current.0.get(id) {
-            Some(o) => map.insert(id.clone(), *o),
-            None => map.remove(id),
-        };
+        match (baseline.0.get(id), current.0.get(id)) {
+            // A run inside a noisy case's range keeps the range.
+            (Some(b), Some(o)) if o.matches(*b) => {}
+            (_, Some(o)) => {
+                map.insert(id.clone(), *o);
+            }
+            (_, None) => {
+                map.remove(id);
+            }
+        }
     }
     Baseline(map)
 }
@@ -235,6 +270,28 @@ mod tests {
         assert_eq!(up.0.get("gone"), None);
         assert_eq!(up.0.get("filtered"), Some(&Outcome::Diffs(9)));
         assert!(check(&up, &cur, &covered).missing.is_empty());
+    }
+
+    #[test]
+    fn ranges_absorb_noise() {
+        let base = Baseline::parse("a\t8-9\nb\t8-9\nc\t8-9\nd\t8-9\n").unwrap();
+        assert_eq!(base.0.get("a"), Some(&Outcome::Range(8, 9)));
+        assert!(Baseline::parse("a\t9-8\n").is_err());
+        let cur = b(&[
+            ("a", Outcome::Diffs(8)),
+            ("b", Outcome::Diffs(9)),
+            ("c", Outcome::Diffs(10)),
+            ("d", Outcome::Diffs(7)),
+        ]);
+        let covered = ids(&["a", "b", "c", "d"]);
+        let c = check(&base, &cur, &covered);
+        let names = |v: &[Change]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&c.regressions), ids(&["c"]));
+        assert_eq!(names(&c.improvements), ids(&["d"]));
+        let up = updated(&base, &cur, &covered);
+        assert_eq!(up.0.get("a"), Some(&Outcome::Range(8, 9)));
+        assert_eq!(up.0.get("c"), Some(&Outcome::Diffs(10)));
+        assert!(Baseline::parse(&base.to_tsv()).unwrap() == base);
     }
 
     #[test]
