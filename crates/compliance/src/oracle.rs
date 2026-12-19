@@ -19,8 +19,15 @@ use std::process::Command;
 /// `BaseDiagramConfig`), so it is set for every diagram type in the corpus —
 /// mermaid merges config leniently, so keys for types that ignore it are
 /// harmless. `htmlLabels: false` is set for the label-bearing graph types.
+///
+/// `handDrawnSeed: 1` makes the `handDrawn` look reproducible. mermaid's
+/// default seed (0) hands rough.js `Math.random()`, so every render moved the
+/// sketch strokes, and with them the diagram's bounding box, a little. That
+/// made the diff count of a hand-drawn case wobble between runs, which the
+/// compliance baseline can't tolerate. 1 is the seed carcimaid's roughr uses.
 const MERMAID_CONFIG: &str = r#"{
   "htmlLabels": false,
+  "handDrawnSeed": 1,
   "securityLevel": "loose",
   "flowchart": { "htmlLabels": false, "useMaxWidth": false },
   "sequence": { "useMaxWidth": false },

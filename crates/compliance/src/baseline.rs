@@ -15,12 +15,11 @@
 //! The file is plain TSV (`case-id <TAB> diffs|ERR`), sorted by case id, so a
 //! pull request's effect on compliance reads straight off its diff.
 //!
-//! A count may also be a range, `lo-hi`, for a case whose oracle output isn't
-//! deterministic (mermaid's `handDrawn` look draws with a random seed, which
-//! can move the diagram's bounding box by a pixel or two between renders).
-//! Any count inside the range matches; above it is a regression, below it an
-//! improvement. Ranges are written by hand; `--write-baseline` keeps them
-//! while the run stays inside.
+//! A count may also be a range, `lo-hi`, for a case whose oracle output turns
+//! out not to be deterministic. (The `handDrawn` look was, until the oracle
+//! config pinned `handDrawnSeed`.) Any count inside the range matches; above
+//! it is a regression, below it an improvement. Ranges are written by hand;
+//! `--write-baseline` keeps them while the run stays inside.
 
 use std::collections::BTreeMap;
 use std::fmt;

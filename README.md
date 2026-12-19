@@ -120,9 +120,10 @@ CI's counts are the reference: an oracle run on another architecture (e.g. the
 arm64 build of the same image) can differ by a diff or two on
 hand-drawn cases, so prefer the job's artifact when the two disagree.
 
-A few cases aren't deterministic in the oracle itself: mermaid's `handDrawn`
-look uses a random seed, which can nudge the diagram's bounding box. Their
-entry is a range (e.g. `8-9`) that any count inside matches.
+The oracle must be deterministic for this to work, so its config pins
+`handDrawnSeed: 1` (mermaid's default seeds the hand-drawn look randomly). If
+some case still turns out noisy, its entry can be a range (e.g. `8-9`) that
+any count inside matches.
 
 ## Status
 
