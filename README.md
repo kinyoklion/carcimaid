@@ -116,6 +116,10 @@ cargo run --release -p compliance -- --corpus corpus --artifacts artifacts/corpu
 (or take `compliance-baseline.new.tsv` from the job's `compliance-baseline`
 artifact) and commit the changed lines with the pull request.
 
+CI's counts are the reference: an oracle run on another architecture (e.g. an
+arm64 laptop running the amd64 image under emulation) can differ by a diff or two on
+hand-drawn cases, so prefer the job's artifact when the two disagree.
+
 ## Status
 
 Early but real: three diagram types render, the other 20 are corpus-only so far.
