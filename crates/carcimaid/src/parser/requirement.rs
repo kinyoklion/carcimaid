@@ -309,6 +309,10 @@ impl<'a> Lexer<'a> {
                         self.pop();
                         continue;
                     }
+                    // jison returns EOF at the end of the input in any state.
+                    if r.is_empty() {
+                        return Ok(Tok::Eof);
+                    }
                     let n = Self::run(r, |c| c != '}');
                     self.pos += n;
                     return Ok(Tok::AccDescrMultilineValue(r[..n].to_string()));
@@ -517,8 +521,14 @@ fn tokenize(src: &str) -> Result<Vec<Tok>> {
     };
     let mut out = Vec::new();
     loop {
+        let before = (lx.pos, lx.states.len());
         let t = lx.next()?;
         let eof = t == Tok::Eof;
+        // Every token but EOF consumes input or changes state; one that does
+        // neither would repeat forever.
+        if !eof && before == (lx.pos, lx.states.len()) {
+            return Err(lx.error());
+        }
         out.push(t);
         if eof {
             return Ok(out);
@@ -1072,6 +1082,23 @@ mod tests {
         assert_eq!(d.requirements[1].name, "café");
         assert_eq!(d.requirements[1].text, "x日本語 テキスト");
         assert!(crate::render_to_svg("requirementDiagram\nrequirement \"日本語\" {\n}\n").is_ok());
+    }
+
+    #[test]
+    fn unterminated_states_end_at_the_input() {
+        let d = parse_src("requirementDiagram\naccDescr {x").unwrap();
+        assert_eq!(d.acc_descr.as_deref(), Some("x"));
+        for src in [
+            "requirementDiagram\naccDescr {",
+            "requirementDiagram\naccTitle:",
+            "requirementDiagram\naccDescr:",
+            "requirementDiagram\nrequirement \"abc",
+            "requirementDiagram\nstyle a fill:red",
+            "requirementDiagram\nclassDef a \"x",
+        ] {
+            // Terminates, with or without a diagram.
+            let _ = parse_src(src);
+        }
     }
 
     #[test]
