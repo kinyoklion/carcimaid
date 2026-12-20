@@ -28,6 +28,10 @@ const RANDOM_SEED: u64 = 1;
 /// generated id.
 const RANDOM_CALLS_BEFORE_PARSE: usize = 1;
 
+/// The most blocks (spaces included) a diagram may hold: far beyond any real
+/// diagram, small enough that measuring and placing them all stays quick.
+const MAX_BLOCKS: usize = 10_000;
+
 /// Parse a block diagram. `source` is the full text (frontmatter included);
 /// `body` the diagram after the frontmatter.
 pub fn parse(source: &str, body: &str) -> Result<BlockDiagram> {
@@ -1088,6 +1092,13 @@ impl Db {
                     }
                     if kind == BlockKind::Space {
                         let w = space_width.unwrap_or(1.0);
+                        // mermaid makes one block per column of `space:n`;
+                        // cap it so a short input cannot ask for billions.
+                        if self.blocks.len() as f64 + w > MAX_BLOCKS as f64 {
+                            return Err(Error::Parse(format!(
+                                "block: `space:{w}` would make more than {MAX_BLOCKS} blocks"
+                            )));
+                        }
                         let mut j = 0.0;
                         while j < w {
                             let mut clone = self.blocks[me].clone();
@@ -1224,6 +1235,19 @@ pub(crate) fn js_radix36(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn huge_spaces_are_refused() {
+        for src in ["block\n space:100000000", "block\n space:99999999999"] {
+            let err = parse(src, src).unwrap_err();
+            assert!(err.to_string().contains("more than 10000 blocks"), "{err}");
+        }
+        // Many modest runs add up to the same cap.
+        let many = format!("block\n{}", " space:5000\n".repeat(3));
+        assert!(parse(&many, &many).is_err());
+        let ok = "block\n space:9000\n a";
+        assert!(parse(ok, ok).is_ok());
+    }
 
     #[test]
     fn generated_ids_replay_the_oracle() {
