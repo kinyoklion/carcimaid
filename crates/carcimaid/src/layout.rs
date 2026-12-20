@@ -20,6 +20,7 @@ pub mod er;
 pub mod git;
 pub mod sequence;
 pub mod state;
+pub mod xychart;
 
 /// A laid-out diagram: geometry plus enough of the model to render.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +31,7 @@ pub enum LaidOut {
     State(Box<state::LaidOutState>),
     Git(Box<git::LaidOutGit>),
     Er(Box<er::LaidOutEr>),
+    XyChart(Box<xychart::LaidOutXyChart>),
 }
 
 /// A flowchart with concrete geometry.
@@ -180,6 +182,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::State(d) => Ok(LaidOut::State(Box::new(state::layout(d)))),
         Diagram::Git(g) => Ok(LaidOut::Git(Box::new(git::layout(g)))),
         Diagram::Er(e) => Ok(LaidOut::Er(Box::new(er::layout(e)))),
+        Diagram::XyChart(x) => Ok(LaidOut::XyChart(Box::new(xychart::layout(x)))),
     }
 }
 

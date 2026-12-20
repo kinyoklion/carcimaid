@@ -65,7 +65,8 @@ pub struct RenderOptions {
     /// still wins (matching mermaid's precedence of frontmatter over the global
     /// `initialize()` theme).
     ///
-    /// Honoured for flowcharts, sequence, class, state, git and ER diagrams.
+    /// Honoured for flowcharts, sequence, class, state, git, ER diagrams and
+    /// xycharts.
     pub theme: Option<Theme>,
 }
 

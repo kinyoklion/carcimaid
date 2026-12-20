@@ -18,6 +18,8 @@ pub enum Diagram {
     Git(GitDiagram),
     /// `erDiagram` diagrams.
     Er(ErDiagram),
+    /// `xychart` / `xychart-beta` diagrams.
+    XyChart(XyChart),
 }
 
 impl Diagram {
@@ -35,6 +37,7 @@ impl Diagram {
             Diagram::State(d) => d.theme = theme,
             Diagram::Git(g) => g.theme = theme,
             Diagram::Er(e) => e.theme = theme,
+            Diagram::XyChart(x) => x.theme = theme,
         }
     }
 }
@@ -1326,4 +1329,146 @@ pub struct ErClass {
     pub id: String,
     pub styles: Vec<String>,
     pub text_styles: Vec<String>,
+}
+
+/// An xychart, as mermaid's `xychartDb` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct XyChart {
+    /// Colour theme.
+    pub theme: Theme,
+    /// The chart title (`title` statement, else the frontmatter `title:`).
+    pub title: String,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// `config.xyChart`, with the `xychart horizontal` header applied.
+    pub config: XyChartConfig,
+    /// `themeVariables.xyChart` overrides, by key (`titleColor`, …).
+    pub theme_overrides: Vec<(String, String)>,
+    pub x_axis: XyAxisData,
+    pub y_axis: XyAxisData,
+    /// Plots in source order (their index picks the palette colour).
+    pub plots: Vec<XyPlot>,
+}
+
+/// mermaid's `XYChartConfig` (defaults from its config schema).
+#[derive(Debug, Clone, PartialEq)]
+pub struct XyChartConfig {
+    pub width: f64,
+    pub height: f64,
+    pub title_font_size: f64,
+    pub title_padding: f64,
+    pub show_title: bool,
+    pub show_data_label: bool,
+    pub show_data_label_outside_bar: bool,
+    pub x_axis: XyAxisConfig,
+    pub y_axis: XyAxisConfig,
+    /// `chartOrientation: horizontal`.
+    pub horizontal: bool,
+    pub plot_reserved_space_percent: f64,
+}
+
+impl Default for XyChartConfig {
+    fn default() -> Self {
+        XyChartConfig {
+            width: 700.0,
+            height: 500.0,
+            title_font_size: 20.0,
+            title_padding: 10.0,
+            show_title: true,
+            show_data_label: false,
+            show_data_label_outside_bar: false,
+            x_axis: XyAxisConfig::default(),
+            y_axis: XyAxisConfig::default(),
+            horizontal: false,
+            plot_reserved_space_percent: 50.0,
+        }
+    }
+}
+
+/// mermaid's `XYChartAxisConfig`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct XyAxisConfig {
+    pub show_label: bool,
+    pub label_font_size: f64,
+    pub label_padding: f64,
+    pub show_title: bool,
+    pub title_font_size: f64,
+    pub title_padding: f64,
+    pub show_tick: bool,
+    pub tick_length: f64,
+    pub tick_width: f64,
+    pub show_axis_line: bool,
+    pub axis_line_width: f64,
+}
+
+impl Default for XyAxisConfig {
+    fn default() -> Self {
+        XyAxisConfig {
+            show_label: true,
+            label_font_size: 14.0,
+            label_padding: 5.0,
+            show_title: true,
+            title_font_size: 16.0,
+            title_padding: 5.0,
+            show_tick: true,
+            tick_length: 5.0,
+            tick_width: 2.0,
+            show_axis_line: true,
+            axis_line_width: 2.0,
+        }
+    }
+}
+
+/// An axis: categories (a band scale) or a numeric range (a linear scale).
+#[derive(Debug, Clone, PartialEq)]
+pub enum XyAxisData {
+    Band {
+        title: String,
+        categories: Vec<String>,
+    },
+    Linear {
+        title: String,
+        min: f64,
+        max: f64,
+    },
+}
+
+impl Default for XyAxisData {
+    fn default() -> Self {
+        XyAxisData::Band {
+            title: String::new(),
+            categories: Vec::new(),
+        }
+    }
+}
+
+impl XyAxisData {
+    pub fn title(&self) -> &str {
+        match self {
+            XyAxisData::Band { title, .. } | XyAxisData::Linear { title, .. } => title,
+        }
+    }
+
+    pub fn set_title(&mut self, t: String) {
+        match self {
+            XyAxisData::Band { title, .. } | XyAxisData::Linear { title, .. } => *title = t,
+        }
+    }
+}
+
+/// A point's x: a category name, or a number on a linear x axis.
+#[derive(Debug, Clone, PartialEq)]
+pub enum XyX {
+    Category(String),
+    Number(f64),
+}
+
+/// A `line` or `bar` plot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct XyPlot {
+    pub bar: bool,
+    /// `(x, y)` pairs; a missing y (fewer values than categories) is NaN.
+    pub data: Vec<(XyX, f64)>,
 }

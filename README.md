@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: six diagram types render, the other 17 are corpus-only so far.
+Early but real: seven diagram types render, the other 16 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -178,6 +178,12 @@ Early but real: six diagram types render, the other 17 are corpus-only so far.
   SVG text is. It reuses the shared dagre layout; the ER corpus matches the
   oracle except where a label holds glyphs DejaVu Sans lacks (emoji, some
   symbols), whose fallback-font widths are not modelled.
+- **XY chart**: `xychart` / `xychart-beta` (vertical or `horizontal`), bar and
+  line plots, category and numeric axes (with d3's tick choice for numeric
+  ones), titles, accessibility text, data labels, the `config.xyChart` options
+  (sizes, paddings, fonts, `show*` toggles, `chartOrientation`,
+  `plotReservedSpacePercent`) and `themeVariables.xyChart` colours, in all five
+  themes. Every xychart in the corpus matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

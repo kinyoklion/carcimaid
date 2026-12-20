@@ -8,11 +8,13 @@ use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme
 use crate::{Error, Result};
 
 pub mod class;
+mod config;
 pub mod er;
 pub mod flowchart;
 pub mod git;
 pub mod sequence;
 pub mod state;
+pub mod xychart;
 
 /// Parse mermaid source into a [`Diagram`].
 pub fn parse(source: &str) -> Result<Diagram> {
@@ -139,6 +141,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
             }
             Ok(Diagram::Er(e))
         }
+        "xychart" | "xychart-beta" => Ok(Diagram::XyChart(xychart::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

@@ -45,6 +45,7 @@ mod markers;
 mod seq_defs;
 mod sequence;
 mod state;
+mod xychart;
 
 use crate::ir::{ArrowType, NodeShape, Palette};
 use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
@@ -78,6 +79,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::State(d) => state::to_svg(d, background),
         LaidOut::Git(g) => git::to_svg(g, background),
         LaidOut::Er(e) => er::to_svg(e, background),
+        LaidOut::XyChart(x) => xychart::to_svg(x, background),
     }
 }
 

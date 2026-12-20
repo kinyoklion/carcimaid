@@ -1,0 +1,275 @@
+//! Nested diagram configuration, read from the frontmatter's `config:` block
+//! and from `%%{init: …}%%` directives.
+//!
+//! Most diagram types only need a few scalar keys and scan for them line by
+//! line (see the helpers in [`super`]). Some, like `xyChart`, nest options
+//! (`xyChart.xAxis.labelFontSize`, `themeVariables.xyChart.titleColor`), so
+//! this reads both sources into flat `dotted.path → value` entries. It is not
+//! a full YAML or JSON parser: block mappings with scalar values, and JSON
+//! objects (quoted or bare keys, either quote style) are enough for mermaid
+//! configuration.
+
+/// The configuration entries of `source`, as `(dotted path, scalar)` pairs:
+/// frontmatter `config:` entries first (without the `config.` prefix), then
+/// init-directive entries, so a later entry for the same path wins.
+pub(crate) fn entries(source: &str) -> Vec<(String, String)> {
+    let mut out = frontmatter_entries(source);
+    for d in init_directives(source) {
+        let mut p = JsonParser {
+            s: d.as_bytes(),
+            pos: 0,
+        };
+        let mut obj = Vec::new();
+        if p.value(String::new(), &mut obj).is_some() {
+            for (k, v) in obj {
+                // `%%{init: {...}}%%` and `%%{initialize: {...}}%%` carry the
+                // config; other directive keys (`wrap`, …) are not config.
+                for prefix in ["init.", "initialize."] {
+                    if let Some(rest) = k.strip_prefix(prefix) {
+                        out.push((rest.to_string(), v.clone()));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The last value for `path` in `entries`.
+pub(crate) fn get<'a>(entries: &'a [(String, String)], path: &str) -> Option<&'a str> {
+    entries
+        .iter()
+        .rev()
+        .find(|(k, _)| k == path)
+        .map(|(_, v)| v.as_str())
+}
+
+/// Frontmatter `config:` entries. Indentation decides nesting; a `key:` with
+/// no value opens a mapping.
+fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
+    let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
+    let mut out = Vec::new();
+    if lines.next().map(str::trim) != Some("---") {
+        return out;
+    }
+    // (indent, key) of the open mappings.
+    let mut stack: Vec<(usize, String)> = Vec::new();
+    for l in lines {
+        if l.trim() == "---" {
+            break;
+        }
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        let indent = l.len() - l.trim_start().len();
+        let Some(colon) = t.find(':') else { continue };
+        let key = t[..colon].trim().trim_matches(['"', '\'']).to_string();
+        let value = t[colon + 1..].trim();
+        while stack.last().is_some_and(|(i, _)| *i >= indent) {
+            stack.pop();
+        }
+        let path: Vec<&str> = stack
+            .iter()
+            .map(|(_, k)| k.as_str())
+            .chain(std::iter::once(key.as_str()))
+            .collect();
+        let path = path.join(".");
+        if value.is_empty() {
+            stack.push((indent, key));
+            continue;
+        }
+        if let Some(p) = path.strip_prefix("config.") {
+            out.push((p.to_string(), unquote(strip_comment(value))));
+        }
+    }
+    out
+}
+
+fn strip_comment(v: &str) -> &str {
+    if v.starts_with(['"', '\'']) {
+        return v;
+    }
+    match v.find(" #") {
+        Some(i) => v[..i].trim_end(),
+        None => v,
+    }
+}
+
+fn unquote(v: &str) -> String {
+    let b = v.as_bytes();
+    if b.len() >= 2 && (b[0] == b'"' || b[0] == b'\'') && b[b.len() - 1] == b[0] {
+        return v[1..v.len() - 1].to_string();
+    }
+    v.to_string()
+}
+
+/// The bodies of the `%%{ … }%%` directives, wrapped in braces so each is a
+/// JSON-ish object (`{init: {...}}`).
+fn init_directives(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = source;
+    while let Some(i) = rest.find("%%{") {
+        let after = &rest[i + 3..];
+        let Some(j) = after.find("}%%") else { break };
+        out.push(format!("{{{}}}", &after[..j]));
+        rest = &after[j + 3..];
+    }
+    out
+}
+
+/// A forgiving JSON reader that flattens objects into dotted paths.
+struct JsonParser<'a> {
+    s: &'a [u8],
+    pos: usize,
+}
+
+impl JsonParser<'_> {
+    fn ws(&mut self) {
+        while self.pos < self.s.len() && self.s[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.pos).copied()
+    }
+
+    /// Read a value at `path`, pushing its scalars into `out`.
+    fn value(&mut self, path: String, out: &mut Vec<(String, String)>) -> Option<()> {
+        self.ws();
+        match self.peek()? {
+            b'{' => {
+                self.pos += 1;
+                loop {
+                    self.ws();
+                    match self.peek()? {
+                        b'}' => {
+                            self.pos += 1;
+                            return Some(());
+                        }
+                        b',' => {
+                            self.pos += 1;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    let key = self.key()?;
+                    self.ws();
+                    if self.peek()? != b':' {
+                        return None;
+                    }
+                    self.pos += 1;
+                    let p = if path.is_empty() {
+                        key
+                    } else {
+                        format!("{path}.{key}")
+                    };
+                    self.value(p, out)?;
+                }
+            }
+            b'[' => {
+                self.pos += 1;
+                let mut i = 0;
+                loop {
+                    self.ws();
+                    match self.peek()? {
+                        b']' => {
+                            self.pos += 1;
+                            return Some(());
+                        }
+                        b',' => {
+                            self.pos += 1;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    self.value(format!("{path}.{i}"), out)?;
+                    i += 1;
+                }
+            }
+            b'"' | b'\'' => {
+                let v = self.string()?;
+                out.push((path, v));
+                Some(())
+            }
+            _ => {
+                let start = self.pos;
+                while self.pos < self.s.len() && !matches!(self.s[self.pos], b',' | b'}' | b']') {
+                    self.pos += 1;
+                }
+                let v = std::str::from_utf8(&self.s[start..self.pos]).ok()?.trim();
+                out.push((path, v.to_string()));
+                Some(())
+            }
+        }
+    }
+
+    fn key(&mut self) -> Option<String> {
+        match self.peek()? {
+            b'"' | b'\'' => self.string(),
+            _ => {
+                let start = self.pos;
+                while self.pos < self.s.len()
+                    && (self.s[self.pos].is_ascii_alphanumeric()
+                        || matches!(self.s[self.pos], b'_' | b'$' | b'-'))
+                {
+                    self.pos += 1;
+                }
+                (self.pos > start)
+                    .then(|| String::from_utf8_lossy(&self.s[start..self.pos]).into_owned())
+            }
+        }
+    }
+
+    fn string(&mut self) -> Option<String> {
+        let q = self.peek()?;
+        self.pos += 1;
+        let mut v = Vec::new();
+        while let Some(c) = self.peek() {
+            self.pos += 1;
+            if c == q {
+                return Some(String::from_utf8_lossy(&v).into_owned());
+            }
+            if c == b'\\' {
+                let e = self.peek()?;
+                self.pos += 1;
+                v.push(match e {
+                    b'n' => b'\n',
+                    b't' => b'\t',
+                    other => other,
+                });
+                continue;
+            }
+            v.push(c);
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_nested_frontmatter() {
+        let src = "---\nconfig:\n  theme: dark\n  xyChart:\n    width: 200\n    xAxis:\n      showLabel: false\n  themeVariables:\n    xyChart:\n      titleColor: \"#ff0000\"\n---\nxychart\n";
+        let e = entries(src);
+        assert_eq!(get(&e, "theme"), Some("dark"));
+        assert_eq!(get(&e, "xyChart.width"), Some("200"));
+        assert_eq!(get(&e, "xyChart.xAxis.showLabel"), Some("false"));
+        assert_eq!(
+            get(&e, "themeVariables.xyChart.titleColor"),
+            Some("#ff0000")
+        );
+    }
+
+    #[test]
+    fn reads_init_directives() {
+        let src = "%%{init: {\"xyChart\": {\"width\": 1000, \"xAxis\": {\"labelFontSize\": \"20\"}}, 'theme': 'forest'}}%%\nxychart\n";
+        let e = entries(src);
+        assert_eq!(get(&e, "xyChart.width"), Some("1000"));
+        assert_eq!(get(&e, "xyChart.xAxis.labelFontSize"), Some("20"));
+        assert_eq!(get(&e, "theme"), Some("forest"));
+    }
+}

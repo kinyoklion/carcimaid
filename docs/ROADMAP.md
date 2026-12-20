@@ -20,7 +20,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 ## Status
 
 The corpus is **1130 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Six types are implemented:
+cypress specs + demos by `tools/harvest_corpus.py`). Seven types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -30,15 +30,16 @@ cypress specs + demos by `tools/harvest_corpus.py`). Six types are implemented:
 | state     | 81  | 81 |
 | git       | 133 | 113 |
 | er        | 62  | 55  |
-| **total compared** | 751 | **389** |
+| xychart   | 56  | 56  |
+| **total compared** | 807 | **445** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.)
 
-The other 17 types (xychart 56, gantt 50, block 46, … down to zenuml 3)
-are harvested but not yet rendered.
+The other 16 types (gantt 50, block 46, … down to zenuml 3) are harvested
+but not yet rendered.
 
 ## Flowchart
 
@@ -223,8 +224,42 @@ Remaining:
 - `config.er` options (`nodeSpacing`, `entityPadding`, `minEntityWidth`, …)
   are not read from frontmatter.
 
+## XY chart
+
+Implemented end-to-end (`parser/xychart`, `layout/xychart`, `render/xychart`);
+every corpus case matches the oracle exactly. mermaid's xychart renderer
+places everything itself, so `layout/xychart` ports its `chartBuilder` (the
+orchestrator and the title, axis and plot components) and produces the same
+list of drawable elements; `render/xychart` writes them out under their
+group paths the way `xychartRenderer.ts` does.
+
+Done: a port of the jison lexer and grammar (jison's first-match rules, the
+inclusive `axis_data`/`data` start conditions, unquoted words joined without
+spaces as `alphaNum` does) and `xychartDb`'s bookkeeping (automatic `1 --> n`
+x ranges and y ranges widened by each plot until an axis is given) · band and
+linear axes on the left, bottom and top, with ports of d3's `scaleBand`,
+`scaleLinear` and its `ticks()` · bar and line plots (d3 `line()` paths,
+rounded to three decimals) in both orientations · `showDataLabel` /
+`showDataLabelOutsideBar` labels with mermaid's uniform font-size search ·
+the `config.xyChart` options from frontmatter or `%%{init}%%` (a small nested
+config reader, `parser/config.rs`) · `themeVariables.xyChart` colours and the
+five themes' palettes and stylesheets · titles and accessibility text.
+
+Text is measured as `getBoundingClientRect` reports it, in screen pixels: the
+root `<svg>` is `width: 100%` with the chart width as `max-width`, and the
+mermaid CLI's page leaves 784px for it, so text in a wider chart is measured
+at the scaled-down size.
+
+Remaining:
+
+- **HTML in labels**: mermaid passes titles and categories through DOMPurify;
+  carcimaid decodes and re-escapes character references but keeps tags as
+  written (DOMPurify would close an unclosed `<b>`).
+- `themeVariables` other than `xyChart` (e.g. `primaryTextColor`) and
+  `fontFamily` overrides do not change the colours or stylesheet.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **xychart (56)**, then gantt (50). Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **gantt (50)**, then block (46). Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).
