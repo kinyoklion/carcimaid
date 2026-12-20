@@ -588,16 +588,16 @@ pub fn label(text: &str, width: f64, font: Font) -> Label {
     measure(lines, false, font)
 }
 
-/// A markdown label whose words have their HTML entities decoded before it
-/// is wrapped and measured (decoding after the markdown, so a `&lt;br&gt;`
-/// stays text rather than becoming a line break).
-pub fn label_decoded(text: &str, width: f64, font: Font) -> Label {
+/// A markdown label whose words are rewritten by `decode` (after the
+/// markdown, so a decoded `&lt;br&gt;` stays text rather than becoming a
+/// line break) before it is wrapped and measured.
+pub fn label_decoded(text: &str, width: f64, font: Font, decode: impl Fn(&str) -> String) -> Label {
     let lines = markdown_lines(text)
         .into_iter()
         .map(|l| {
             l.into_iter()
                 .map(|mut w| {
-                    w.text = crate::text::decode_html_entities(&w.text);
+                    w.text = decode(&w.text);
                     w
                 })
                 .collect::<Vec<_>>()

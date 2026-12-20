@@ -207,15 +207,19 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
         _ => (cfg_padding, d.config.max_node_width),
     };
     let wrap = if wrap == 0.0 { 200.0 } else { wrap };
-    // marked hands the label's text over with its entities decoded, so it is
-    // drawn and measured as the characters they stand for (the parser's
-    // sanitizing has escaped `&` and a stray `<` once the label holds a `<`).
-    let text = crate::parser::state::decode_placeholders(&n.descr);
-    let text = text
+    // The label's words show `&amp;`, `&lt;` and `&gt;` decoded (once), and
+    // then mermaid's `#…;` placeholders restored as literal text: `#quot;`
+    // shows as `&quot;`, and any other entity stays as written. (A label
+    // holding a `<` was sanitized by the parser, which decoded its entities
+    // and escaped `&`, `<` and `>` again.)
+    let text = n
+        .descr
         .replace("<br>", "<br/>")
         .replace("<br />", "<br/>")
         .replace("<br/ >", "<br/>");
-    let label = er::label_decoded(&text, wrap, er::Font::default());
+    let label = er::label_decoded(&text, wrap, er::Font::default(), |w| {
+        crate::parser::state::decode_placeholders(&unescape_markup(w))
+    });
     let (asc, _) = crate::text::ascent_descent(16.0);
     let background = n.icon.is_some() && !n.descr.is_empty();
     let text_box = (label.left, FIRST_BASELINE - asc, label.width, label.height);
@@ -330,6 +334,30 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
         bbox,
         center: (0.0, 0.0),
     }
+}
+
+/// `&amp;`, `&lt;` and `&gt;` decoded in one pass (`&amp;lt;` becomes
+/// `&lt;`); every other entity is left as it is.
+fn unescape_markup(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let (ch, len) = if tail.starts_with("&amp;") {
+            ('&', 5)
+        } else if tail.starts_with("&lt;") {
+            ('<', 4)
+        } else if tail.starts_with("&gt;") {
+            ('>', 4)
+        } else {
+            ('&', 1)
+        };
+        out.push(ch);
+        rest = &tail[len..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A box as Blink keeps it: single precision.
@@ -513,6 +541,15 @@ fn view_box(nodes: &[MindmapBox], edges: &[MindmapEdge], padding: f64) -> (f64, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unescapes_only_markup_entities_once() {
+        assert_eq!(
+            unescape_markup("a &amp;amp; &lt;b&gt; &quot; &copy; &amp"),
+            "a &amp; <b> &quot; &copy; &amp"
+        );
+        assert_eq!(unescape_markup("&amp;lt;"), "&lt;");
+    }
 
     #[test]
     fn edge_points_sit_on_the_default_nodes() {

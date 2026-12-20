@@ -144,12 +144,17 @@ fn js_number(s: &str) -> Option<f64> {
 /// and no-break spaces in text written back as references. Tags are kept as
 /// written (DOMPurify would also normalise them, closing unclosed ones).
 pub(crate) fn sanitize(text: &str) -> String {
+    sanitize_with(text, crate::text::decode_html_entities)
+}
+
+/// [`sanitize`], decoding character references with `decode`.
+pub(crate) fn sanitize_with(text: &str, decode: fn(&str) -> String) -> String {
     // DOMPurify hands back text without a `<` untouched.
     if !text.contains('<') {
         return text.to_string();
     }
     let escape = |t: &str| {
-        crate::text::decode_html_entities(t)
+        decode(t)
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")

@@ -400,7 +400,7 @@ pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
     }
     .document()?;
 
-    let sanitize = super::xychart::sanitize;
+    let sanitize = |t: &str| super::xychart::sanitize_with(t, decode_html);
     let mut nodes: Vec<MindmapNode> = Vec::new();
     let mut levels: Vec<i64> = Vec::new();
     let mut base: Option<i64> = None;
@@ -489,9 +489,83 @@ pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
     })
 }
 
+/// Character references as the browser's HTML parser decodes them when
+/// DOMPurify sanitizes a label: `&nbsp;` is a no-break space (which it writes
+/// back as `&nbsp;`), and the common named references beyond the shared
+/// table's are known too.
+fn decode_html(s: &str) -> String {
+    const NAMED: &[(&str, char)] = &[
+        ("&nbsp;", '\u{a0}'),
+        ("&copy;", '©'),
+        ("&reg;", '®'),
+        ("&trade;", '™'),
+        ("&hellip;", '…'),
+        ("&mdash;", '—'),
+        ("&ndash;", '–'),
+        ("&laquo;", '«'),
+        ("&raquo;", '»'),
+        ("&lsquo;", '‘'),
+        ("&rsquo;", '’'),
+        ("&ldquo;", '“'),
+        ("&rdquo;", '”'),
+        ("&bull;", '•'),
+        ("&middot;", '·'),
+        ("&deg;", '°'),
+        ("&plusmn;", '±'),
+        ("&times;", '×'),
+        ("&divide;", '÷'),
+        ("&micro;", 'µ'),
+        ("&para;", '¶'),
+        ("&sect;", '§'),
+        ("&cent;", '¢'),
+        ("&pound;", '£'),
+        ("&yen;", '¥'),
+        ("&euro;", '€'),
+        ("&larr;", '←'),
+        ("&rarr;", '→'),
+        ("&uarr;", '↑'),
+        ("&darr;", '↓'),
+        ("&harr;", '↔'),
+        ("&le;", '≤'),
+        ("&ge;", '≥'),
+        ("&ne;", '≠'),
+    ];
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    'scan: while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        for (name, c) in NAMED {
+            if let Some(after) = tail.strip_prefix(name) {
+                out.push(*c);
+                rest = after;
+                continue 'scan;
+            }
+        }
+        // Anything else: one reference (or a bare `&`) as the shared table
+        // decodes it.
+        let end = tail[1..].find('&').map_or(tail.len(), |e| e + 1);
+        out.push_str(&crate::text::decode_html_entities(&tail[..end]));
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sanitizing_decodes_named_references() {
+        assert_eq!(
+            super::super::xychart::sanitize_with(
+                "x &copy; &nbsp; &quot; &amp;nbsp; y < z",
+                decode_html
+            ),
+            "x © &nbsp; \" &amp;nbsp; y &lt; z"
+        );
+    }
 
     fn p(src: &str) -> Mindmap {
         parse(src, src).unwrap()

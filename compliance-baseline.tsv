@@ -660,6 +660,8 @@ mindmap/config-padding	0
 mindmap/deep	0
 mindmap/empty	0
 mindmap/entities	0
+mindmap/entities-sanitized	0
+mindmap/entity-placeholders	0
 mindmap/escaped-text	0
 mindmap/icons-and-classes	0
 mindmap/long-labels	0
