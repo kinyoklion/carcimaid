@@ -47,6 +47,7 @@ mod git;
 mod markers;
 mod mindmap;
 mod quadrant;
+mod radar;
 mod requirement;
 mod seq_defs;
 mod sequence;
@@ -65,7 +66,7 @@ use std::fmt::Write;
 /// must be internally consistent between markers and the edges that reference
 /// them. We use `my-svg` to match the id the mermaid CLI assigns by default, so
 /// `marker-end="url(#...)"` references compare equal.
-const ID: &str = "my-svg";
+pub(crate) const ID: &str = "my-svg";
 
 /// Approximate single-line label height in px (mermaid ~19 at 16px font).
 const LABEL_HEIGHT: f64 = 19.0;
@@ -96,6 +97,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Architecture(a) => architecture::to_svg(a, background),
         LaidOut::Timeline(t) => timeline::to_svg(t, background),
         LaidOut::Quadrant(q) => quadrant::to_svg(q, background),
+        LaidOut::Radar(r) => radar::to_svg(r, background),
     }
 }
 

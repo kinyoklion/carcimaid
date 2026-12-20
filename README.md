@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: fifteen diagram types render, the other 8 are corpus-only so far.
+Early but real: sixteen diagram types render, the other 7 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -247,6 +247,13 @@ Early but real: fifteen diagram types render, the other 8 are corpus-only so far
   `config.quadrantChart` options and the `themeVariables.quadrant*`
   colours, in all five themes; all but one corpus case match the oracle
   byte for byte.
+- **Radar chart**: axes and curves with labels, value lists and
+  `axis value` entries, several of either on one line, the `showLegend`,
+  `ticks`, `min`, `max` and `graticule` (circle or polygon) options, titles,
+  comments, accessibility titles and descriptions, the `config.radar`
+  options and the `themeVariables` colours (`cScale*`, `radar.*`), in all
+  five themes. Every radar chart in the corpus matches the oracle byte for
+  byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

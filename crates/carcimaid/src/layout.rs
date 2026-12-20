@@ -25,6 +25,7 @@ pub mod gantt;
 pub mod git;
 pub mod mindmap;
 pub mod quadrant;
+pub mod radar;
 pub mod requirement;
 pub mod sequence;
 pub mod skpath;
@@ -51,6 +52,7 @@ pub enum LaidOut {
     Architecture(Box<architecture::LaidOutArchitecture>),
     Timeline(Box<timeline::LaidOutTimeline>),
     Quadrant(Box<quadrant::LaidOutQuadrant>),
+    Radar(Box<radar::LaidOutRadar>),
 }
 
 /// A flowchart with concrete geometry.
@@ -210,6 +212,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Architecture(a) => Ok(LaidOut::Architecture(Box::new(architecture::layout(a)))),
         Diagram::Timeline(t) => Ok(LaidOut::Timeline(Box::new(timeline::layout(t)))),
         Diagram::Quadrant(q) => Ok(LaidOut::Quadrant(Box::new(quadrant::layout(q)))),
+        Diagram::Radar(r) => Ok(LaidOut::Radar(Box::new(radar::layout(r)))),
     }
 }
 

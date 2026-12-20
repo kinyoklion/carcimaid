@@ -91,13 +91,13 @@ pub struct LaidOutTreemap {
 
 /// `themeVariables.cScale0..11`, `cScalePeer0..11` and `cScaleLabel0..11`,
 /// as the oracle's stylesheet resolves them for each theme.
-struct Scales {
-    fill: [&'static str; 12],
+pub(crate) struct Scales {
+    pub(crate) fill: [&'static str; 12],
     peer: [&'static str; 12],
     label: [&'static str; 12],
 }
 
-fn scales(theme: Theme) -> Scales {
+pub(crate) fn scales(theme: Theme) -> Scales {
     match theme {
         Theme::Default => Scales {
             fill: [

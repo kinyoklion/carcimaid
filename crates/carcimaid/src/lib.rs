@@ -69,7 +69,7 @@ pub struct RenderOptions {
     ///
     /// Honoured for flowcharts, sequence, class, state, git, ER, block,
     /// requirement and architecture diagrams, xycharts, gantt charts,
-    /// treemaps, mindmaps, timelines and quadrant charts.
+    /// treemaps, mindmaps, timelines, quadrant charts and radar charts.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///

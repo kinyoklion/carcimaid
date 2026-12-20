@@ -35,6 +35,8 @@ pub enum Diagram {
     Timeline(Timeline),
     /// `quadrantChart` diagrams.
     Quadrant(QuadrantChart),
+    /// `radar-beta` charts.
+    Radar(Radar),
 }
 
 impl Diagram {
@@ -64,6 +66,11 @@ impl Diagram {
             Diagram::Quadrant(q) => {
                 if !q.theme_explicit {
                     q.theme = theme;
+                }
+            }
+            Diagram::Radar(r) => {
+                if !r.theme_explicit {
+                    r.theme = theme;
                 }
             }
         }
@@ -2233,6 +2240,90 @@ impl Default for QuadrantConfig {
             y_axis_right: false,
             quadrant_internal_border_stroke_width: 1.0,
             quadrant_external_border_stroke_width: 2.0,
+            use_max_width: false,
+        }
+    }
+}
+
+/// A radar chart, as mermaid's radar `db` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Radar {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The diagram title (a `title` statement or the frontmatter's).
+    pub title: String,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// The axes, in source order.
+    pub axes: Vec<RadarAxis>,
+    /// The curves, in source order.
+    pub curves: Vec<RadarCurve>,
+    /// `showLegend` (default on).
+    pub show_legend: bool,
+    /// `ticks`: the number of graticule rings (default 5).
+    pub ticks: f64,
+    /// `max`; `None` scales to the largest entry.
+    pub max: Option<f64>,
+    /// `min` (default 0).
+    pub min: f64,
+    /// `graticule polygon` (the default is `circle`).
+    pub polygon: bool,
+    pub config: RadarConfig,
+    /// `themeVariables` overrides the radar stylesheet reads, by key
+    /// (`cScale0`, `titleColor`, `radar.axisColor`, …).
+    pub theme_overrides: Vec<(String, String)>,
+}
+
+/// A radar axis.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RadarAxis {
+    pub name: String,
+    /// The `["label"]`, else the name.
+    pub label: String,
+}
+
+/// A radar curve.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RadarCurve {
+    pub name: String,
+    /// The `["label"]`, else the name.
+    pub label: String,
+    /// One value per axis for `axis value` entries, else the values as
+    /// written.
+    pub entries: Vec<f64>,
+}
+
+/// mermaid's `RadarDiagramConfig` (defaults from its config schema).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadarConfig {
+    pub width: f64,
+    pub height: f64,
+    pub margin_top: f64,
+    pub margin_right: f64,
+    pub margin_bottom: f64,
+    pub margin_left: f64,
+    pub axis_scale_factor: f64,
+    pub axis_label_factor: f64,
+    pub curve_tension: f64,
+    /// `radar.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+impl Default for RadarConfig {
+    fn default() -> Self {
+        RadarConfig {
+            width: 600.0,
+            height: 600.0,
+            margin_top: 50.0,
+            margin_right: 50.0,
+            margin_bottom: 50.0,
+            margin_left: 50.0,
+            axis_scale_factor: 1.0,
+            axis_label_factor: 1.05,
+            curve_tension: 0.17,
             use_max_width: false,
         }
     }

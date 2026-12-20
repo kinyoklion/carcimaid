@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1223 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1239 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Fifteen types are implemented:
+ones). Sixteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -40,7 +40,8 @@ ones). Fifteen types are implemented:
 | architecture | 40 | 40 |
 | timeline  | 41  | 41  |
 | quadrant  | 33  | 32  |
-| **total compared** | 1146 | **776** |
+| radar     | 27  | 27  |
+| **total compared** | 1173 | **803** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -51,8 +52,8 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass.)
 
-The other 8 types (radar, pie and kanban 11, … down to zenuml 3) are
-harvested but not yet rendered.
+The other 7 types (pie and kanban 11, … down to zenuml 3) are harvested
+but not yet rendered.
 
 ## Flowchart
 
@@ -535,10 +536,35 @@ Remaining:
 - DOMPurify closes tags a title leaves open (`<big>` gains a `</big>`);
   the sanitizer does not.
 
+## Radar chart
+
+Done: a port of the `radar.langium` grammar with Chevrotain's lexing as
+Langium sets it up (keywords before terminals, a longer `ID` winning over a
+keyword, `circle`/`polygon`/`true`/`false` never names, the `NUMBER` regex's
+backtracking) and of the radar `db` (labels defaulting to names, `axis
+value` entries put in the axes' order, missing ones rejected, the last
+setting of each option winning) · titles (statement or frontmatter),
+accTitle/accDescr, comments, `radar-beta:` · the renderer's arithmetic
+operation for operation (graticule circles or polygons, fractional `ticks`,
+values clipped to `min`/`max`, the closed round curve and its
+`curveTension`, curves whose entry count differs from the axis count left
+out but kept in the legend) · the `config.radar` options (size, margins,
+`axisScaleFactor`, `axisLabelFactor`, `useMaxWidth`) · the stylesheet of all
+five themes with the `themeVariables` overrides it reads: `cScale0..11`,
+`titleColor`, `fontSize`, `lineColor` (which recolours the axes only when
+the configuration names the theme) and a `radar` object (whose missing keys
+fall back to the default theme's). The corpus adds hand-written cases for
+these; every radar case matches the oracle byte for byte.
+
+Remaining:
+
+- `themeVariables` overrides that only feed derived colours (`primaryColor`,
+  `background`, …) do not recompute the curve colours.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **radar, pie and
-kanban (11 each)**.
+By corpus size the highest-leverage next targets are **pie and kanban (11
+each)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).
