@@ -57,9 +57,16 @@ fn describe(t: &Tok) -> String {
     }
 }
 
+/// A token of mermaid's common Langium terminals.
+pub(super) enum Common {
+    AccDescr(String),
+    AccTitle(String),
+    Title(String),
+}
+
 /// The `ACC_DESCR`, `ACC_TITLE` and `TITLE` terminals at `s` (each allows
 /// spaces and tabs in front), with the value its converter gives.
-fn common_terminal(s: &str) -> Option<(Tok, usize)> {
+pub(super) fn common(s: &str) -> Option<(Common, usize)> {
     let ws = s.len() - s.trim_start_matches([' ', '\t']).len();
     let t = &s[ws..];
     if let Some(rest) = t.strip_prefix("accDescr") {
@@ -67,7 +74,7 @@ fn common_terminal(s: &str) -> Option<(Tok, usize)> {
         if let Some(r) = r.strip_prefix(':') {
             let v = line_until_comment(r);
             let len = s.len() - r.len() + v.len();
-            return Some((Tok::AccDescr(collapse_ws(v.trim())), len));
+            return Some((Common::AccDescr(collapse_ws(v.trim())), len));
         }
         let r = rest.trim_start();
         let r = r.strip_prefix('{')?;
@@ -78,7 +85,7 @@ fn common_terminal(s: &str) -> Option<(Tok, usize)> {
             .filter(|l| !l.is_empty())
             .collect();
         return Some((
-            Tok::AccDescr(lines.join("\n")),
+            Common::AccDescr(lines.join("\n")),
             s.len() - r.len() + close + 1,
         ));
     }
@@ -86,16 +93,27 @@ fn common_terminal(s: &str) -> Option<(Tok, usize)> {
         let r = rest.trim_start_matches([' ', '\t']).strip_prefix(':')?;
         let v = line_until_comment(r);
         let len = s.len() - r.len() + v.len();
-        return Some((Tok::AccTitle(collapse_ws(v.trim())), len));
+        return Some((Common::AccTitle(collapse_ws(v.trim())), len));
     }
     if let Some(rest) = t.strip_prefix("title") {
         if rest.starts_with([' ', '\t']) {
             let v = line_until_comment(rest);
-            return Some((Tok::Title(collapse_ws(v.trim())), ws + 5 + v.len()));
+            return Some((Common::Title(collapse_ws(v.trim())), ws + 5 + v.len()));
         }
-        return Some((Tok::Title(String::new()), ws + 5));
+        return Some((Common::Title(String::new()), ws + 5));
     }
     None
+}
+
+fn common_terminal(s: &str) -> Option<(Tok, usize)> {
+    common(s).map(|(c, len)| {
+        let t = match c {
+            Common::AccDescr(v) => Tok::AccDescr(v),
+            Common::AccTitle(v) => Tok::AccTitle(v),
+            Common::Title(v) => Tok::Title(v),
+        };
+        (t, len)
+    })
 }
 
 /// `CLASS_DEF`: `/classDef\s+([a-zA-Z_][a-zA-Z0-9_]+)(?:\s+([^;\r\n]*))?(?:;)?/`.
@@ -466,21 +484,10 @@ pub fn parse(original: &str, source: &str) -> Result<Treemap> {
         .acc_title
         .filter(|t| !t.is_empty())
         .map(|t| sanitize(&t).trim_start().to_string());
-    d.acc_descr = ast.acc_descr.filter(|t| !t.is_empty()).map(|t| {
-        let s = sanitize(&t);
-        // `.replace(/\n\s+/g, "\n")`
-        let mut out = String::with_capacity(s.len());
-        let mut chars = s.chars().peekable();
-        while let Some(c) = chars.next() {
-            out.push(c);
-            if c == '\n' {
-                while chars.peek().is_some_and(|c| c.is_whitespace()) {
-                    chars.next();
-                }
-            }
-        }
-        out
-    });
+    d.acc_descr = ast
+        .acc_descr
+        .filter(|t| !t.is_empty())
+        .map(|t| acc_descr(&t));
 
     let entries = super::config::entries(original);
     let get = |k: &str| super::config::get(&entries, k);
@@ -514,6 +521,23 @@ pub fn parse(original: &str, source: &str) -> Result<Treemap> {
         c.value_format = v.to_string();
     }
     Ok(d)
+}
+
+/// The sanitized `accDescr`, with the whitespace after each line break
+/// dropped (`.replace(/\n\s+/g, "\n")`).
+pub(super) fn acc_descr(t: &str) -> String {
+    let s = super::xychart::sanitize(t);
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '\n' {
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

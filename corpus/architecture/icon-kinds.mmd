@@ -1,0 +1,9 @@
+architecture-beta
+    group g(aws:lambda)[Unknown group icon]
+    service t "Icon text" [Text icon] in g
+    service n[No icon] in g
+    service u(nothing)[Unknown icon] in g
+    service blank(blank)[Blank] in g
+    t:R -- L:n
+    n:R -- L:u
+    u:R -- L:blank

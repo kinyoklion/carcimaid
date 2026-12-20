@@ -33,9 +33,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     with the bookkeeping of `requirementDb.ts`), treemaps
     (`packages/parser/src/language/treemap/treemap.langium` and its value
     converter, with the bookkeeping of the treemap's `parser.ts`, `utils.ts`
-    and `db.ts`), and mindmaps
+    and `db.ts`), mindmaps
     (`packages/mermaid/src/diagrams/mindmap/parser/mindmap.jison`, with the
-    bookkeeping of `mindmapDb.ts`).
+    bookkeeping of `mindmapDb.ts`), and architecture diagrams
+    (`packages/parser/src/language/architecture/*.langium` and its value
+    converter, with the bookkeeping of `architectureDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
     structure produced by mermaid's renderers (flowchart:
     `flowRenderer-v3-unified.ts`, `rendering-elements/nodes.ts`, `edges.js`,
@@ -62,7 +64,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/layout/mindmap.rs`) follows `mindmapRenderer.ts`,
     `mindmapDb.ts`' layout data and the mindmap shapes of the unified
     renderer (`rendering-elements/shapes/*`, including the cloud and bang
-    paths).
+    paths). The architecture layout
+    (`crates/carcimaid/src/layout/architecture.rs`) is a port of
+    `architectureRenderer.ts` (the spatial maps of `architectureDb.ts`, the
+    alignment and relative-placement constraints, and the two layout runs)
+    and of `svgDraw.ts`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -71,9 +77,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart, gantt, block, requirement, treemap and mindmap ones (with the
-    mindmap's drop-shadow and gradient definitions and its unified-renderer
-    markers). The block diagram's
+    are the xychart, gantt, block, requirement, treemap, mindmap and
+    architecture ones (with the mindmap's drop-shadow and gradient definitions
+    and its unified-renderer markers). The architecture icons
+    (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
+    built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's
     arrowhead markers (`crates/carcimaid/src/render/block.rs`) and the
     requirement markers (`crates/carcimaid/src/render/requirement.rs`) are
     reproduced verbatim.
@@ -191,14 +199,16 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### cytoscape, cytoscape-cose-bilkent, cose-base and layout-base — MIT
+### cytoscape, cytoscape-cose-bilkent, cytoscape-fcose, cose-base and layout-base — MIT
 - Repositories: <https://github.com/cytoscape/cytoscape.js>,
   <https://github.com/cytoscape/cytoscape.js-cose-bilkent>,
+  <https://github.com/iVis-at-Bilkent/cytoscape.js-fcose>,
   <https://github.com/iVis-at-Bilkent/cose-base>,
   <https://github.com/iVis-at-Bilkent/layout-base>
 - Licenses: MIT — cytoscape `Copyright (c) 2016-2026, The Cytoscape
   Consortium.`; cytoscape-cose-bilkent `Copyright (c) 2016-2018, The
-  Cytoscape Consortium.`; cose-base `Copyright (c) 2019 - present,
+  Cytoscape Consortium.`; cytoscape-fcose `Copyright (c) 2018 - present,
+  iVis-at-Bilkent.`; cose-base `Copyright (c) 2019 - present,
   iVis@Bilkent.`; layout-base `Copyright (c) 2019 iVis@Bilkent`.
 - mermaid lays mindmaps out with cytoscape's cose-bilkent layout.
   `crates/carcimaid/src/layout/cose.rs` is a Rust port of the part of
@@ -207,8 +217,16 @@ PERFORMANCE OF THIS SOFTWARE.
   grid, the cooling schedule and the final transform), and
   `crates/carcimaid/src/layout/mindmap.rs` reproduces where cytoscape 3.33
   starts and ends a straight edge between its default round nodes
-  (`intersectLineEllipse`, `shortenIntersection`). No cytoscape code is
-  bundled. The MIT notice, common to all four:
+  (`intersectLineEllipse`, `shortenIntersection`).
+- mermaid lays architecture diagrams out with cytoscape's fCoSE layout.
+  `crates/carcimaid/src/layout/fcose.rs` is a Rust port of the part of
+  cytoscape-fcose 2.2.0, cose-base 2.2.0 and layout-base 2.0.1 an
+  architecture diagram needs (the compound graph, the enforcement and
+  relaxation of alignment and relative-placement constraints, and the
+  incremental spring embedder), and
+  `crates/carcimaid/src/layout/architecture.rs` reproduces the bounding
+  boxes, edge endpoints and segment points cytoscape 3.33 computes. No
+  cytoscape code is bundled. The MIT notice, common to all five:
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -229,6 +247,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### Iconify utils — MIT
+- Repository: <https://github.com/iconify/iconify> — `Copyright (c)
+  2021-PRESENT Vjacheslav Trushkin`, MIT.
+- mermaid draws architecture icons with `@iconify/utils` 3.0.2.
+  `crates/carcimaid/src/render/architecture.rs` reimplements its
+  `replaceIDs`, and `crates/carcimaid/src/layout/architecture.rs` counts the
+  `Math.random` calls it makes. No Iconify code is bundled.
 
 ### Day.js — MIT
 - Repository: <https://github.com/iamkun/dayjs> — `Copyright (c) 2018-present, iamkun`, MIT.

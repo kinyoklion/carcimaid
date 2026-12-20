@@ -7,6 +7,7 @@
 use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
+pub mod architecture;
 pub mod block;
 pub mod class;
 mod config;
@@ -156,6 +157,11 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // `treemap` and `treemap-beta`.
         h if h.starts_with("treemap") => Ok(Diagram::Treemap(treemap::parse(&original, source)?)),
         "mindmap" => Ok(Diagram::Mindmap(mindmap::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*architecture/`; the grammar then
+        // accepts only `architecture-beta`.
+        h if h.starts_with("architecture") => Ok(Diagram::Architecture(architecture::parse(
+            &original, source,
+        )?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

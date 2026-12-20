@@ -251,6 +251,12 @@ fn child_key(el: &El) -> String {
 /// their start / end states: `…-id-htdeo2tgz7f-1_start`). It differs on every
 /// run, so only the `id-` stem and what follows the id can be matched.
 fn strip_random_id(id: &str) -> String {
+    // Iconify's `replaceIDs` renames an icon's ids to `IconifyId` + the page
+    // load time in hex + a random number in hex + a counter: only the stem
+    // can be matched.
+    if id.starts_with("IconifyId") {
+        return "IconifyId".to_string();
+    }
     let stem = if id.starts_with("id-") {
         Some(0)
     } else {

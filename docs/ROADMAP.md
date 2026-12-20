@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1167 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1181 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Twelve types are implemented:
+ones). Thirteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -37,7 +37,8 @@ ones). Twelve types are implemented:
 | requirement | 41 | 39 |
 | treemap   | 38  | 38  |
 | mindmap   | 40  | 35  |
-| **total compared** | 1032 | **663** |
+| architecture | 40 | 40 |
+| **total compared** | 1072 | **703** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -48,7 +49,7 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass.)
 
-The other 11 types (architecture 26, … down to zenuml 3) are harvested but
+The other 10 types (timeline 17, … down to zenuml 3) are harvested but
 not yet rendered.
 
 ## Flowchart
@@ -434,9 +435,43 @@ Remaining:
   which uses the platform's `pow` rather than V8's values, so it may settle
   differently.
 
+## Architecture
+
+Done (every architecture diagram in the corpus matches the oracle with no
+structural differences): the Langium grammar's lexer and parser (groups,
+services, junctions, `in`, edges with sides, arrowheads, labels and
+`{group}` endpoints, icons, icon text, quoted and markdown titles,
+`accTitle`/`accDescr`) with `architectureDb.ts`' checks · the spatial maps and
+group alignments `architectureDb.ts` derives, and the alignment and
+relative-placement constraints `architectureRenderer.ts` hands the layout ·
+a port of cytoscape's fCoSE layout (`src/layout/fcose.rs`: the compound
+graph, constraint enforcement and relaxation, the incremental spring
+embedder and its V8 `Math.pow` cooling schedule), run twice as mermaid does,
+with the edges bent between the runs · cytoscape's bounding boxes, edge
+endpoints and segment points · edge labels along X, Y and XY edges, the
+built-in icons with Iconify's id renaming, the viewBox, the
+`config.architecture` options and the stylesheets of all five themes (the
+corpus adds hand-written cases for the themes, icons, edge and group-edge
+labels, markdown titles, numeric ids, disconnected services, groups only,
+an untitled diagram, accessibility and config sizes).
+
+The layout shuffles its constraints with `Math.random`, which the oracle's
+Chromium seeds with `--random-seed=1`; carcimaid uses the same V8
+generator, and counts the calls the page makes before the layout runs (one
+when Iconify loads, then one for each `database` icon, whose ids Iconify
+renames).
+
+Remaining:
+
+- Icons from registered icon packs (`logos:…`, `fa:…`) are drawn as the
+  unknown icon, as the oracle draws them with no packs registered.
+- An italic word that ends a centred row is measured with the upright
+  font's ink, so its label box can be a fraction of a pixel narrower than
+  Chromium's (DejaVu Sans Oblique is not bundled).
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **architecture (26)**.
+By corpus size the highest-leverage next target is **timeline (17)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

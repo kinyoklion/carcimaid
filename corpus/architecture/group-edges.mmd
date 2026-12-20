@@ -1,0 +1,11 @@
+architecture-beta
+    group left(cloud)[Left side]
+    group right[Right side]
+    service a(server)[A] in left
+    service b(server)[B] in left
+    service c(database)[C] in right
+    junction j in right
+    a:B -- T:b
+    a{group}:R --> L:c{group}
+    c:B -- T:j
+    j:L -- R:b

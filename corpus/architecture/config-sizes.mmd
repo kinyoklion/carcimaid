@@ -1,0 +1,12 @@
+---
+config:
+  architecture:
+    iconSize: 60
+    padding: 30
+    fontSize: 14
+---
+architecture-beta
+    group g(cloud)[Group]
+    service a(server)[Alpha] in g
+    service b(database)[Beta] in g
+    a:R --> L:b

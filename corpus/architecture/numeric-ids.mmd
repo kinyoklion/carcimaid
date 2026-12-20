@@ -1,0 +1,10 @@
+architecture-beta
+    group 2[Second]
+    group g1[First]
+    service b(server)[B] in g1
+    service 10(server)[Ten] in 2
+    service 3(disk)[Three] in 2
+    junction 7
+    b:R -- L:7
+    7:R -- L:10
+    10:B -- T:3

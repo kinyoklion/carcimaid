@@ -14,11 +14,13 @@ use dagre::graph::{Graph, GraphOptions};
 use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
+pub mod architecture;
 pub mod block;
 pub mod class;
 pub mod cose;
 pub mod elk;
 pub mod er;
+pub mod fcose;
 pub mod gantt;
 pub mod git;
 pub mod mindmap;
@@ -44,6 +46,7 @@ pub enum LaidOut {
     Requirement(Box<requirement::LaidOutRequirement>),
     Treemap(Box<treemap::LaidOutTreemap>),
     Mindmap(Box<mindmap::LaidOutMindmap>),
+    Architecture(Box<architecture::LaidOutArchitecture>),
 }
 
 /// A flowchart with concrete geometry.
@@ -200,6 +203,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Requirement(r) => Ok(LaidOut::Requirement(Box::new(requirement::layout(r)))),
         Diagram::Treemap(t) => Ok(LaidOut::Treemap(Box::new(treemap::layout(t)?))),
         Diagram::Mindmap(m) => Ok(LaidOut::Mindmap(Box::new(mindmap::layout(m)))),
+        Diagram::Architecture(a) => Ok(LaidOut::Architecture(Box::new(architecture::layout(a)))),
     }
 }
 

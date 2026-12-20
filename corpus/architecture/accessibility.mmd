@@ -1,0 +1,9 @@
+architecture-beta
+    accTitle: Service map
+    accDescr {
+        Two services
+        talking to each other
+    }
+    service a(server)[Front]
+    service b(database)[Back]
+    a:R --> L:b

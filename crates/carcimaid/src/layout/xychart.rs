@@ -1237,8 +1237,22 @@ pub fn js_num(v: f64) -> String {
     // Rust's `{:e}` gives the shortest round-tripping digits, as JS does.
     let e = format!("{:e}", v.abs());
     let (mant, exp) = e.split_once('e').unwrap_or((&e, "0"));
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let mut digits: String = mant.chars().filter(|c| *c != '.').collect();
     let k = digits.len() as i32;
+    // When the value lies exactly halfway between the two shortest digit
+    // strings, ECMAScript picks the even one.
+    let exact = format!("{:.120e}", v.abs());
+    let (exact_mant, exact_exp) = exact.split_once('e').unwrap_or((&exact, "0"));
+    if exact_exp == exp {
+        let all: String = exact_mant.chars().filter(|c| *c != '.').collect();
+        let rest = &all[k as usize..];
+        if rest.starts_with('5') && rest[1..].bytes().all(|b| b == b'0') {
+            let truncated = &all[..k as usize];
+            if truncated != digits && truncated.bytes().last().is_some_and(|d| d % 2 == 0) {
+                digits = truncated.to_string();
+            }
+        }
+    }
     let n = exp.parse::<i32>().unwrap_or(0) + 1;
     let body = if k <= n && n <= 21 {
         format!("{digits}{}", "0".repeat((n - k) as usize))
@@ -1273,6 +1287,9 @@ mod tests {
         assert_eq!(js_num(-0.34), "-0.34");
         assert_eq!(js_num(1e21), "1e+21");
         assert_eq!(js_num(1.5e-7), "1.5e-7");
+        // a tie between two shortest strings goes to the even digit
+        assert_eq!(js_num(-826.968_078_613_281_3), "-826.9680786132812");
+        assert_eq!(js_num(591.617_736_816_406_3), "591.6177368164062");
         assert_eq!(js_num(0.000001), "0.000001");
         assert_eq!(js_num(11000.0), "11000");
     }

@@ -338,7 +338,7 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
 
 /// `&amp;`, `&lt;` and `&gt;` decoded in one pass (`&amp;lt;` becomes
 /// `&lt;`); every other entity is left as it is.
-fn unescape_markup(s: &str) -> String {
+pub(crate) fn unescape_markup(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find('&') {

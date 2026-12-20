@@ -476,6 +476,33 @@ fn line_extent(line: &[Word], font: Font) -> (f64, f64, f64) {
     (lo, hi.max(box_pen), pen)
 }
 
+/// The horizontal extent `(left, right)` of a label's rows drawn with
+/// `text-anchor: middle`: each row is shifted left by half its width, as
+/// its word tspans lay out (each a whole number of 1/64 px).
+pub fn centered_extent(label: &Label, font: Font) -> (f64, f64) {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for l in &label.lines {
+        if l.is_empty() {
+            continue;
+        }
+        let (a, b, _) = line_extent(l, font);
+        let laid_out: f64 = segments(l)
+            .map(|(t, ty)| {
+                let bold = font.bold || ty == WordType::Strong;
+                let adv = crate::text::text_extent_styled(&t, font.size, bold).2;
+                (adv * 64.0).ceil() / 64.0
+            })
+            .sum();
+        lo = lo.min(a - laid_out / 2.0);
+        hi = hi.max(b - laid_out / 2.0);
+    }
+    if lo > hi {
+        (0.0, 0.0)
+    } else {
+        (lo, hi)
+    }
+}
+
 /// `getComputedTextLength` of a line.
 fn line_advance(line: &[Word], font: Font) -> f64 {
     line_extent(line, font).2

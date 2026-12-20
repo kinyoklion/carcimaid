@@ -37,6 +37,7 @@
 //! coordinates do not yet match mermaid — but the *structure* does, which is
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
 
+mod architecture;
 mod block;
 pub(crate) mod class;
 mod class_markers;
@@ -90,6 +91,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Requirement(r) => requirement::to_svg(r, background),
         LaidOut::Treemap(t) => treemap::to_svg(t, background),
         LaidOut::Mindmap(m) => mindmap::to_svg(m, background),
+        LaidOut::Architecture(a) => architecture::to_svg(a, background),
     }
 }
 

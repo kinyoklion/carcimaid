@@ -35,28 +35,28 @@ const COMPONENT_SEPARATION: f64 = 60.0;
 const INT_MIN: f64 = -2_147_483_648.0;
 const INT_MAX: f64 = 2_147_483_647.0;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Rect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Rect {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
 }
 
 impl Rect {
-    fn right(&self) -> f64 {
+    pub(crate) fn right(&self) -> f64 {
         self.x + self.w
     }
-    fn bottom(&self) -> f64 {
+    pub(crate) fn bottom(&self) -> f64 {
         self.y + self.h
     }
-    fn cx(&self) -> f64 {
+    pub(crate) fn cx(&self) -> f64 {
         self.x + self.w / 2.0
     }
-    fn cy(&self) -> f64 {
+    pub(crate) fn cy(&self) -> f64 {
         self.y + self.h / 2.0
     }
-    fn intersects(&self, a: &Rect) -> bool {
+    pub(crate) fn intersects(&self, a: &Rect) -> bool {
         !(self.right() < a.x || self.bottom() < a.y || a.right() < self.x || a.bottom() < self.y)
     }
 }
@@ -666,7 +666,7 @@ fn cooling_pow(cycle: f64, exponent: f64, initial: f64) -> f64 {
 }
 
 /// `IMath.sign`.
-fn sign(v: f64) -> f64 {
+pub(crate) fn sign(v: f64) -> f64 {
     if v > 0.0 {
         1.0
     } else if v < 0.0 {
@@ -677,7 +677,7 @@ fn sign(v: f64) -> f64 {
 }
 
 /// `IGeometry.calcSeparationAmount` for two overlapping rectangles.
-fn separation_amount(a: &Rect, b: &Rect, buffer: f64) -> (f64, f64) {
+pub(crate) fn separation_amount(a: &Rect, b: &Rect, buffer: f64) -> (f64, f64) {
     let dir_x = if a.cx() < b.cx() { -1.0 } else { 1.0 };
     let dir_y = if a.cy() < b.cy() { -1.0 } else { 1.0 };
     let mut ox = a.right().min(b.right()) - a.x.max(b.x);
@@ -712,7 +712,7 @@ fn separation_amount(a: &Rect, b: &Rect, buffer: f64) -> (f64, f64) {
 /// `IGeometry.getIntersection2`: where the line between the centres leaves
 /// each rectangle, `[ax, ay, bx, by]`; `None` when the rectangles overlap
 /// (the JavaScript returns `true` and the centres).
-fn clip_points(a: &Rect, b: &Rect) -> Option<[f64; 4]> {
+pub(crate) fn clip_points(a: &Rect, b: &Rect) -> Option<[f64; 4]> {
     let (p1x, p1y, p2x, p2y) = (a.cx(), a.cy(), b.cx(), b.cy());
     if a.intersects(b) {
         return None;

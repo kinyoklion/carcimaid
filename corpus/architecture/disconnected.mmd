@@ -1,0 +1,8 @@
+architecture-beta
+    service a(server)[A]
+    service b(server)[B]
+    service c(database)[C]
+    service d(database)[D]
+    service lone(disk)[Lonely]
+    a:R -- L:b
+    c:B -- T:d

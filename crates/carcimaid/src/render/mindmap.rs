@@ -48,7 +48,7 @@ const MARKERS: &str = concat!(
 );
 
 /// Text content, escaped (the layout has already decoded its entities).
-fn text(s: &str) -> String {
+pub(super) fn text(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -322,7 +322,7 @@ fn label(s: &mut String, b: &MindmapBox) {
 
 /// `createFormattedText`'s `<text>`: a `tspan.row` per line, a `tspan` per
 /// word.
-fn text_rows(s: &mut String, l: &Label, style: &str) {
+pub(super) fn text_rows(s: &mut String, l: &Label, style: &str) {
     let _ = write!(s, r#"<text y="-10.1"{style}>"#);
     for (i, words) in l.lines.iter().enumerate() {
         let _ = write!(

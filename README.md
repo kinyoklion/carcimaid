@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: twelve diagram types render, the other 11 are corpus-only so far.
+Early but real: thirteen diagram types render, the other 10 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -222,6 +222,15 @@ Early but real: twelve diagram types render, the other 11 are corpus-only so far
   (`padding`, `maxNodeWidth`, `useMaxWidth`), in all five themes. Nodes are
   placed by a port of cytoscape's cose-bilkent layout, which mermaid uses;
   every mindmap the oracle renders matches it.
+- **Architecture**: `architecture-beta` with groups (nested with `in`),
+  services, junctions, edges between sides (`L`, `R`, `T`, `B`) with
+  arrowheads, labels and `{group}` endpoints, the built-in icons (`cloud`,
+  `database`, `disk`, `internet`, `server`), icon text and unknown icons,
+  markdown titles, accessibility titles and descriptions, the
+  `config.architecture` options (`padding`, `iconSize`, `fontSize`), in all
+  five themes. Nodes are placed by a port of cytoscape's fCoSE layout,
+  which mermaid uses, constraints included; every architecture diagram in
+  the corpus matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

@@ -30,6 +30,7 @@ pub enum Diagram {
     Treemap(Treemap),
     /// `mindmap` diagrams.
     Mindmap(Mindmap),
+    Architecture(Architecture),
 }
 
 impl Diagram {
@@ -53,6 +54,7 @@ impl Diagram {
             Diagram::Requirement(r) => r.theme = theme,
             Diagram::Treemap(t) => t.theme = theme,
             Diagram::Mindmap(m) => m.theme = theme,
+            Diagram::Architecture(a) => a.theme = theme,
         }
     }
 }
@@ -1940,6 +1942,116 @@ impl Default for MindmapConfig {
             padding: 10.0,
             max_node_width: 200.0,
             use_max_width: false,
+        }
+    }
+}
+
+/// An architecture diagram, as mermaid's `ArchitectureDB` holds it once
+/// parsed and validated.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Architecture {
+    /// Colour theme.
+    pub theme: Theme,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// Groups, in the order JavaScript enumerates the DB's `groups` object
+    /// (array-index ids ascending first, then the rest as declared).
+    pub groups: Vec<ArchGroup>,
+    /// Services and junctions, in the order JavaScript enumerates the DB's
+    /// `nodes` object: services are all added before junctions, and
+    /// array-index ids come first.
+    pub nodes: Vec<ArchNode>,
+    /// Edges, as declared.
+    pub edges: Vec<ArchEdge>,
+    /// `config.architecture`.
+    pub config: ArchitectureConfig,
+}
+
+/// An architecture group.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ArchGroup {
+    pub id: String,
+    pub icon: Option<String>,
+    pub title: Option<String>,
+    /// The parent group's id.
+    pub parent: Option<String>,
+}
+
+/// What kind of architecture node a node is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ArchNodeKind {
+    /// A service, with its icon (`(name)`) or icon text (`"text"`).
+    Service {
+        icon: Option<String>,
+        icon_text: Option<String>,
+        title: Option<String>,
+    },
+    Junction,
+}
+
+/// An architecture service or junction.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchNode {
+    pub id: String,
+    pub kind: ArchNodeKind,
+    /// The parent group's id.
+    pub parent: Option<String>,
+}
+
+/// A side of an architecture node: `L`, `R`, `T` or `B`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchDir {
+    L,
+    R,
+    T,
+    B,
+}
+
+impl ArchDir {
+    /// `isArchitectureDirectionX`.
+    pub fn is_x(self) -> bool {
+        matches!(self, ArchDir::L | ArchDir::R)
+    }
+    pub fn as_char(self) -> char {
+        match self {
+            ArchDir::L => 'L',
+            ArchDir::R => 'R',
+            ArchDir::T => 'T',
+            ArchDir::B => 'B',
+        }
+    }
+}
+
+/// An architecture edge.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchEdge {
+    pub lhs: String,
+    pub lhs_dir: ArchDir,
+    /// `<`: an arrowhead at the left-hand end.
+    pub lhs_into: bool,
+    /// `{group}`: the edge leaves the left-hand node's group.
+    pub lhs_group: bool,
+    pub rhs: String,
+    pub rhs_dir: ArchDir,
+    pub rhs_into: bool,
+    pub rhs_group: bool,
+    pub title: Option<String>,
+}
+
+/// mermaid's `ArchitectureDiagramConfig` (defaults from its config).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchitectureConfig {
+    pub padding: f64,
+    pub icon_size: f64,
+    pub font_size: f64,
+}
+
+impl Default for ArchitectureConfig {
+    fn default() -> Self {
+        ArchitectureConfig {
+            padding: 40.0,
+            icon_size: 80.0,
+            font_size: 16.0,
         }
     }
 }

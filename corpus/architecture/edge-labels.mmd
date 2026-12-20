@@ -1,0 +1,9 @@
+architecture-beta
+    service a(server)[A]
+    service b(server)[B]
+    service c(server)[C]
+    service d(disk)[D]
+    a:R -[sends to]- L:b
+    a:B -[reads]-> T:c
+    b:B <-[bends here]- R:c
+    c:L -- T:d
