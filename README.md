@@ -208,6 +208,13 @@ Early but real: ten diagram types render, the other 13 are corpus-only so far.
   markdown in names and fields, `direction`, `classDef`/`class`/`:::`/`style`,
   titles and accessibility text, in all five themes. Every requirement
   diagram the oracle renders matches it.
+- **Treemap**: `treemap` / `treemap-beta` with nested sections and leaves
+  (nesting by indentation), values with commas, `classDef` and `:::class`,
+  titles and accessibility text, the `config.treemap` options (`valueFormat`
+  as a d3-format specifier, `padding`, `diagramPadding`, `showValues`,
+  `nodeWidth`, `nodeHeight`, `useMaxWidth`), in all five themes. Labels are
+  sized, cut short and hidden as mermaid's renderer does in the browser.
+  Every treemap in the corpus matches the oracle byte for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

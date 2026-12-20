@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1146 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1154 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Ten types are implemented:
+ones). Eleven types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -35,7 +35,8 @@ ones). Ten types are implemented:
 | gantt     | 52  | 52  |
 | block     | 54  | 54  |
 | requirement | 41 | 39 |
-| **total compared** | 954 | **590** |
+| treemap   | 38  | 38  |
+| **total compared** | 992 | **628** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -44,7 +45,7 @@ cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass.)
 
-The other 13 types (treemap 30, … down to zenuml 3) are harvested but not
+The other 12 types (mindmap 27, … down to zenuml 3) are harvested but not
 yet rendered.
 
 ## Flowchart
@@ -371,8 +372,34 @@ Remaining:
 - A relationship naming neither a requirement nor an element is an error.
 - `themeVariables` overrides do not change the stylesheet.
 
+## Treemap
+
+Done (every treemap in the corpus matches the oracle byte for byte): the
+Langium grammar's lexer and parser (indentation nesting, values with commas,
+`classDef` and `:::class`, `title`/`accTitle`/`accDescr`, and the errors
+mermaid throws for anything its lexer or parser rejects) · d3-hierarchy's
+sum, sort and squarified tiling with mermaid's paddings, rounded · the
+ordinal colour scales in mermaid's call order, for all five themes · section
+labels cut short with `...` and leaf labels shrunk to fit, measured as
+Chromium measures them in an SVG scaled into the CLI's 800px page (the screen
+font size floored to 1/100px and to FreeType's 1/64, advances rounded up) ·
+values formatted with a d3-format port (`valueFormat`, mermaid's `$` cases
+included) · class styles reserialized as Chromium writes inline styles back
+out · the viewBox from `getBBox` over the shapes and the section and title
+texts · the `config.treemap` options and the stylesheets (the corpus adds
+hand-written cases for the base theme, config, classes, entities and narrow
+sections).
+
+Remaining:
+
+- `themeVariables` overrides (`cScale*`, `cScalePeer*`, `cScaleLabel*`) do
+  not change the colours or the stylesheet.
+- Glyphs DejaVu Sans lacks (emoji, some symbols) are measured without the
+  fallback font, so such labels may be sized differently.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **treemap (30)**. Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **mindmap (27)**, then
+architecture (26). Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

@@ -215,6 +215,71 @@ pub fn advance_width(text: &str, font_size: f64) -> f64 {
     extent(face(), text, font_size, false).2
 }
 
+/// `getComputedTextLength()` of `text` at `font_size` in an SVG drawn at
+/// `scale` (its screen pixels per user unit), as Chromium reports it.
+///
+/// Chromium shapes SVG text at its on-screen size and divides the result
+/// back, so the scale shows through the rounding along the way: Blink floors
+/// the screen font size to 1/100px (`FontDescription::EffectiveFontSize`),
+/// Skia hands FreeType that size truncated to 26.6 fixed point, the run's
+/// advance is rounded up to 1/64px, and the division is in single
+/// precision. At a scale of 1 and a whole-pixel size this is just the
+/// advance rounded up to 1/64px.
+pub fn computed_text_length(text: &str, font_size: f64, bold: bool, scale: f32) -> f64 {
+    let advance = advance_width_styled(text, screen_font_size(font_size, scale), bold);
+    (((advance * 64.0).ceil() / 64.0) as f32 / scale) as f64
+}
+
+/// The size FreeType shapes `font_size` text at in an SVG drawn at `scale`
+/// (see [`computed_text_length`]), in screen pixels.
+fn screen_font_size(font_size: f64, scale: f32) -> f64 {
+    let screen = font_size as f32 * scale;
+    let effective = (screen * 100.0).floor() / 100.0;
+    (effective * 64.0) as i32 as f64 / 64.0
+}
+
+/// The box Chromium's `getBBox` gives `text` drawn with
+/// `dominant-baseline: middle` at `font_size` in an SVG drawn at `scale`, as
+/// `(left, right, above, below)` relative to the text's start and its `y`.
+///
+/// The row is the screen font's ascent and descent, each rounded to a whole
+/// pixel, with the alphabetic baseline half the (rounded) x-height below
+/// `y`; sideways it is the advance unioned with the glyphs' grid-fitted ink.
+pub fn svg_middle_text_box(
+    text: &str,
+    font_size: f64,
+    bold: bool,
+    scale: f32,
+) -> (f64, f64, f64, f64) {
+    let f = if bold { bold_face() } else { face() };
+    let size = screen_font_size(font_size, scale);
+    let em = f.units_per_em() as f64;
+    let ascent = (f.ascender() as f64 * size / em).round();
+    let descent = (-(f.descender() as f64) * size / em).round();
+    // DejaVu's OS/2 table predates `sxHeight`, so Skia takes the x-height
+    // from the `x` glyph's top.
+    let x_units = f.x_height().map(f64::from).or_else(|| {
+        let g = f.glyph_index('x')?;
+        Some(f64::from(f.glyph_bounding_box(g)?.y_max))
+    });
+    let x_height = (x_units.unwrap_or(0.0) * size / em).round();
+    let (l, r, pen) = extent(f, text, size, false);
+    let right = (r.max(pen) * 64.0).ceil() / 64.0;
+    let unscale = |v: f64| (v as f32 / scale) as f64;
+    (
+        unscale(l.min(0.0)),
+        unscale(right),
+        unscale(ascent - x_height / 2.0),
+        unscale(descent + x_height / 2.0),
+    )
+}
+
+/// Like [`advance_width`], in the bold face when `bold`.
+pub fn advance_width_styled(text: &str, font_size: f64, bold: bool) -> f64 {
+    let f = if bold { bold_face() } else { face() };
+    extent(f, text, font_size, false).2
+}
+
 fn wrap_with(label: &str, max_width: f64, measure: &dyn Fn(&str) -> f64) -> Vec<Vec<String>> {
     let mut lines: Vec<Vec<String>> = Vec::new();
     let label = replace_br(label);

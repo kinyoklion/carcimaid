@@ -23,6 +23,7 @@ mod datetime;
 pub mod error;
 pub mod ir;
 pub mod layout;
+mod numfmt;
 pub mod parser;
 pub mod render;
 pub mod style;
@@ -67,7 +68,7 @@ pub struct RenderOptions {
     /// `initialize()` theme).
     ///
     /// Honoured for flowcharts, sequence, class, state, git, ER, block and
-    /// requirement diagrams, xycharts and gantt charts.
+    /// requirement diagrams, xycharts, gantt charts and treemaps.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///

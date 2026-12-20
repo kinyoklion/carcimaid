@@ -23,6 +23,7 @@ pub mod git;
 pub mod requirement;
 pub mod sequence;
 pub mod state;
+pub mod treemap;
 pub mod xychart;
 
 /// A laid-out diagram: geometry plus enough of the model to render.
@@ -38,6 +39,7 @@ pub enum LaidOut {
     Gantt(Box<gantt::LaidOutGantt>),
     Block(Box<block::LaidOutBlock>),
     Requirement(Box<requirement::LaidOutRequirement>),
+    Treemap(Box<treemap::LaidOutTreemap>),
 }
 
 /// A flowchart with concrete geometry.
@@ -192,6 +194,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Gantt(g) => Ok(LaidOut::Gantt(Box::new(gantt::layout(g)?))),
         Diagram::Block(b) => Ok(LaidOut::Block(Box::new(block::layout(b)?))),
         Diagram::Requirement(r) => Ok(LaidOut::Requirement(Box::new(requirement::layout(r)))),
+        Diagram::Treemap(t) => Ok(LaidOut::Treemap(Box::new(treemap::layout(t)?))),
     }
 }
 

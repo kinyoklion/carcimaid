@@ -218,7 +218,7 @@ fn convert_string(raw: &str) -> String {
 }
 
 /// The rest of the line from `s`, stopping before a `%%` comment.
-fn line_until_comment(s: &str) -> &str {
+pub(super) fn line_until_comment(s: &str) -> &str {
     let line = &s[..s.find(['\n', '\r']).unwrap_or(s.len())];
     match line.find("%%") {
         Some(i) => &line[..i],
@@ -227,7 +227,7 @@ fn line_until_comment(s: &str) -> &str {
 }
 
 /// Collapse runs of two or more spaces/tabs to one space.
-fn collapse_ws(s: &str) -> String {
+pub(super) fn collapse_ws(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut run = 0;
     for c in s.chars() {

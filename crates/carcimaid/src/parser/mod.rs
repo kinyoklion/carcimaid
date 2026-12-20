@@ -17,6 +17,7 @@ pub mod git;
 pub mod requirement;
 pub mod sequence;
 pub mod state;
+pub mod treemap;
 pub mod xychart;
 
 /// Parse mermaid source into a [`Diagram`].
@@ -150,6 +151,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
             Ok(Diagram::Block(block::parse(&original, source)?))
         }
         "requirementDiagram" => Ok(Diagram::Requirement(requirement::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*treemap/`; the grammar then accepts only
+        // `treemap` and `treemap-beta`.
+        h if h.starts_with("treemap") => Ok(Diagram::Treemap(treemap::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

@@ -48,6 +48,7 @@ mod requirement;
 mod seq_defs;
 mod sequence;
 mod state;
+mod treemap;
 mod xychart;
 
 use crate::ir::{ArrowType, NodeShape, Palette};
@@ -86,6 +87,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Gantt(g) => gantt::to_svg(g, background),
         LaidOut::Block(b) => block::to_svg(b, background),
         LaidOut::Requirement(r) => requirement::to_svg(r, background),
+        LaidOut::Treemap(t) => treemap::to_svg(t, background),
     }
 }
 

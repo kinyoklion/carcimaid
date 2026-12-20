@@ -26,6 +26,8 @@ pub enum Diagram {
     Block(BlockDiagram),
     /// `requirementDiagram` diagrams.
     Requirement(RequirementDiagram),
+    /// `treemap` / `treemap-beta` diagrams.
+    Treemap(Treemap),
 }
 
 impl Diagram {
@@ -47,6 +49,7 @@ impl Diagram {
             Diagram::Gantt(g) => g.theme = theme,
             Diagram::Block(b) => b.theme = theme,
             Diagram::Requirement(r) => r.theme = theme,
+            Diagram::Treemap(t) => t.theme = theme,
         }
     }
 }
@@ -1793,4 +1796,73 @@ pub struct RequirementRelation {
     pub kind: String,
     pub src: String,
     pub dst: String,
+}
+
+/// A treemap, as mermaid's `TreeMapDB` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Treemap {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (`title …`, or the frontmatter `title:`).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// The top-level items (mermaid's `outerNodes`), the children of the
+    /// unnamed root.
+    pub nodes: Vec<TreemapNode>,
+    /// The `classDef`s, in the order they were first defined, with their
+    /// declarations.
+    pub class_defs: Vec<(String, Vec<String>)>,
+    /// `config.treemap`.
+    pub config: TreemapConfig,
+}
+
+/// A treemap item: a section (`"name"`, with children) or a leaf
+/// (`"name": value`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TreemapNode {
+    pub name: String,
+    /// A leaf's value as written (`NaN` where `parseFloat` finds no number).
+    pub value: Option<f64>,
+    /// A section's items; `None` for a leaf.
+    pub children: Option<Vec<TreemapNode>>,
+    /// The `:::class` it names.
+    pub class_selector: Option<String>,
+    /// The declarations of that class (`classDef`), when it has any.
+    pub css_compiled_styles: Option<Vec<String>>,
+}
+
+/// mermaid's `TreemapDiagramConfig` (defaults from its config).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreemapConfig {
+    /// `padding`: the gap between siblings.
+    pub padding: f64,
+    /// `diagramPadding`: the margin around the drawing.
+    pub diagram_padding: f64,
+    /// `showValues`.
+    pub show_values: bool,
+    /// `nodeWidth` (the drawing is ten of them wide).
+    pub node_width: Option<f64>,
+    /// `nodeHeight` (the drawing is ten of them high).
+    pub node_height: Option<f64>,
+    /// `valueFormat`, a d3-format specifier.
+    pub value_format: String,
+    /// `useMaxWidth`.
+    pub use_max_width: bool,
+}
+
+impl Default for TreemapConfig {
+    fn default() -> Self {
+        TreemapConfig {
+            padding: 10.0,
+            diagram_padding: 8.0,
+            show_values: true,
+            node_width: Some(100.0),
+            node_height: Some(40.0),
+            value_format: ",".into(),
+            use_max_width: true,
+        }
+    }
 }
