@@ -1,0 +1,17 @@
+---
+config:
+  theme: neutral
+---
+requirementDiagram
+    performanceRequirement speed {
+        id: 2
+        text: pages load fast.
+        risk: high
+        verifymethod: test
+    }
+    element bench {
+        type: benchmark
+        docRef: bench/pages
+    }
+    bench - refines -> speed
+    speed <- traces - bench

@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: nine diagram types render, the other 14 are corpus-only so far.
+Early but real: ten diagram types render, the other 13 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -202,6 +202,12 @@ Early but real: nine diagram types render, the other 14 are corpus-only so far.
   labels, multi-line labels, `classDef`/`class`/`style`, in all five themes.
   Generated ids replay the oracle's seeded `Math.random`; every block diagram
   in the corpus matches the oracle.
+- **Requirement**: `requirementDiagram` with the six requirement kinds (`id`,
+  `text`, `risk`, `verifymethod`), elements (`type`, `docRef`), quoted and
+  unquoted names, the seven relationships in both arrow directions,
+  markdown in names and fields, `direction`, `classDef`/`class`/`:::`/`style`,
+  titles and accessibility text, in all five themes. Every requirement
+  diagram the oracle renders matches it.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

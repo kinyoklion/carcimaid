@@ -20,6 +20,7 @@ pub mod elk;
 pub mod er;
 pub mod gantt;
 pub mod git;
+pub mod requirement;
 pub mod sequence;
 pub mod state;
 pub mod xychart;
@@ -36,6 +37,7 @@ pub enum LaidOut {
     XyChart(Box<xychart::LaidOutXyChart>),
     Gantt(Box<gantt::LaidOutGantt>),
     Block(Box<block::LaidOutBlock>),
+    Requirement(Box<requirement::LaidOutRequirement>),
 }
 
 /// A flowchart with concrete geometry.
@@ -189,6 +191,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::XyChart(x) => Ok(LaidOut::XyChart(Box::new(xychart::layout(x)))),
         Diagram::Gantt(g) => Ok(LaidOut::Gantt(Box::new(gantt::layout(g)?))),
         Diagram::Block(b) => Ok(LaidOut::Block(Box::new(block::layout(b)?))),
+        Diagram::Requirement(r) => Ok(LaidOut::Requirement(Box::new(requirement::layout(r)))),
     }
 }
 

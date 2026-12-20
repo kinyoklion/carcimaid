@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1142 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1146 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Nine types are implemented:
+ones). Ten types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -34,14 +34,17 @@ ones). Nine types are implemented:
 | xychart   | 56  | 56  |
 | gantt     | 52  | 52  |
 | block     | 54  | 54  |
-| **total compared** | 913 | **551** |
+| requirement | 41 | 39 |
+| **total compared** | 954 | **590** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
-cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.)
+cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
+One requirement case closes its frontmatter with an indented `---`, which
+mermaid rejects, so 39 of the 40 comparable ones pass.)
 
-The other 14 types (requirement 37, … down to zenuml 3) are harvested but not
+The other 13 types (treemap 30, … down to zenuml 3) are harvested but not
 yet rendered.
 
 ## Flowchart
@@ -332,8 +335,44 @@ Remaining:
   token the grammar does not expect), and in carcimaid too.
 - `themeVariables` overrides do not change the stylesheet.
 
+## Requirement
+
+Implemented end-to-end (`parser/requirement`, `layout/requirement`,
+`render/requirement`). Requirement diagrams go through mermaid's unified
+dagre renderer (with the 50px spacing its renderer falls back to), so the
+layout reuses the flowchart's dagre pass; 38 of the 40 comparable cases
+match the oracle byte for byte outside the stylesheet.
+
+Done: a port of the jison lexer (first-match rules, case-insensitive, the
+implicit `\b` after word rules, the exclusive `string`/`style`/accessibility
+states, and its quirks: a value starting with a keyword fails, whitespace
+before a line break swallows it) and grammar · `RequirementDB`'s bookkeeping
+(the first field of a body wins, a repeated name keeps its first definition,
+`setCssStyle` stopping at an unknown id, `classDef` styles reaching nodes that
+already have the class) · edges named `src-dst-0`, so a second relationship
+between the same pair replaces the first · `requirementBox`: the kind, bold
+name and body labels measured as Chromium's `getBBox` reports them (each word
+its own tspan with its advance rounded up to 1/64px), the box around them, the
+rough.js rect and divider at roughness 0 (left out when only the last body
+line is present, as mermaid does) · markdown in names and fields · node
+styles on the box, divider and labels · the two requirement markers, dashed
+and `contains` edges, `<<kind>>` labels at dagre's point or the route's
+midpoint (rounded to five decimals as mermaid does) · titles, accessibility
+text and the five themes' stylesheets (the corpus adds hand-written `base`,
+`dark`, `forest` and `neutral` cases).
+
+Remaining:
+
+- **Italic and kerned bold text**: an italic name is measured upright, and
+  Chromium kerns some bold pairs (a user style making body text bold) that
+  carcimaid does not, leaving such boxes up to a pixel off.
+- **`look: handDrawn`** and the **neo** look (and its markers) draw like the
+  classic look; `layout: elk` is not used.
+- A relationship naming neither a requirement nor an element is an error.
+- `themeVariables` overrides do not change the stylesheet.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **requirement (37)**. Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **treemap (30)**. Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

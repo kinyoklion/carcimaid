@@ -1,0 +1,23 @@
+---
+config:
+  theme: dark
+---
+requirementDiagram
+    requirement sys_req {
+        id: 1
+        text: the system shall work.
+        risk: high
+        verifymethod: test
+    }
+    functionalRequirement func_req {
+        id: 1.1
+        text: it shall respond.
+        risk: low
+        verifymethod: demonstration
+    }
+    element test_suite {
+        type: "test suite"
+        docRef: tests/suite
+    }
+    sys_req - contains -> func_req
+    test_suite - verifies -> func_req

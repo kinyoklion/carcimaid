@@ -26,9 +26,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/xychart/parser/xychart.jison`, with the
     bookkeeping of `xychartDb.ts`), gantt charts
     (`packages/mermaid/src/diagrams/gantt/parser/gantt.jison`, with the
-    bookkeeping of `ganttDb.js`), and block diagrams
+    bookkeeping of `ganttDb.js`), block diagrams
     (`packages/mermaid/src/diagrams/block/parser/block.jison`, with the
-    bookkeeping of `blockDB.ts`).
+    bookkeeping of `blockDB.ts`), and requirement diagrams
+    (`packages/mermaid/src/diagrams/requirement/parser/requirementDiagram.jison`,
+    with the bookkeeping of `requirementDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
     structure produced by mermaid's renderers (flowchart:
     `flowRenderer-v3-unified.ts`, `rendering-elements/nodes.ts`, `edges.js`,
@@ -47,7 +49,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     `intersect` functions and `edges.js`' `insertEdge`.
     The ER entity boxes (`crates/carcimaid/src/layout/er.rs`) follow the
     arithmetic of mermaid's `erBox` shape and its markdown text handling
-    (`handle-markdown-text.ts`, `createText.ts`).
+    (`handle-markdown-text.ts`, `createText.ts`), and the requirement boxes
+    (`crates/carcimaid/src/layout/requirement.rs`) those of its
+    `requirementBox` shape.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -56,8 +60,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart, gantt and block ones. The block diagram's arrowhead
-    markers (`crates/carcimaid/src/render/block.rs`) are reproduced verbatim.
+    are the xychart, gantt, block and requirement ones. The block diagram's
+    arrowhead markers (`crates/carcimaid/src/render/block.rs`) and the
+    requirement markers (`crates/carcimaid/src/render/requirement.rs`) are
+    reproduced verbatim.
   - **Corpus**: diagram source text harvested from mermaid's `cypress/` specs
     and `demos/` is vendored under `corpus/` with attribution — see
     `corpus/ATTRIBUTION.md`.

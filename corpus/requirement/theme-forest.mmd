@@ -1,0 +1,15 @@
+---
+config:
+  theme: forest
+---
+requirementDiagram
+    designConstraint budget {
+        id: 7
+        text: cost under budget.
+        risk: medium
+        verifymethod: analysis
+    }
+    element ledger {
+        type: spreadsheet
+    }
+    ledger - satisfies -> budget

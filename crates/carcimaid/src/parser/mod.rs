@@ -14,6 +14,7 @@ pub mod er;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
+pub mod requirement;
 pub mod sequence;
 pub mod state;
 pub mod xychart;
@@ -148,6 +149,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h == "block" || h.starts_with("block-beta") || h.starts_with("block:") => {
             Ok(Diagram::Block(block::parse(&original, source)?))
         }
+        "requirementDiagram" => Ok(Diagram::Requirement(requirement::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

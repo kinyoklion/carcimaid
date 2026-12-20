@@ -1,0 +1,16 @@
+---
+config:
+  theme: base
+---
+requirementDiagram
+    interfaceRequirement api {
+        id: 3
+        text: the API is versioned.
+        risk: low
+        verifymethod: inspection
+    }
+    physicalRequirement case {
+        id: 4
+        text: the case is sealed.
+    }
+    api - derives -> case

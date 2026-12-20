@@ -44,6 +44,7 @@ mod er;
 mod gantt;
 mod git;
 mod markers;
+mod requirement;
 mod seq_defs;
 mod sequence;
 mod state;
@@ -84,6 +85,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::XyChart(x) => xychart::to_svg(x, background),
         LaidOut::Gantt(g) => gantt::to_svg(g, background),
         LaidOut::Block(b) => block::to_svg(b, background),
+        LaidOut::Requirement(r) => requirement::to_svg(r, background),
     }
 }
 

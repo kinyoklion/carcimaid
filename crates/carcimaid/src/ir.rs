@@ -24,6 +24,8 @@ pub enum Diagram {
     Gantt(Gantt),
     /// `block` / `block-beta` diagrams.
     Block(BlockDiagram),
+    /// `requirementDiagram` diagrams.
+    Requirement(RequirementDiagram),
 }
 
 impl Diagram {
@@ -44,6 +46,7 @@ impl Diagram {
             Diagram::XyChart(x) => x.theme = theme,
             Diagram::Gantt(g) => g.theme = theme,
             Diagram::Block(b) => b.theme = theme,
+            Diagram::Requirement(r) => r.theme = theme,
         }
     }
 }
@@ -1727,4 +1730,67 @@ pub struct BlockClassDef {
     pub styles: Vec<String>,
     /// Its text declarations (`color` turned into `fill`).
     pub text_styles: Vec<String>,
+}
+
+/// A requirement diagram, as mermaid's `RequirementDB` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequirementDiagram {
+    /// `direction TB|BT|LR|RL` (default top to bottom).
+    pub direction: Direction,
+    /// Colour theme.
+    pub theme: Theme,
+    /// Visible title (frontmatter `title:`).
+    pub title: Option<String>,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// Requirements in the order they were first defined.
+    pub requirements: Vec<Requirement>,
+    /// Elements in the order they were first defined.
+    pub elements: Vec<RequirementElement>,
+    /// Relationships in source order.
+    pub relations: Vec<RequirementRelation>,
+    /// `config.state.nodeSpacing` / `rankSpacing` (the requirement renderer
+    /// reads the state diagram's settings).
+    pub node_spacing: Option<f64>,
+    pub rank_spacing: Option<f64>,
+}
+
+/// A requirement box: `requirement name { id: … text: … risk: … verifymethod: … }`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Requirement {
+    pub name: String,
+    /// The kind as drawn (`Requirement`, `Functional Requirement`, …).
+    pub kind: String,
+    pub id: String,
+    pub text: String,
+    /// `Low`, `Medium` or `High`, or empty.
+    pub risk: String,
+    /// `Analysis`, `Demonstration`, `Inspection` or `Test`, or empty.
+    pub verify_method: String,
+    /// `style` declarations, and those of its classes.
+    pub css_styles: Vec<String>,
+    /// `default` followed by each class name.
+    pub classes: Vec<String>,
+}
+
+/// An element box: `element name { type: … docref: … }`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequirementElement {
+    pub name: String,
+    pub kind: String,
+    pub doc_ref: String,
+    pub css_styles: Vec<String>,
+    pub classes: Vec<String>,
+}
+
+/// A relationship: `a - satisfies -> b` or `b <- copies - a`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequirementRelation {
+    /// `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines` or
+    /// `traces`.
+    pub kind: String,
+    pub src: String,
+    pub dst: String,
 }
