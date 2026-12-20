@@ -23,6 +23,8 @@
 use crate::ir::{
     Direction, Requirement, RequirementDiagram, RequirementElement, RequirementRelation,
 };
+use std::collections::HashMap;
+
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -135,6 +137,13 @@ fn is_dot(c: char) -> bool {
 
 struct Lexer<'a> {
     src: &'a str,
+    /// `src` in ASCII lowercase (same byte offsets), for the
+    /// case-insensitive `direction` rules.
+    lower: String,
+    /// Caches for the `direction` rules (`usize::MAX`: not computed, or
+    /// none left).
+    line_end: usize,
+    next_dir: Option<usize>,
     pos: usize,
     states: Vec<State>,
     keywords: Vec<(&'static str, Tok)>,
@@ -194,27 +203,62 @@ impl<'a> Lexer<'a> {
         Some(n)
     }
 
-    /// `.*direction\s+<dir>[^\n]*` (case-insensitive).
-    fn direction_rule(&self, dir: &str) -> Option<usize> {
-        let r = self.rest();
-        let line = Self::run(r, is_dot);
-        let lower = r.to_ascii_lowercase();
-        // `.*` is greedy: the last workable `direction` on the line wins.
-        let mut starts: Vec<usize> = lower[..line]
+    /// The end of the current line (where `.` stops matching), cached:
+    /// every position up to it shares it.
+    fn line_end(&mut self) -> usize {
+        if self.line_end < self.pos || self.line_end == usize::MAX {
+            self.line_end = self.pos + Self::run(self.rest(), is_dot);
+        }
+        self.line_end
+    }
+
+    /// The next `direction` (case-insensitive) at or after the current
+    /// position, cached the same way.
+    fn next_direction(&mut self) -> Option<usize> {
+        if self.next_dir.is_none_or(|d| d < self.pos) {
+            self.next_dir = Some(
+                self.lower[self.pos..]
+                    .find("direction")
+                    .map_or(usize::MAX, |i| self.pos + i),
+            );
+        }
+        self.next_dir.filter(|&d| d != usize::MAX)
+    }
+
+    /// The four `.*direction\s+<dir>[^\n]*` rules (case-insensitive), in
+    /// the grammar's order: the direction and the match's length.
+    ///
+    /// Most lines hold no `direction`, so this only looks past the cached
+    /// next occurrence when it is on the current line.
+    fn direction_rule(&mut self) -> Option<(Direction, usize)> {
+        let line = self.line_end();
+        let first = self.next_direction()?;
+        if first >= line {
+            return None;
+        }
+        let starts: Vec<usize> = self.lower[first..line]
             .match_indices("direction")
-            .map(|(i, _)| i)
+            .map(|(i, _)| first + i)
             .collect();
-        starts.reverse();
-        for i in starts {
-            let j = i + "direction".len();
-            let ws = Self::run(&r[j..], char::is_whitespace);
-            if ws == 0 {
-                continue;
-            }
-            let k = j + ws;
-            if lower[k..].starts_with(dir) {
-                let end = k + dir.len();
-                return Some(end + Self::run(&r[end..], |c| c != '\n'));
+        for (dir, d) in [
+            ("tb", Direction::TopBottom),
+            ("bt", Direction::BottomTop),
+            ("rl", Direction::RightLeft),
+            ("lr", Direction::LeftRight),
+        ] {
+            // `.*` is greedy: the last workable `direction` on the line wins.
+            for &i in starts.iter().rev() {
+                let j = i + "direction".len();
+                let ws = Self::run(&self.src[j..], char::is_whitespace);
+                if ws == 0 {
+                    continue;
+                }
+                let k = j + ws;
+                if self.lower[k..].starts_with(dir) {
+                    let end = k + dir.len();
+                    let end = end + Self::run(&self.src[end..], |c| c != '\n');
+                    return Some((d, end - self.pos));
+                }
             }
         }
         None
@@ -327,7 +371,7 @@ impl<'a> Lexer<'a> {
             }
 
             // INITIAL, in the grammar's rule order.
-            if r.len() >= 6 && r[..5].eq_ignore_ascii_case("title") {
+            if r.get(..5).is_some_and(|h| h.eq_ignore_ascii_case("title")) {
                 let ws = r[5..].chars().next().is_some_and(char::is_whitespace);
                 if ws {
                     let after = 5 + r[5..].chars().next().unwrap().len_utf8();
@@ -353,16 +397,9 @@ impl<'a> Lexer<'a> {
                 self.states.push(State::AccDescrMultiline);
                 continue;
             }
-            for (dir, d) in [
-                ("tb", Direction::TopBottom),
-                ("bt", Direction::BottomTop),
-                ("rl", Direction::RightLeft),
-                ("lr", Direction::LeftRight),
-            ] {
-                if let Some(n) = self.direction_rule(dir) {
-                    self.pos += n;
-                    return Ok(Tok::Direction(d));
-                }
+            if let Some((d, n)) = self.direction_rule() {
+                self.pos += n;
+                return Ok(Tok::Direction(d));
             }
             let nl = {
                 let mut n = 0;
@@ -471,6 +508,9 @@ impl<'a> Lexer<'a> {
 fn tokenize(src: &str) -> Result<Vec<Tok>> {
     let mut lx = Lexer {
         src,
+        lower: src.to_ascii_lowercase(),
+        line_end: usize::MAX,
+        next_dir: None,
         pos: 0,
         states: vec![State::Initial],
         keywords: keyword_rules(),
@@ -509,6 +549,9 @@ struct Parser {
     at: usize,
     d: RequirementDiagram,
     classes: Vec<StyleClass>,
+    /// Index of each requirement and element by name.
+    req_at: HashMap<String, usize>,
+    elem_at: HashMap<String, usize>,
 }
 
 fn unexpected(t: &Tok) -> Error {
@@ -743,7 +786,8 @@ impl Parser {
                 _ => body.verify_method = Some(v),
             }
         }
-        if !self.d.requirements.iter().any(|r| r.name == name) {
+        if !self.req_at.contains_key(&name) {
+            self.req_at.insert(name.clone(), self.d.requirements.len());
             self.d.requirements.push(Requirement {
                 name: name.clone(),
                 kind: kind.to_string(),
@@ -788,7 +832,8 @@ impl Parser {
                 _ => body.doc_ref = Some(v),
             }
         }
-        if !self.d.elements.iter().any(|e| e.name == name) {
+        if !self.elem_at.contains_key(&name) {
+            self.elem_at.insert(name.clone(), self.d.elements.len());
             self.d.elements.push(RequirementElement {
                 name: name.clone(),
                 kind: body.kind.unwrap_or_default(),
@@ -821,14 +866,13 @@ impl Parser {
 
     /// The node `id` names: a requirement, else an element.
     fn node(&mut self, id: &str) -> Option<(&mut Vec<String>, &mut Vec<String>)> {
-        if let Some(r) = self.d.requirements.iter_mut().find(|r| r.name == id) {
+        if let Some(&i) = self.req_at.get(id) {
+            let r = &mut self.d.requirements[i];
             return Some((&mut r.css_styles, &mut r.classes));
         }
-        self.d
-            .elements
-            .iter_mut()
-            .find(|e| e.name == id)
-            .map(|e| (&mut e.css_styles, &mut e.classes))
+        let &i = self.elem_at.get(id)?;
+        let e = &mut self.d.elements[i];
+        Some((&mut e.css_styles, &mut e.classes))
     }
 
     /// `setCssStyle`: stops at the first id that names nothing.
@@ -896,14 +940,19 @@ impl Parser {
 /// Parse a requirement diagram. `original` is the full source (for the
 /// frontmatter configuration); `source` is the diagram text without it.
 pub fn parse(original: &str, source: &str) -> Result<RequirementDiagram> {
-    let toks = tokenize(source)?;
+    // mermaid's `Diagram` appends a line break before parsing, so a bare
+    // header (`requirementDiagram`) is a valid, empty diagram.
+    let toks = tokenize(&format!("{source}\n"))?;
     let mut p = Parser {
         toks,
         at: 0,
         d: RequirementDiagram::default(),
         classes: Vec::new(),
+        req_at: HashMap::new(),
+        elem_at: HashMap::new(),
     };
     p.parse()?;
+    let (req_at, elem_at) = (p.req_at, p.elem_at);
     let mut d = p.d;
     let entries = super::config::entries(original);
     if let Some(th) = super::config::get(&entries, "theme").and_then(super::theme_from_str) {
@@ -915,8 +964,7 @@ pub fn parse(original: &str, source: &str) -> Result<RequirementDiagram> {
     d.title = super::frontmatter_title(original);
     for r in &d.relations {
         for end in [&r.src, &r.dst] {
-            let known = d.requirements.iter().any(|q| &q.name == end)
-                || d.elements.iter().any(|e| &e.name == end);
+            let known = req_at.contains_key(end) || elem_at.contains_key(end);
             if !known {
                 return Err(Error::Parse(format!(
                     "requirement diagram: relationship names `{end}`, which is neither a requirement nor an element"
@@ -1006,6 +1054,53 @@ mod tests {
         assert!(parse_src("requirementDiagram\nrequirement a { }\n").is_err());
         // A relationship to nothing.
         assert!(parse_src("requirementDiagram\nelement a {\n}\na - traces -> b\n").is_err());
+    }
+
+    #[test]
+    fn non_ascii_names_and_fields() {
+        let d = parse_src(
+            "requirementDiagram\nrequirement \"日本語\" {\ntext: \"日本語\"\n}\nrequirement café {\ntext: 日本語 テキスト\n}\nelement é {\n}\n",
+        );
+        // `é` is not a JavaScript `\w`, so nothing lexes it, as in mermaid.
+        assert!(d.is_err());
+        let d = parse_src(
+            "requirementDiagram\nrequirement \"日本語\" {\ntext: \"日本語\"\n}\nrequirement café {\ntext: x日本語 テキスト\n}\n",
+        )
+        .unwrap();
+        assert_eq!(d.requirements[0].name, "日本語");
+        assert_eq!(d.requirements[0].text, "日本語");
+        assert_eq!(d.requirements[1].name, "café");
+        assert_eq!(d.requirements[1].text, "x日本語 テキスト");
+        assert!(crate::render_to_svg("requirementDiagram\nrequirement \"日本語\" {\n}\n").is_ok());
+    }
+
+    #[test]
+    fn a_bare_header_is_an_empty_diagram() {
+        let d = parse_src("requirementDiagram").unwrap();
+        assert!(d.requirements.is_empty());
+    }
+
+    #[test]
+    fn directions_anywhere_on_a_line() {
+        let d = parse_src("requirementDiagram\n  Direction  rl\nelement a {\n}\n").unwrap();
+        assert_eq!(d.direction, Direction::RightLeft);
+        // TB is tried first, whichever comes first on the line.
+        let d = parse_src("requirementDiagram\ndirection LR direction TB\n").unwrap();
+        assert_eq!(d.direction, Direction::TopBottom);
+    }
+
+    #[test]
+    fn lexing_is_linear() {
+        let mut src = String::from("requirementDiagram\n");
+        for i in 0..5000 {
+            src.push_str(&format!(
+                "requirement r{i} {{\nid: {i}\ntext: the text.\nrisk: high\nverifymethod: test\n}}\n"
+            ));
+        }
+        let t = std::time::Instant::now();
+        let d = parse_src(&src).unwrap();
+        assert_eq!(d.requirements.len(), 5000);
+        assert!(t.elapsed().as_secs_f64() < 5.0);
     }
 
     #[test]
