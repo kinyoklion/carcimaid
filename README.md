@@ -231,6 +231,15 @@ Early but real: thirteen diagram types render, the other 10 are corpus-only so f
   five themes. Nodes are placed by a port of cytoscape's fCoSE layout,
   which mermaid uses, constraints included; every architecture diagram in
   the corpus matches the oracle.
+- **Timeline**: `timeline` (left to right) and `timeline TD` (top to
+  bottom) with titles, sections (repeated names included), time periods and
+  their events (on one line or continued on the next), `#` and `%%`
+  comments, `<br>` breaks, `#…;` entity escapes, the `config.timeline`
+  options (`leftMargin`, `padding`, `disableMulticolor`, `useMaxWidth`), the
+  `fontSize` setting and `themeVariables.fontSize`/`fontFamily`, and the neo
+  look's title placement, in all five themes. Labels wrap as mermaid's d3
+  renderer wraps them in the browser; every timeline in the corpus matches
+  the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

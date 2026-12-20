@@ -50,6 +50,7 @@ mod requirement;
 mod seq_defs;
 mod sequence;
 mod state;
+mod timeline;
 mod treemap;
 mod xychart;
 
@@ -92,6 +93,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Treemap(t) => treemap::to_svg(t, background),
         LaidOut::Mindmap(m) => mindmap::to_svg(m, background),
         LaidOut::Architecture(a) => architecture::to_svg(a, background),
+        LaidOut::Timeline(t) => timeline::to_svg(t, background),
     }
 }
 

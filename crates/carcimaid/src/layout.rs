@@ -28,6 +28,7 @@ pub mod requirement;
 pub mod sequence;
 pub mod skpath;
 pub mod state;
+pub mod timeline;
 pub mod treemap;
 pub mod xychart;
 
@@ -47,6 +48,7 @@ pub enum LaidOut {
     Treemap(Box<treemap::LaidOutTreemap>),
     Mindmap(Box<mindmap::LaidOutMindmap>),
     Architecture(Box<architecture::LaidOutArchitecture>),
+    Timeline(Box<timeline::LaidOutTimeline>),
 }
 
 /// A flowchart with concrete geometry.
@@ -204,6 +206,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Treemap(t) => Ok(LaidOut::Treemap(Box::new(treemap::layout(t)?))),
         Diagram::Mindmap(m) => Ok(LaidOut::Mindmap(Box::new(mindmap::layout(m)))),
         Diagram::Architecture(a) => Ok(LaidOut::Architecture(Box::new(architecture::layout(a)))),
+        Diagram::Timeline(t) => Ok(LaidOut::Timeline(Box::new(timeline::layout(t)))),
     }
 }
 

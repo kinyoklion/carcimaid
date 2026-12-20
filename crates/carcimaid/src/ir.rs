@@ -31,6 +31,8 @@ pub enum Diagram {
     /// `mindmap` diagrams.
     Mindmap(Mindmap),
     Architecture(Architecture),
+    /// `timeline` diagrams.
+    Timeline(Timeline),
 }
 
 impl Diagram {
@@ -55,6 +57,7 @@ impl Diagram {
             Diagram::Treemap(t) => t.theme = theme,
             Diagram::Mindmap(m) => m.theme = theme,
             Diagram::Architecture(a) => a.theme = theme,
+            Diagram::Timeline(t) => t.theme = theme,
         }
     }
 }
@@ -2052,6 +2055,71 @@ impl Default for ArchitectureConfig {
             padding: 40.0,
             icon_size: 80.0,
             font_size: 16.0,
+        }
+    }
+}
+
+/// A timeline, as mermaid's `timelineDb` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Timeline {
+    /// Colour theme.
+    pub theme: Theme,
+    /// `look: neo`, which moves the title and marks the nodes.
+    pub neo: bool,
+    /// `timeline TD`: the vertical renderer.
+    pub vertical: bool,
+    /// The `title` statement's text (frontmatter titles are not read).
+    pub title: Option<String>,
+    /// The sections, in order (a name may repeat).
+    pub sections: Vec<String>,
+    /// The time periods, in order.
+    pub tasks: Vec<TimelineTask>,
+    pub config: TimelineConfig,
+}
+
+/// A time period and its events.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TimelineTask {
+    /// The section it was written under (`""` before the first section).
+    pub section: String,
+    /// Its text, as the lexer read it (trailing spaces included).
+    pub task: String,
+    /// Its events' texts.
+    pub events: Vec<String>,
+}
+
+/// mermaid's `TimelineDiagramConfig` and the top-level options the
+/// renderer reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimelineConfig {
+    /// `timeline.leftMargin`.
+    pub left_margin: f64,
+    /// `timeline.padding`: around the drawing.
+    pub padding: f64,
+    /// `timeline.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+    /// `timeline.disableMulticolor`.
+    pub disable_multicolor: bool,
+    /// The top-level `fontSize`, which only enters the node heights.
+    pub font_size: f64,
+    /// `themeVariables.fontSize`: the size the stylesheet draws (and the
+    /// browser measures) text at.
+    pub css_font_size: f64,
+    /// `themeVariables.fontFamily`, when set.
+    pub font_family: Option<String>,
+}
+
+impl Default for TimelineConfig {
+    fn default() -> Self {
+        TimelineConfig {
+            left_margin: 150.0,
+            padding: 50.0,
+            use_max_width: false,
+            disable_multicolor: false,
+            font_size: 16.0,
+            css_font_size: 16.0,
+            font_family: None,
         }
     }
 }

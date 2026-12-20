@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1181 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1205 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Thirteen types are implemented:
+ones). Fourteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -38,7 +38,8 @@ ones). Thirteen types are implemented:
 | treemap   | 38  | 38  |
 | mindmap   | 40  | 35  |
 | architecture | 40 | 40 |
-| **total compared** | 1072 | **703** |
+| timeline  | 41  | 41  |
+| **total compared** | 1113 | **744** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -49,7 +50,7 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass.)
 
-The other 10 types (timeline 17, … down to zenuml 3) are harvested but
+The other 9 types (quadrant 15, … down to zenuml 3) are harvested but
 not yet rendered.
 
 ## Flowchart
@@ -469,9 +470,46 @@ Remaining:
   font's ink, so its label box can be a fraction of a pixel narrower than
   Chromium's (DejaVu Sans Oblique is not bundled).
 
+## Timeline
+
+Done (every timeline in the corpus matches the oracle with no structural
+differences, all but two byte for byte): the jison grammar's lexer and
+parser (its ordered, case-insensitive rules: `#` and `%` comments wherever a
+token can start, periods running up to the next `:` or `#`, events split on
+`: `, `timeline LR`/`TD`, titles, sections, `accTitle`/`accDescr`) with
+`timelineDb.js`' bookkeeping (periods before the first section are not
+drawn; a repeated section name gets every period of that name) · both
+renderers, `timelineRenderer.ts` and `timelineRendererVertical.ts`, with
+their quirks (the virtual period nodes are measured as `[object Object]`;
+the vertical one draws without the diagram id, so its ids say `undefined`,
+and lowers its axis in front of the stylesheet) · `svgDraw.js`' `wrap`:
+words and separators split as `/(\s+|<br>)/` splits them, rows measured
+with `getComputedTextLength()`, and the empty rows an over-long word leaves
+behind · node heights from Chromium's `getBBox` of the wrapped text in
+single precision (19px rows `1.1em` apart, rows with nothing to draw left
+out), and the SVG's own `getBBox` as a single-precision `RectF` union for the
+title position, the axis and the viewBox · the bold `4ex` title · `#…;`
+escapes measured as their placeholders and shown as the characters they
+name · `config.timeline` (`leftMargin`, `padding`, `disableMulticolor`,
+`useMaxWidth`), the top-level `fontSize`, `themeVariables.fontSize` and
+`fontFamily`, the neo look's title placement and `data-look`, and the
+stylesheets of all five themes (the corpus adds hand-written cases for
+both directions, wrapping, long words and titles, comments, colons,
+entities, whitespace, repeated and empty sections, the colour cycle, config
+options and an empty timeline).
+
+Remaining:
+
+- `themeVariables` colour overrides (`cScale0`…) do not change the
+  stylesheet; only the font size and family are applied.
+- The `redux` themes and the neo look's gradient (`useGradient`) are not
+  drawn.
+- One vertical case's height differs from the oracle's in the last bit of
+  its single-precision `getBBox`.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **timeline (17)**.
+By corpus size the highest-leverage next target is **quadrant (15)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

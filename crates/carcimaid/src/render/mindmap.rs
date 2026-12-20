@@ -365,7 +365,7 @@ pub(super) fn text_rows(s: &mut String, l: &Label, style: &str) {
 
 /// A number as Chromium's CSS serialization writes it: at most six
 /// significant digits, without trailing zeros.
-fn css_number(v: f64) -> String {
+pub(super) fn css_number(v: f64) -> String {
     if !v.is_finite() || v == 0.0 || (v.abs() >= 1e-4 && v.abs() < 1e6) && v == v.round() {
         return js_num(v);
     }

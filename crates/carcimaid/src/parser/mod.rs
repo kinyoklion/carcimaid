@@ -19,6 +19,7 @@ pub mod mindmap;
 pub mod requirement;
 pub mod sequence;
 pub mod state;
+pub mod timeline;
 pub mod treemap;
 pub mod xychart;
 
@@ -162,6 +163,10 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h.starts_with("architecture") => Ok(Diagram::Architecture(architecture::parse(
             &original, source,
         )?)),
+        // mermaid's detector is `/^\s*timeline/`.
+        h if h.starts_with("timeline") => {
+            Ok(Diagram::Timeline(timeline::parse(&original, source)?))
+        }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

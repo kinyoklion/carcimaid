@@ -274,6 +274,20 @@ pub fn svg_middle_text_box(
     )
 }
 
+/// The font's x-height at `font_size`, rounded to a whole pixel as Skia
+/// reports it (9px at 16px): what Chromium resolves CSS `ex` units with.
+pub fn x_height(font_size: f64) -> f64 {
+    let f = face();
+    let em = f.units_per_em() as f64;
+    // DejaVu's OS/2 table predates `sxHeight`, so Skia takes the x-height
+    // from the `x` glyph's top.
+    let x_units = f.x_height().map(f64::from).or_else(|| {
+        let g = f.glyph_index('x')?;
+        Some(f64::from(f.glyph_bounding_box(g)?.y_max))
+    });
+    (x_units.unwrap_or(0.0) * font_size / em).round()
+}
+
 /// Like [`advance_width`], in the bold face when `bold`.
 pub fn advance_width_styled(text: &str, font_size: f64, bold: bool) -> f64 {
     let f = if bold { bold_face() } else { face() };
