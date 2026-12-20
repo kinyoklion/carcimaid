@@ -375,6 +375,11 @@ fn diff_attrs(r: &El, c: &El, path: &str, opts: &Options, out: &mut Vec<Differen
     // same. Edges are unaffected (their fill:none lives in `style`, not a `fill`
     // attr, and they are not inside an outer-path group).
     let d_by_anchor = (rough || is_stroke_path(r)) && r.tag == "path";
+    // A gantt chart's today marker sits where the clock was when it was drawn,
+    // to the millisecond: on a chart spanning milliseconds, a second moves it
+    // thousands of pixels. Where it is drawn is compared; where it lands is not.
+    let today = r.tag == "line" && r.attrs.get("class").is_some_and(|c| c == "today");
+    let ignored = |name: &str| ignored(name) || (today && (name == "x1" || name == "x2"));
     for (name, rv) in &r.attrs {
         if ignored(name) {
             continue;
@@ -734,6 +739,15 @@ mod tests {
                 .unwrap();
         assert_eq!(oracle, ours);
         assert!(compare(&oracle, &ours, &Options::default()).is_match());
+    }
+
+    #[test]
+    fn the_today_marker_position_is_not_compared() {
+        let a = parse(r#"<svg><g class="today"><line x1="60127" x2="60127" y1="25" y2="171" class="today"/></g></svg>"#).unwrap();
+        let b = parse(r#"<svg><g class="today"><line x1="60200" x2="60200" y1="25" y2="171" class="today"/></g></svg>"#).unwrap();
+        assert!(compare(&a, &b, &Options::default()).is_match());
+        let c = parse(r#"<svg><g class="today"><line x1="60127" x2="60127" y1="25" y2="150" class="today"/></g></svg>"#).unwrap();
+        assert!(!compare(&a, &c, &Options::default()).is_match());
     }
 
     #[test]

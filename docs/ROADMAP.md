@@ -19,8 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1130 cases across 23 diagram types** (harvested from mermaid's
-cypress specs + demos by `tools/harvest_corpus.py`). Seven types are implemented:
+The corpus is **1134 cases across 23 diagram types** (harvested from mermaid's
+cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
+ones). Eight types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -31,15 +32,16 @@ cypress specs + demos by `tools/harvest_corpus.py`). Seven types are implemented
 | git       | 133 | 113 |
 | er        | 62  | 55  |
 | xychart   | 56  | 56  |
-| **total compared** | 807 | **445** |
+| gantt     | 52  | 52  |
+| **total compared** | 859 | **497** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.)
 
-The other 16 types (gantt 50, block 46, … down to zenuml 3) are harvested
-but not yet rendered.
+The other 15 types (block 46, … down to zenuml 3) are harvested but not yet
+rendered.
 
 ## Flowchart
 
@@ -258,8 +260,51 @@ Remaining:
 - `themeVariables` other than `xyChart` (e.g. `primaryTextColor`) and
   `fontFamily` overrides do not change the colours or stylesheet.
 
+## Gantt
+
+Implemented end-to-end (`parser/gantt`, `layout/gantt`, `render/gantt`, with
+the date handling in `datetime.rs`); every corpus case matches the oracle
+byte for byte, apart from where the today marker lands (see below).
+
+Done: a port of the jison lexer and grammar (first-match rules, exclusive
+`click`/`href`/`call`/`acc*` states, the comment rules that swallow a
+character before `%`) and `ganttDb`'s bookkeeping (tags, auto ids, sections,
+`click` classes) · `getTasks`' date resolution, repeated until tasks waiting
+on others resolve: Day.js strict parsing against the `dateFormat` (a port of
+`customParseFormat`'s token parser, defaults from the current date and all),
+V8's `Date` parser as the fallback, `after`/`until`, durations through
+Day.js's `add` (months clamp, days round), `inclusiveEndDates`, and
+`excludes`/`includes`/`weekend` stretching ends over excluded days · the
+renderer: rows in source or compact order, bars, milestones and `vert`
+markers, labels inside or outside their bars (measured as `getBBox`
+reports, with SVG's whitespace collapsing), section titles in JavaScript
+object-key order, excluded-day ranges, d3's time scale, ticks (automatic or
+`tickInterval`, with `weekday`) and `timeFormat` labels on a bottom (and
+`config.gantt.topAxis`) axis, the today marker and its style · the
+`config.gantt` options and the five themes' stylesheets.
+
+mermaid reads the clock: the today marker, dates whose format has no day
+(`HH:mm`, `ss`), and `after`/`until` references to missing tasks.
+`RenderOptions::now` sets the time carcimaid renders at. The compliance harness
+records when the oracle drew each case (`oracle-rendered-at`, else the
+SVG's mtime) and renders carcimaid at that time, and the comparator ignores
+the today line's `x1`/`x2`, which on charts spanning milliseconds move by
+thousands of pixels between the two renders.
+
+Remaining:
+
+- `topAxis` as a statement fails in mermaid 11.15 (its grammar calls an
+  undefined `yy.TopAxis`), and carcimaid reports the same error; the config
+  option works.
+- Day.js week tokens (`w`, `gggg`) and zone names (`z`) need plugins mermaid
+  does not load, so they fail in mermaid; carcimaid treats such dates as
+  invalid rather than reproducing each failure.
+- `themeVariables` overrides do not change the stylesheet.
+- Character references in text (`#quot;`) are not decoded the way mermaid's
+  `encodeEntities`/`decodeEntities` round trip decodes them.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **gantt (50)**, then block (46). Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **block (46)**. Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

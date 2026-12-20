@@ -226,12 +226,12 @@ fn decode_measured(t: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// JavaScript's `Math.round`.
-fn js_round(x: f64) -> f64 {
+pub(crate) fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
 /// d3-array's `tickSpec`.
-fn tick_spec(start: f64, stop: f64, count: f64) -> (f64, f64, f64) {
+pub(crate) fn tick_spec(start: f64, stop: f64, count: f64) -> (f64, f64, f64) {
     let e10 = 50f64.sqrt();
     let e5 = 10f64.sqrt();
     let e2 = 2f64.sqrt();

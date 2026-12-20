@@ -20,6 +20,8 @@ pub enum Diagram {
     Er(ErDiagram),
     /// `xychart` / `xychart-beta` diagrams.
     XyChart(XyChart),
+    /// `gantt` charts.
+    Gantt(Gantt),
 }
 
 impl Diagram {
@@ -38,6 +40,7 @@ impl Diagram {
             Diagram::Git(g) => g.theme = theme,
             Diagram::Er(e) => e.theme = theme,
             Diagram::XyChart(x) => x.theme = theme,
+            Diagram::Gantt(g) => g.theme = theme,
         }
     }
 }
@@ -1471,4 +1474,125 @@ pub struct XyPlot {
     pub bar: bool,
     /// `(x, y)` pairs; a missing y (fewer values than categories) is NaN.
     pub data: Vec<(XyX, f64)>,
+}
+
+/// A gantt chart, as mermaid's `ganttDb` holds it once parsed. Tasks keep
+/// their start and end as written: mermaid resolves them into dates when the
+/// chart is drawn, and so does carcimaid's layout.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Gantt {
+    /// Colour theme.
+    pub theme: Theme,
+    /// The chart title (`title` statement, else the frontmatter `title:`).
+    pub title: String,
+    /// `accTitle`.
+    pub acc_title: Option<String>,
+    /// `accDescr`.
+    pub acc_descr: Option<String>,
+    /// `dateFormat`, as written after the keyword (mermaid trims it only
+    /// where it parses with it).
+    pub date_format: String,
+    /// `axisFormat`, as written after the keyword.
+    pub axis_format: String,
+    /// `tickInterval`, as written after the keyword.
+    pub tick_interval: Option<String>,
+    /// `todayMarker`, as written after the keyword (`off` hides the line;
+    /// anything else is its style).
+    pub today_marker: String,
+    /// `includes` dates, lowercased.
+    pub includes: Vec<String>,
+    /// `excludes` dates and day names, lowercased.
+    pub excludes: Vec<String>,
+    /// `inclusiveEndDates`.
+    pub inclusive_end_dates: bool,
+    /// `topAxis`.
+    pub top_axis: bool,
+    /// `weekday` (the first day of a `week` tick interval).
+    pub weekday: String,
+    /// `weekend` (`friday` or `saturday`: the first day `excludes weekends`
+    /// skips).
+    pub weekend: String,
+    /// `displayMode` (frontmatter); `compact` packs tasks into shared rows.
+    pub display_mode: String,
+    /// Tasks in source order.
+    pub tasks: Vec<GanttTask>,
+    /// `config.gantt`.
+    pub config: GanttConfig,
+    /// The current time, in milliseconds since the Unix epoch. mermaid reads
+    /// the clock for the today marker, for dates that leave out the day, and
+    /// for `after`/`until` references that name no task. `None` reads the
+    /// system clock at layout.
+    pub now: Option<f64>,
+}
+
+/// A gantt task, as `ganttDb.addTask` records it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GanttTask {
+    /// The section it is in (`""` before the first `section`).
+    pub section: String,
+    /// The task text, as written before the `:`.
+    pub text: String,
+    /// Its id: the one given, else `task<n>`.
+    pub id: String,
+    /// The id of the task before it, which a task without a start follows.
+    pub prev_task_id: Option<String>,
+    /// Where it starts: after the previous task, or a start expression (a
+    /// date or `after <ids>`).
+    pub start: Option<String>,
+    /// Its end expression: a date, a duration or `until <ids>`.
+    pub end: String,
+    pub active: bool,
+    pub done: bool,
+    pub crit: bool,
+    pub milestone: bool,
+    pub vert: bool,
+    /// Its position in the source.
+    pub order: usize,
+    /// Classes from `click` statements (`clickable`).
+    pub classes: Vec<String>,
+}
+
+/// mermaid's `GanttDiagramConfig` (defaults from its config schema).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GanttConfig {
+    pub title_top_margin: f64,
+    pub bar_height: f64,
+    pub bar_gap: f64,
+    pub top_padding: f64,
+    pub right_padding: f64,
+    pub left_padding: f64,
+    pub grid_line_start_padding: f64,
+    pub font_size: f64,
+    pub section_font_size: f64,
+    pub number_section_styles: f64,
+    pub axis_format: String,
+    pub tick_interval: Option<String>,
+    pub top_axis: bool,
+    pub display_mode: String,
+    /// `useWidth`: the chart width. mermaid otherwise takes the width of the
+    /// element the chart is drawn in, which on the mermaid CLI's page is
+    /// 784px.
+    pub width: f64,
+}
+
+impl Default for GanttConfig {
+    fn default() -> Self {
+        GanttConfig {
+            title_top_margin: 25.0,
+            bar_height: 20.0,
+            bar_gap: 4.0,
+            top_padding: 50.0,
+            right_padding: 75.0,
+            left_padding: 75.0,
+            grid_line_start_padding: 35.0,
+            font_size: 11.0,
+            section_font_size: 11.0,
+            number_section_styles: 4.0,
+            axis_format: "%Y-%m-%d".into(),
+            tick_interval: None,
+            top_axis: false,
+            display_mode: String::new(),
+            width: 784.0,
+        }
+    }
 }

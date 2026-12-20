@@ -1,0 +1,30 @@
+---
+displayMode: compact
+config:
+  theme: dark
+  gantt:
+    barHeight: 16
+    barGap: 6
+    fontSize: 12
+    sectionFontSize: 13
+    leftPadding: 90
+    topAxis: true
+    numberSectionStyles: 3
+---
+gantt
+  title   Leading spaces stay
+  dateFormat YYYY-MM-DD HH:mm
+  axisFormat %H:%M
+  section Ops<br/>on call
+  Deploy         :d1, 2024-05-06 09:00, 3h
+  Verify         :v1, 2024-05-06 10:30, 2h
+  Rollback drill :r1, after v1, 90m
+  section 7
+  Standup        :s1, 2024-05-06 09:15, 15m
+  Review         :crit, after s1 d1, 1h
+  section 12
+  Retro          :2024-05-06 15:00, 45m
+  section Overlap
+  One            :o1, 2024-05-06 09:00, 4h
+  Two            :o2, 2024-05-06 10:00, 4h
+  Three          :o3, 2024-05-06 11:00, 4h

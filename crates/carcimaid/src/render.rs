@@ -40,6 +40,7 @@
 pub(crate) mod class;
 mod class_markers;
 mod er;
+mod gantt;
 mod git;
 mod markers;
 mod seq_defs;
@@ -80,6 +81,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Git(g) => git::to_svg(g, background),
         LaidOut::Er(e) => er::to_svg(e, background),
         LaidOut::XyChart(x) => xychart::to_svg(x, background),
+        LaidOut::Gantt(g) => gantt::to_svg(g, background),
     }
 }
 

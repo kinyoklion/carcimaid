@@ -1,0 +1,30 @@
+---
+title: Durations & references
+---
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %b %e
+  tickInterval 1week
+  weekday monday
+  excludes weekends, 2024-03-29
+  includes 2024-03-30
+  inclusiveEndDates
+  todayMarker off
+  accTitle: Durations & references
+  accDescr {
+    Months, years, weeks, fractional days,
+    until, includes and a milestone at the end
+  }
+  section Plan
+  Month              :m1, 2024-01-31, 1M
+  Fractional days    :f1, after m1, 1.5d
+  Two weeks          :w1, after f1, 2w
+  Until the review   :u1, 2024-02-05, until rv
+  section 2024
+  Review             :milestone, rv, 2024-03-28, 0d
+  Manual end         :crit, active, me, 2024-03-01, 2024-03-04
+  A label that is far too long for its bar :done, lb, 2024-03-20, 1d
+  section Marks
+  Freeze             :vert, fz, 2024-03-15, 0d
+  click m1 href "https://example.com/"
+  click w1 call notify(m1, "a, b")

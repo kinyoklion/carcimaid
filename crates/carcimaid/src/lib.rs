@@ -19,6 +19,7 @@
 //! `ATTRIBUTION.md` at the repository root for the grammar, layout algorithm,
 //! and example corpus it derives from, all used under their original licenses.
 
+mod datetime;
 pub mod error;
 pub mod ir;
 pub mod layout;
@@ -65,9 +66,16 @@ pub struct RenderOptions {
     /// still wins (matching mermaid's precedence of frontmatter over the global
     /// `initialize()` theme).
     ///
-    /// Honoured for flowcharts, sequence, class, state, git, ER diagrams and
-    /// xycharts.
+    /// Honoured for flowcharts, sequence, class, state, git, ER diagrams,
+    /// xycharts and gantt charts.
     pub theme: Option<Theme>,
+    /// The time to render as "now". `None` reads the system clock.
+    ///
+    /// Only gantt charts read the clock, as mermaid's do: for the today
+    /// marker, for dates whose format leaves out the day (`HH:mm`), and for
+    /// `after`/`until` references to tasks that do not exist. Set it to render
+    /// such charts reproducibly.
+    pub now: Option<std::time::SystemTime>,
 }
 
 /// Render mermaid source text to an SVG string.
@@ -94,6 +102,12 @@ pub fn render_to_svg_with(source: &str, options: &RenderOptions) -> Result<Strin
         if parser::frontmatter_theme(source).is_none() {
             diagram.set_default_theme(theme);
         }
+    }
+    if let (Some(now), ir::Diagram::Gantt(g)) = (options.now, &mut diagram) {
+        g.now = Some(match now.duration_since(std::time::UNIX_EPOCH) {
+            Ok(d) => d.as_millis() as f64,
+            Err(e) => -(e.duration().as_millis() as f64),
+        });
     }
     let laid_out = layout::layout(&diagram)?;
     Ok(render::to_svg(&laid_out, &options.background))

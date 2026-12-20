@@ -11,6 +11,7 @@ pub mod class;
 mod config;
 pub mod er;
 pub mod flowchart;
+pub mod gantt;
 pub mod git;
 pub mod sequence;
 pub mod state;
@@ -142,6 +143,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
             Ok(Diagram::Er(e))
         }
         "xychart" | "xychart-beta" => Ok(Diagram::XyChart(xychart::parse(&original, source)?)),
+        "gantt" => Ok(Diagram::Gantt(gantt::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

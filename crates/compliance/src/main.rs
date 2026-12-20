@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use compliance::baseline::{self, Baseline, Outcome};
 use compliance::{corpus, oracle::Oracle, svgdiff};
@@ -162,21 +163,35 @@ fn main() -> ExitCode {
         } else {
             None
         };
+        // When the oracle drew it: gantt charts read the clock (the today
+        // marker, dates without a day), so carcimaid renders at the same time.
+        let rendered_at_file = out_dir.join("oracle-rendered-at");
+        let mut rendered_at = None;
         let reference: Result<Option<String>, String> = if let Some(svg) = cached {
+            rendered_at = oracle_time(&rendered_at_file, &oracle_svg);
             Ok(Some(svg))
         } else if !oracle_ready {
             Ok(None)
         } else {
+            let started = SystemTime::now();
             match oracle.render(&case.source, &out_dir.join("oracle")) {
                 Ok(svg) => {
                     let _ = std::fs::write(&oracle_svg, &svg);
+                    if let Ok(d) = started.duration_since(UNIX_EPOCH) {
+                        let _ = std::fs::write(&rendered_at_file, d.as_millis().to_string());
+                    }
+                    rendered_at = Some(started);
                     Ok(Some(svg))
                 }
                 Err(e) => Err(e.to_string()),
             }
         };
 
-        let ours = match carcimaid::render_to_svg(&case.source) {
+        let options = carcimaid::RenderOptions {
+            now: rendered_at,
+            ..Default::default()
+        };
+        let ours = match carcimaid::render_to_svg_with(&case.source, &options) {
             Ok(svg) => svg,
             Err(e) => {
                 println!(
@@ -356,6 +371,18 @@ fn check_baseline(path: &Path, current: &Baseline, covered: &[String]) -> bool {
         );
     }
     false
+}
+
+/// When a cached oracle SVG was drawn: the time recorded beside it, else
+/// the SVG's modification time.
+fn oracle_time(rendered_at: &Path, svg: &Path) -> Option<SystemTime> {
+    if let Some(ms) = std::fs::read_to_string(rendered_at)
+        .ok()
+        .and_then(|t| t.trim().parse::<u64>().ok())
+    {
+        return Some(UNIX_EPOCH + Duration::from_millis(ms));
+    }
+    std::fs::metadata(svg).and_then(|m| m.modified()).ok()
 }
 
 fn write_report(dir: &Path, report: &svgdiff::Report) {

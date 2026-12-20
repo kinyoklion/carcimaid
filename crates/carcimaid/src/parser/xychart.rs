@@ -143,7 +143,7 @@ fn js_number(s: &str) -> Option<f64> {
 /// HTML: character references are decoded and `&`, `<`, `>`
 /// and no-break spaces in text written back as references. Tags are kept as
 /// written (DOMPurify would also normalise them, closing unclosed ones).
-fn sanitize(text: &str) -> String {
+pub(crate) fn sanitize(text: &str) -> String {
     // DOMPurify hands back text without a `<` untouched.
     if !text.contains('<') {
         return text.to_string();
@@ -180,7 +180,7 @@ fn sanitize(text: &str) -> String {
 
 /// mermaid's preprocessing: `%%{ … }%%` directives and whole `%%` comment
 /// lines are removed.
-fn preprocess(source: &str) -> String {
+pub(crate) fn preprocess(source: &str) -> String {
     let mut s = String::with_capacity(source.len());
     let mut rest = source;
     while let Some(i) = rest.find("%%{") {

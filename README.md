@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: seven diagram types render, the other 16 are corpus-only so far.
+Early but real: eight diagram types render, the other 15 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -184,6 +184,15 @@ Early but real: seven diagram types render, the other 16 are corpus-only so far.
   (sizes, paddings, fonts, `show*` toggles, `chartOrientation`,
   `plotReservedSpacePercent`) and `themeVariables.xyChart` colours, in all five
   themes. Every xychart in the corpus matches the oracle.
+- **Gantt**: sections, tasks with `active`/`done`/`crit`/`milestone`/`vert`
+  tags, `after`/`until` references, dates in any `dateFormat` (resolved as
+  mermaid's Day.js and the browser's `Date` resolve them), durations,
+  `excludes`/`includes`/`weekend`, `inclusiveEndDates`, `axisFormat`,
+  `tickInterval`/`weekday`, the today marker, `click` classes, compact
+  `displayMode`, accessibility text and the `config.gantt` options, in all five
+  themes. Every gantt chart in the corpus matches the oracle. Charts read the
+  clock as mermaid's do (the today marker, dates without a day);
+  `RenderOptions::now` pins it.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 
