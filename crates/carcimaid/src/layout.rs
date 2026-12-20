@@ -14,6 +14,7 @@ use dagre::graph::{Graph, GraphOptions};
 use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
+pub mod block;
 pub mod class;
 pub mod elk;
 pub mod er;
@@ -34,6 +35,7 @@ pub enum LaidOut {
     Er(Box<er::LaidOutEr>),
     XyChart(Box<xychart::LaidOutXyChart>),
     Gantt(Box<gantt::LaidOutGantt>),
+    Block(Box<block::LaidOutBlock>),
 }
 
 /// A flowchart with concrete geometry.
@@ -186,6 +188,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Er(e) => Ok(LaidOut::Er(Box::new(er::layout(e)))),
         Diagram::XyChart(x) => Ok(LaidOut::XyChart(Box::new(xychart::layout(x)))),
         Diagram::Gantt(g) => Ok(LaidOut::Gantt(Box::new(gantt::layout(g)?))),
+        Diagram::Block(b) => Ok(LaidOut::Block(Box::new(block::layout(b)?))),
     }
 }
 

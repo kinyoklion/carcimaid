@@ -826,90 +826,9 @@ fn marker_offset(a: ClassArrow) -> Option<f64> {
     }
 }
 
-/// Port of mermaid's `getLineFunctionsWithOffset`: the x/y accessors d3's line
-/// generator calls for each point, shortening the ends under markers.
+/// Port of mermaid's `getLineFunctionsWithOffset` for class arrows.
 fn offset_line(data: &[(f64, f64)], start: ClassArrow, end: ClassArrow) -> Vec<(f64, f64)> {
-    let n = data.len();
-    if n < 2 {
-        return data.to_vec();
-    }
-    let so = marker_offset(start);
-    let eo = marker_offset(end);
-    let delta = |a: (f64, f64), b: (f64, f64)| {
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        ((dy / dx).atan(), dx, dy)
-    };
-    let (first, last) = (data[0], data[n - 1]);
-    let dir_right = first.0 >= last.0; // `left` when first.x < last.x
-    let dir_up = first.1 >= last.1; // `down` when first.y < last.y
-    data.iter()
-        .enumerate()
-        .map(|(i, &d)| {
-            // x
-            let mut ox = 0.0;
-            match (so, eo) {
-                (Some(off), _) if i == 0 => {
-                    let (angle, dx, _) = delta(data[0], data[1]);
-                    ox = off * angle.cos() * if dx >= 0.0 { 1.0 } else { -1.0 };
-                }
-                (_, Some(off)) if i == n - 1 => {
-                    let (angle, dx, _) = delta(data[n - 1], data[n - 2]);
-                    ox = off * angle.cos() * if dx >= 0.0 { 1.0 } else { -1.0 };
-                }
-                _ => {}
-            }
-            let diff_end = (d.0 - last.0).abs();
-            let diff_y_end = (d.1 - last.1).abs();
-            let diff_start = (d.0 - first.0).abs();
-            let diff_y_start = (d.1 - first.1).abs();
-            if let Some(eh) = eo {
-                if diff_end < eh && diff_end > 0.0 && diff_y_end < eh {
-                    let mut adj = eh + 1.0 - diff_end;
-                    adj *= if dir_right { -1.0 } else { 1.0 };
-                    ox -= adj;
-                }
-            }
-            if let Some(sh) = so {
-                if diff_start < sh && diff_start > 0.0 && diff_y_start < sh {
-                    let mut adj = sh + 1.0 - diff_start;
-                    adj *= if dir_right { -1.0 } else { 1.0 };
-                    ox += adj;
-                }
-            }
-            // y
-            let mut oy = 0.0;
-            match (so, eo) {
-                (Some(off), _) if i == 0 => {
-                    let (angle, _, dy) = delta(data[0], data[1]);
-                    oy = off * angle.sin().abs() * if dy >= 0.0 { 1.0 } else { -1.0 };
-                }
-                (_, Some(off)) if i == n - 1 => {
-                    let (angle, _, dy) = delta(data[n - 1], data[n - 2]);
-                    oy = off * angle.sin().abs() * if dy >= 0.0 { 1.0 } else { -1.0 };
-                }
-                _ => {}
-            }
-            let diff_end = (d.1 - last.1).abs();
-            let diff_x_end = (d.0 - last.0).abs();
-            let diff_start = (d.1 - first.1).abs();
-            let diff_x_start = (d.0 - first.0).abs();
-            if let Some(eh) = eo {
-                if diff_end < eh && diff_end > 0.0 && diff_x_end < eh {
-                    let mut adj = eh + 1.0 - diff_end;
-                    adj *= if dir_up { -1.0 } else { 1.0 };
-                    oy -= adj;
-                }
-            }
-            if let Some(sh) = so {
-                if diff_start < sh && diff_start > 0.0 && diff_x_start < sh {
-                    let mut adj = sh + 1.0 - diff_start;
-                    adj *= if dir_up { -1.0 } else { 1.0 };
-                    oy += adj;
-                }
-            }
-            (d.0 + ox, d.1 + oy)
-        })
-        .collect()
+    super::offset_line_by(data, marker_offset(start), marker_offset(end))
 }
 
 #[cfg(test)]

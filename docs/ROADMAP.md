@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1134 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1142 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Eight types are implemented:
+ones). Nine types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -33,15 +33,16 @@ ones). Eight types are implemented:
 | er        | 62  | 55  |
 | xychart   | 56  | 56  |
 | gantt     | 52  | 52  |
-| **total compared** | 859 | **497** |
+| block     | 54  | 54  |
+| **total compared** | 913 | **551** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.)
 
-The other 15 types (block 46, … down to zenuml 3) are harvested but not yet
-rendered.
+The other 14 types (requirement 37, … down to zenuml 3) are harvested but not
+yet rendered.
 
 ## Flowchart
 
@@ -303,8 +304,36 @@ Remaining:
 - Character references in text (`#quot;`) are not decoded the way mermaid's
   `encodeEntities`/`decodeEntities` round trip decodes them.
 
+## Block
+
+Implemented end-to-end (`parser/block`, `layout/block`, `render/block`); every
+corpus case matches the oracle byte for byte outside the stylesheet.
+
+Done: a port of the jison lexer (first-match rules, exclusive states for
+strings, node shapes, block arrows and `classDef`/`class`/`style`) and grammar,
+and `populateBlockDatabase`'s bookkeeping (a repeated id only relabels the
+first block, `space:n` expands to n spaces, composites keep their own ids and
+`columns`, a source node that starts an edge loses its width) · ids that
+mermaid generates (spaces, anonymous composites) replay the oracle's seeded
+`Math.random` in reduction order · `layout.ts`: block sizes (the widest child
+sets every sibling's width), row wrapping by `columns`, and positions · the
+old dagre-wrapper shapes (`nodes.js`), their `intersect` functions and
+`insertEdge`'s basis curves with marker offsets, `blockArrowHelper`'s arrows ·
+labels drawn as `createText`'s tspans, measured as Chromium's `getBBox`
+reports them (each word shaped on its own with its advance rounded up to
+1/64px, row heights in single precision, stray `<`/`>` kept as text) · the
+edge, class and style CSS and the five themes' stylesheets.
+
+Remaining:
+
+- Chained edges (`A --> B --> C`) are a parse error in carcimaid; mermaid
+  accepts them but mangles the chain (it draws a block named `undefined`).
+- Markdown strings (`"`…`"`) fail in mermaid 11.15 (its lexer returns a
+  token the grammar does not expect), and in carcimaid too.
+- `themeVariables` overrides do not change the stylesheet.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **block (46)**. Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **requirement (37)**. Each is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

@@ -300,7 +300,7 @@ fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
 
 /// Whether `name` is safe as a CSS class selector: letters, digits, `-`
 /// and `_`, not starting with a digit.
-fn is_css_ident(name: &str) -> bool {
+pub(super) fn is_css_ident(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && name
@@ -311,7 +311,7 @@ fn is_css_ident(name: &str) -> bool {
 /// Whether a `classDef` declaration can go into the stylesheet as is: one
 /// that could end the declaration, the rule or the `<style>` element
 /// (`;`, `{`, `}`, `<`, `>`) or start a comment or escape is dropped.
-fn is_inert_decl(decl: &str) -> bool {
+pub(super) fn is_inert_decl(decl: &str) -> bool {
     !decl.contains(['<', '>', '{', '}', ';', '\\']) && !decl.contains("/*")
 }
 

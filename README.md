@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: eight diagram types render, the other 15 are corpus-only so far.
+Early but real: nine diagram types render, the other 14 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -193,6 +193,15 @@ Early but real: eight diagram types render, the other 15 are corpus-only so far.
   themes. Every gantt chart in the corpus matches the oracle. Charts read the
   clock as mermaid's do (the today marker, dates without a day);
   `RenderOptions::now` pins it.
+- **Block**: `block` / `block-beta` with `columns` (a number or `auto`),
+  widths (`id:3`), `space`/`space:n`, nested `block … end` composites (with
+  their own ids, widths and columns), every node shape (squares, rounds,
+  circles, double circles, diamonds, hexagons, stadiums, subroutines,
+  cylinders, leans, trapezoids, flags) and block arrows with their
+  directions, edges (`-->`, `---`, `==>`, `-.->`, `--x`, `o--o`, `<-->`) with
+  labels, multi-line labels, `classDef`/`class`/`style`, in all five themes.
+  Generated ids replay the oracle's seeded `Math.random`; every block diagram
+  in the corpus matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

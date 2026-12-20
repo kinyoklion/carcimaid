@@ -37,6 +37,7 @@
 //! coordinates do not yet match mermaid — but the *structure* does, which is
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
 
+mod block;
 pub(crate) mod class;
 mod class_markers;
 mod er;
@@ -82,6 +83,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Er(e) => er::to_svg(e, background),
         LaidOut::XyChart(x) => xychart::to_svg(x, background),
         LaidOut::Gantt(g) => gantt::to_svg(g, background),
+        LaidOut::Block(b) => block::to_svg(b, background),
     }
 }
 
@@ -3361,6 +3363,95 @@ fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style:
         }
     }
     s.push_str("</text>");
+}
+
+/// Port of mermaid's `getLineFunctionsWithOffset`: the x/y accessors d3's line
+/// generator calls for each point, shortening the ends under markers by their
+/// `markerOffsets` (`so` at the start, `eo` at the end; `None` for none).
+pub(crate) fn offset_line_by(
+    data: &[(f64, f64)],
+    so: Option<f64>,
+    eo: Option<f64>,
+) -> Vec<(f64, f64)> {
+    let n = data.len();
+    if n < 2 {
+        return data.to_vec();
+    }
+    let delta = |a: (f64, f64), b: (f64, f64)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        ((dy / dx).atan(), dx, dy)
+    };
+    let (first, last) = (data[0], data[n - 1]);
+    let dir_right = first.0 >= last.0; // `left` when first.x < last.x
+    let dir_up = first.1 >= last.1; // `down` when first.y < last.y
+    data.iter()
+        .enumerate()
+        .map(|(i, &d)| {
+            // x
+            let mut ox = 0.0;
+            match (so, eo) {
+                (Some(off), _) if i == 0 => {
+                    let (angle, dx, _) = delta(data[0], data[1]);
+                    ox = off * angle.cos() * if dx >= 0.0 { 1.0 } else { -1.0 };
+                }
+                (_, Some(off)) if i == n - 1 => {
+                    let (angle, dx, _) = delta(data[n - 1], data[n - 2]);
+                    ox = off * angle.cos() * if dx >= 0.0 { 1.0 } else { -1.0 };
+                }
+                _ => {}
+            }
+            let diff_end = (d.0 - last.0).abs();
+            let diff_y_end = (d.1 - last.1).abs();
+            let diff_start = (d.0 - first.0).abs();
+            let diff_y_start = (d.1 - first.1).abs();
+            if let Some(eh) = eo {
+                if diff_end < eh && diff_end > 0.0 && diff_y_end < eh {
+                    let mut adj = eh + 1.0 - diff_end;
+                    adj *= if dir_right { -1.0 } else { 1.0 };
+                    ox -= adj;
+                }
+            }
+            if let Some(sh) = so {
+                if diff_start < sh && diff_start > 0.0 && diff_y_start < sh {
+                    let mut adj = sh + 1.0 - diff_start;
+                    adj *= if dir_right { -1.0 } else { 1.0 };
+                    ox += adj;
+                }
+            }
+            // y
+            let mut oy = 0.0;
+            match (so, eo) {
+                (Some(off), _) if i == 0 => {
+                    let (angle, _, dy) = delta(data[0], data[1]);
+                    oy = off * angle.sin().abs() * if dy >= 0.0 { 1.0 } else { -1.0 };
+                }
+                (_, Some(off)) if i == n - 1 => {
+                    let (angle, _, dy) = delta(data[n - 1], data[n - 2]);
+                    oy = off * angle.sin().abs() * if dy >= 0.0 { 1.0 } else { -1.0 };
+                }
+                _ => {}
+            }
+            let diff_end = (d.1 - last.1).abs();
+            let diff_x_end = (d.0 - last.0).abs();
+            let diff_start = (d.1 - first.1).abs();
+            let diff_x_start = (d.0 - first.0).abs();
+            if let Some(eh) = eo {
+                if diff_end < eh && diff_end > 0.0 && diff_x_end < eh {
+                    let mut adj = eh + 1.0 - diff_end;
+                    adj *= if dir_up { -1.0 } else { 1.0 };
+                    oy -= adj;
+                }
+            }
+            if let Some(sh) = so {
+                if diff_start < sh && diff_start > 0.0 && diff_x_start < sh {
+                    let mut adj = sh + 1.0 - diff_start;
+                    adj *= if dir_up { -1.0 } else { 1.0 };
+                    oy += adj;
+                }
+            }
+            (d.0 + ox, d.1 + oy)
+        })
+        .collect()
 }
 
 /// Render a path through `points` as a B-spline, matching d3's `curveBasis`

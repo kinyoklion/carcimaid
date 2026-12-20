@@ -7,6 +7,7 @@
 use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
+pub mod block;
 pub mod class;
 mod config;
 pub mod er;
@@ -144,6 +145,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
         }
         "xychart" | "xychart-beta" => Ok(Diagram::XyChart(xychart::parse(&original, source)?)),
         "gantt" => Ok(Diagram::Gantt(gantt::parse(&original, source)?)),
+        h if h == "block" || h.starts_with("block-beta") || h.starts_with("block:") => {
+            Ok(Diagram::Block(block::parse(&original, source)?))
+        }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

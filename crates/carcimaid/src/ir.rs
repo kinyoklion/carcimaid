@@ -22,6 +22,8 @@ pub enum Diagram {
     XyChart(XyChart),
     /// `gantt` charts.
     Gantt(Gantt),
+    /// `block` / `block-beta` diagrams.
+    Block(BlockDiagram),
 }
 
 impl Diagram {
@@ -41,6 +43,7 @@ impl Diagram {
             Diagram::Er(e) => e.theme = theme,
             Diagram::XyChart(x) => x.theme = theme,
             Diagram::Gantt(g) => g.theme = theme,
+            Diagram::Block(b) => b.theme = theme,
         }
     }
 }
@@ -1595,4 +1598,133 @@ impl Default for GanttConfig {
             width: 784.0,
         }
     }
+}
+
+/// A block diagram, as mermaid's `blockDB` holds it once the statements are
+/// in: every block object it created (the root first), the hierarchy the
+/// root's `children` describe, the edges and the `classDef`s.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockDiagram {
+    /// Every block, index 0 being the root. A block named a second time
+    /// leaves an object here that is not part of the hierarchy.
+    pub blocks: Vec<BlockNode>,
+    /// The edges, in source order.
+    pub edges: Vec<BlockEdge>,
+    /// `classDef`s, in the order they were first defined.
+    pub class_defs: Vec<BlockClassDef>,
+    /// Colour theme.
+    pub theme: Theme,
+}
+
+/// One block of a [`BlockDiagram`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockNode {
+    /// The block's id (generated for anonymous composites and spaces).
+    pub id: String,
+    /// Its label (the id when none was given; empty for composites).
+    pub label: String,
+    /// Its shape.
+    pub kind: BlockKind,
+    /// Child block indices, in layout order.
+    pub children: Vec<usize>,
+    /// `columns n` (`-1` for `auto`); `None` when never set.
+    pub columns: Option<i64>,
+    /// How many columns the block spans (`id:n`), 1 by default.
+    pub width_in_columns: f64,
+    /// A block arrow's directions, as written.
+    pub directions: Vec<String>,
+    /// `class` names applied to it.
+    pub classes: Vec<String>,
+    /// `style` declarations applied to it.
+    pub styles: Vec<String>,
+}
+
+/// The shape of a [`BlockNode`] (mermaid's block `type`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BlockKind {
+    /// No shape given: a plain rectangle.
+    #[default]
+    Na,
+    /// `space` filler.
+    Space,
+    /// `[ ]`
+    Square,
+    /// `( )`
+    Round,
+    /// `(( ))`
+    Circle,
+    /// `((( )))`
+    DoubleCircle,
+    /// `{ }`
+    Diamond,
+    /// `{{ }}`
+    Hexagon,
+    /// `([ ])`
+    Stadium,
+    /// `[[ ]]`
+    Subroutine,
+    /// `[( )]`
+    Cylinder,
+    /// `[/ /]`
+    LeanRight,
+    /// `[\ \]`
+    LeanLeft,
+    /// `[/ \]`
+    Trapezoid,
+    /// `[\ /]`
+    InvTrapezoid,
+    /// `> ]`
+    RectLeftInvArrow,
+    /// `<[ ]>(dirs)`
+    BlockArrow,
+    /// `block … end`
+    Composite,
+}
+
+/// An arrow head on a [`BlockEdge`] end.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BlockArrowType {
+    /// No arrow type (an edge's end without a head).
+    #[default]
+    None,
+    /// `arrow_open`: an edge's start without a head.
+    Open,
+    /// `arrow_point`
+    Point,
+    /// `arrow_circle`
+    Circle,
+    /// `arrow_cross`
+    Cross,
+}
+
+/// An edge between two blocks.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockEdge {
+    /// `<n>-<start>-<end>`, `n` counting repeats of the same pair.
+    pub id: String,
+    /// Source block id.
+    pub start: String,
+    /// Target block id.
+    pub end: String,
+    /// Label text (empty for none).
+    pub label: String,
+    /// `==` lines.
+    pub thick: bool,
+    /// `-.-` lines.
+    pub dotted: bool,
+    /// The head at the source.
+    pub arrow_start: BlockArrowType,
+    /// The head at the target.
+    pub arrow_end: BlockArrowType,
+}
+
+/// A `classDef` of a block diagram.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockClassDef {
+    /// The class name.
+    pub id: String,
+    /// Its declarations.
+    pub styles: Vec<String>,
+    /// Its text declarations (`color` turned into `fill`).
+    pub text_styles: Vec<String>,
 }

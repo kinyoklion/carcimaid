@@ -1,0 +1,11 @@
+---
+config:
+  theme: dark
+---
+block
+  columns 3
+  a["Start"] space b(("Hub"))
+  c{"Choice"} d[("Store")] e[["Sub"]]
+  a --> b
+  c -- "reads" --> d
+  b -.-> e
