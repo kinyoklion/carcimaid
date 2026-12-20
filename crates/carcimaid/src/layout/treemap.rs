@@ -459,7 +459,7 @@ fn is_color_prop(prop: &str) -> bool {
 
 /// A colour as Chromium serializes it: `#hex`, `rgb()` and `hsl()` become
 /// `rgb(r, g, b)` (`rgba` with an alpha), keywords are lowercased.
-fn css_color(v: &str) -> String {
+pub(crate) fn css_color(v: &str) -> String {
     let rgba = |r: f64, g: f64, b: f64, a: f64| {
         let c = |x: f64| x.round().clamp(0.0, 255.0) as u8;
         if a >= 1.0 {
@@ -552,7 +552,7 @@ fn css_color(v: &str) -> String {
                 if let (Some(h), Some(s), Some(l)) = (h, s, l) {
                     let (r, g, b) = hsl_to_rgb(h, s.clamp(0.0, 1.0), l.clamp(0.0, 1.0));
                     let alpha = a.get(3).and_then(|s| num(s)).unwrap_or(1.0);
-                    return rgba(r * 255.0, g * 255.0, b * 255.0, alpha.clamp(0.0, 1.0));
+                    return rgba(r, g, b, alpha.clamp(0.0, 1.0));
                 }
             }
             return t.to_string();
@@ -561,27 +561,21 @@ fn css_color(v: &str) -> String {
     lower
 }
 
+/// An `hsl()` colour's channels on the 0–255 scale, as Chromium computes
+/// them: CSS Color 4's `hslToRgb` in single precision, so a channel that
+/// lands on a half rounds the way Chromium's float arithmetic leaves it.
 fn hsl_to_rgb(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
-    let h = h.rem_euclid(360.0) / 360.0;
-    let q = if l < 0.5 {
-        l * (1.0 + s)
-    } else {
-        l + s - l * s
-    };
-    let p = 2.0 * l - q;
-    let f = |mut t: f64| {
-        t = t.rem_euclid(1.0);
-        if t < 1.0 / 6.0 {
-            p + (q - p) * 6.0 * t
-        } else if t < 0.5 {
-            q
-        } else if t < 2.0 / 3.0 {
-            p + (q - p) * (2.0 / 3.0 - t) * 6.0
-        } else {
-            p
+    let (h, s, l) = (h as f32, s as f32, l as f32);
+    let f = |n: f32| {
+        let mut k = (n + h / 30.0) % 12.0;
+        if k < 0.0 {
+            k += 12.0;
         }
+        let a = s * l.min(1.0 - l);
+        let v = l - a * (-1.0_f32).max((k - 3.0).min(9.0 - k).min(1.0));
+        (v * 255.0) as f64
     };
-    (f(h + 1.0 / 3.0), f(h), f(h - 1.0 / 3.0))
+    (f(0.0), f(8.0), f(4.0))
 }
 
 /// JavaScript's `parseInt(s, 10)` / `parseFloat(s)` of a CSS value.

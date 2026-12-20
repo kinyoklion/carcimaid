@@ -254,6 +254,14 @@ Early but real: sixteen diagram types render, the other 7 are corpus-only so far
   options and the `themeVariables` colours (`cScale*`, `radar.*`), in all
   five themes. Every radar chart in the corpus matches the oracle byte for
   byte.
+- **Pie chart**: sections (a label keeps its first value; negative values
+  are rejected), `showData`, slices under 1% left out of the pie but kept in
+  the legend, titles (statement or frontmatter), comments, accessibility
+  titles and descriptions, the `config.pie` options (`textPosition`,
+  `useMaxWidth`) and the `themeVariables` the pie reads (`pie1`…`pie12`,
+  `pieOuterStrokeWidth` and the other `pie*` styles, `cScale*` in the dark
+  and neutral themes), in all five themes. Every pie chart in the corpus
+  matches the oracle byte for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

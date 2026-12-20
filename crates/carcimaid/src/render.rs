@@ -46,6 +46,7 @@ mod gantt;
 mod git;
 mod markers;
 mod mindmap;
+mod pie;
 mod quadrant;
 mod radar;
 mod requirement;
@@ -98,6 +99,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Timeline(t) => timeline::to_svg(t, background),
         LaidOut::Quadrant(q) => quadrant::to_svg(q, background),
         LaidOut::Radar(r) => radar::to_svg(r, background),
+        LaidOut::Pie(p) => pie::to_svg(p, background),
     }
 }
 

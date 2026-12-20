@@ -24,6 +24,7 @@ pub mod fcose;
 pub mod gantt;
 pub mod git;
 pub mod mindmap;
+pub mod pie;
 pub mod quadrant;
 pub mod radar;
 pub mod requirement;
@@ -53,6 +54,7 @@ pub enum LaidOut {
     Timeline(Box<timeline::LaidOutTimeline>),
     Quadrant(Box<quadrant::LaidOutQuadrant>),
     Radar(Box<radar::LaidOutRadar>),
+    Pie(Box<pie::LaidOutPie>),
 }
 
 /// A flowchart with concrete geometry.
@@ -213,6 +215,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Timeline(t) => Ok(LaidOut::Timeline(Box::new(timeline::layout(t)))),
         Diagram::Quadrant(q) => Ok(LaidOut::Quadrant(Box::new(quadrant::layout(q)))),
         Diagram::Radar(r) => Ok(LaidOut::Radar(Box::new(radar::layout(r)))),
+        Diagram::Pie(p) => Ok(LaidOut::Pie(Box::new(pie::layout(p)))),
     }
 }
 

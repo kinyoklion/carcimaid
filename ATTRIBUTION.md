@@ -41,7 +41,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/quadrant-chart/parser/quadrant.jison`,
     with the bookkeeping of `quadrantDb.ts`), radar charts
     (`packages/parser/src/language/radar/radar.langium` and its value
-    converter, with the bookkeeping of the radar's `db.ts`), and architecture
+    converter, with the bookkeeping of the radar's `db.ts`), pie charts
+    (`packages/parser/src/language/pie/pie.langium`, with the bookkeeping of
+    `pieDb.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -83,7 +85,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     `quadrantBuilder.ts`, and its renderer follows `quadrantRenderer.ts`.
     The radar chart layout and renderer
     (`crates/carcimaid/src/layout/radar.rs`, `crates/carcimaid/src/render/radar.rs`)
-    are a port of the radar's `renderer.ts` and `styles.ts`.
+    are a port of the radar's `renderer.ts` and `styles.ts`. The pie chart
+    layout and renderer (`crates/carcimaid/src/layout/pie.rs`,
+    `crates/carcimaid/src/render/pie.rs`) are a port of `pieRenderer.ts` and
+    `pieStyles.ts`, with the parts of d3 they use (`d3-shape`'s `pie` and
+    `arc`, `d3-path`'s rounding).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -92,7 +98,7 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart (which quadrant and radar charts share), gantt, block,
+    are the xychart (which quadrant, radar and pie charts share), gantt, block,
     requirement, treemap, mindmap, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
@@ -195,7 +201,9 @@ SOFTWARE.
   The treemap layout (`crates/carcimaid/src/layout/treemap.rs`) ports
   d3-hierarchy's `hierarchy`, `sum`, `sort` and `treemap` with the
   squarified tiling, and `scaleOrdinal`; `crates/carcimaid/src/numfmt.rs`
-  ports d3-format's `format` (en-US locale).
+  ports d3-format's `format` (en-US locale). The pie chart layout
+  (`crates/carcimaid/src/layout/pie.rs`) reimplements d3-shape's `pie()`,
+  `arc()` and `arc.centroid()`.
   ISC notice:
 
 ```text

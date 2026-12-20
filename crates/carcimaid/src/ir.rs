@@ -37,6 +37,8 @@ pub enum Diagram {
     Quadrant(QuadrantChart),
     /// `radar-beta` charts.
     Radar(Radar),
+    /// `pie` charts.
+    Pie(PieChart),
 }
 
 impl Diagram {
@@ -71,6 +73,11 @@ impl Diagram {
             Diagram::Radar(r) => {
                 if !r.theme_explicit {
                     r.theme = theme;
+                }
+            }
+            Diagram::Pie(p) => {
+                if !p.theme_explicit {
+                    p.theme = theme;
                 }
             }
         }
@@ -2327,4 +2334,38 @@ impl Default for RadarConfig {
             use_max_width: false,
         }
     }
+}
+
+/// A pie chart (`pie`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PieChart {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The diagram title (a `title` statement or the frontmatter's).
+    pub title: String,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// `pie showData`: the legend shows each section's value.
+    pub show_data: bool,
+    /// The sections in source order, each label once (the first value
+    /// given for a label wins).
+    pub sections: Vec<PieSection>,
+    /// `pie.textPosition`: where the percentages sit, as a fraction of the
+    /// radius (default 0.75).
+    pub text_position: f64,
+    /// `pie.useMaxWidth`. Off by default, as in the configuration carcimaid
+    /// matches (mermaid's own default is on).
+    pub use_max_width: bool,
+    /// `themeVariables` overrides the pie reads, by key (`pie1`,
+    /// `pieOuterStrokeWidth`, `cScale0`, …).
+    pub theme_overrides: Vec<(String, String)>,
+}
+
+/// A pie section.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PieSection {
+    pub label: String,
+    pub value: f64,
 }

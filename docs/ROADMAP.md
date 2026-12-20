@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1239 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1255 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Sixteen types are implemented:
+ones). Seventeen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -41,7 +41,8 @@ ones). Sixteen types are implemented:
 | timeline  | 41  | 41  |
 | quadrant  | 33  | 32  |
 | radar     | 27  | 27  |
-| **total compared** | 1173 | **803** |
+| pie       | 27  | 26  |
+| **total compared** | 1200 | **829** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -50,9 +51,10 @@ cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
-mindmaps pass.)
+mindmaps pass. The `pie/negative` case gives a slice a negative value,
+which mermaid rejects, so all 26 comparable pie charts pass.)
 
-The other 7 types (pie and kanban 11, … down to zenuml 3) are harvested
+The other 6 types (kanban 11, … down to zenuml 3) are harvested
 but not yet rendered.
 
 ## Flowchart
@@ -561,10 +563,36 @@ Remaining:
 - `themeVariables` overrides that only feed derived colours (`primaryColor`,
   `background`, …) do not recompute the curve colours.
 
+## Pie chart
+
+Done: a port of the `pie.langium` grammar (the `pie` and `showData`
+keywords only before whitespace or `%%`, `NUMBER_PIE`'s sign and its
+regex's backtracking, quoted labels with escapes) and of `pieDb` (a label
+keeps its first value, negative values are rejected) · titles (statement
+or frontmatter), accTitle/accDescr, comments · `pieRenderer.ts` with the
+d3 it uses: `d3.pie` over the sections of at least 1%, `d3.arc` and its
+centroid, `d3-path`'s rounding, slices that would read 0% left out, the
+legend keeping every section, the viewBox grown to the longest legend
+label and to the title (measured as `getBoundingClientRect` does: the
+advance rounded up to 1/64px, the ink as it is, DejaVu's `ff`/`fi`/`fl`
+ligatures formed) · `config.pie` (`textPosition`, `useMaxWidth`) · the
+stylesheet of all five themes with the `themeVariables` it reads: `pie1` …
+`pie12` (dark leaves `pie12` unset, so its twelfth slice has no fill),
+`cScale*` (which the dark and neutral themes copy into the pie colours) and
+the `pie*` sizes, colours, stroke widths and opacity. The legend swatches'
+`hsl()` colours are serialized as Chromium computes them (CSS Color 4 in
+single precision). Every pie chart in the corpus matches the oracle byte
+for byte.
+
+Remaining:
+
+- `themeVariables` overrides that only feed derived colours (`primaryColor`,
+  `textColor`, …) do not recompute the pie colours.
+- `fontFamily` overrides do not reach the stylesheet or the measurements.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **pie and kanban (11
-each)**.
+By corpus size the highest-leverage next target is **kanban (11 cases)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

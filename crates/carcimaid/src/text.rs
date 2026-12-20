@@ -27,6 +27,100 @@ fn bold_face() -> &'static Face<'static> {
     FACE.get_or_init(|| Face::parse(FONT_BOLD, 0).expect("vendored DejaVuSans-Bold.ttf is valid"))
 }
 
+/// A ligature: the glyphs it replaces and the glyph it becomes.
+type Ligature = (Vec<ttf_parser::GlyphId>, ttf_parser::GlyphId);
+
+/// The ligatures HarfBuzz forms by default in Latin text: the `liga`
+/// feature of the font's `latn` script (DejaVu Sans: `ff`, `fi`, `fl`,
+/// `ffi` and `ffl`), in the order the font lists them, which is the order
+/// they are tried in.
+fn ligatures(face: &'static Face<'static>) -> &'static [Ligature] {
+    static REGULAR: OnceLock<Vec<Ligature>> = OnceLock::new();
+    static BOLD: OnceLock<Vec<Ligature>> = OnceLock::new();
+    let cell = if std::ptr::eq(face, bold_face()) {
+        &BOLD
+    } else {
+        &REGULAR
+    };
+    cell.get_or_init(|| read_ligatures(face))
+}
+
+fn read_ligatures(face: &Face<'static>) -> Vec<Ligature> {
+    use ttf_parser::gsub::SubstitutionSubtable;
+    use ttf_parser::Tag;
+    let mut out = Vec::new();
+    let Some(gsub) = face.tables().gsub else {
+        return out;
+    };
+    let Some(lang) = gsub
+        .scripts
+        .find(Tag::from_bytes(b"latn"))
+        .and_then(|s| s.default_language)
+    else {
+        return out;
+    };
+    let mut lookups: Vec<u16> = lang
+        .feature_indices
+        .into_iter()
+        .filter_map(|i| gsub.features.get(i))
+        .filter(|f| f.tag == Tag::from_bytes(b"liga"))
+        .flat_map(|f| f.lookup_indices.into_iter())
+        .collect();
+    lookups.sort_unstable();
+    for index in lookups {
+        let Some(lookup) = gsub.lookups.get(index) else {
+            continue;
+        };
+        for sub in lookup.subtables.into_iter::<SubstitutionSubtable>() {
+            let SubstitutionSubtable::Ligature(l) = sub else {
+                continue;
+            };
+            for g in 0..face.number_of_glyphs() {
+                let first = ttf_parser::GlyphId(g);
+                let Some(set) = l.coverage.get(first).and_then(|i| l.ligature_sets.get(i)) else {
+                    continue;
+                };
+                for lig in set {
+                    let mut seq = vec![first];
+                    seq.extend(lig.components);
+                    out.push((seq, lig.glyph));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `text`'s glyphs with the default ligatures formed (`None` for a
+/// character the font lacks).
+fn shape(face: &'static Face<'static>, text: &str) -> Vec<Option<ttf_parser::GlyphId>> {
+    let glyphs: Vec<Option<ttf_parser::GlyphId>> =
+        text.chars().map(|c| face.glyph_index(c)).collect();
+    let ligs = ligatures(face);
+    if ligs.is_empty() {
+        return glyphs;
+    }
+    let mut out = Vec::with_capacity(glyphs.len());
+    let mut i = 0;
+    while i < glyphs.len() {
+        let formed = ligs.iter().find(|(seq, _)| {
+            glyphs.len() - i >= seq.len()
+                && seq.iter().zip(&glyphs[i..]).all(|(a, b)| Some(*a) == *b)
+        });
+        match formed {
+            Some((seq, glyph)) => {
+                out.push(Some(*glyph));
+                i += seq.len();
+            }
+            None => {
+                out.push(glyphs[i]);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Width of `text` rendered at `font_size` px, in px — what mermaid reads off
 /// the laid-out label with `getBBox()`.
 ///
@@ -46,7 +140,8 @@ fn bold_face() -> &'static Face<'static> {
 /// rounded up to a multiple of 1/64 px.
 ///
 /// Pair kerning is applied too (HarfBuzz honours DejaVu Sans's kern pairs, and
-/// `Ta` alone is -2.65px at 16px).
+/// `Ta` alone is -2.65px at 16px), and so are the default Latin ligatures
+/// (`ff` is narrower than two `f`s).
 pub fn measure_width(text: &str, font_size: f64) -> f64 {
     measure(face(), text, font_size, false)
 }
@@ -70,7 +165,7 @@ pub fn measure_width_hinted(text: &str, font_size: f64) -> f64 {
     measure(face(), text, font_size, true)
 }
 
-fn measure(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> f64 {
+fn measure(face: &'static Face<'static>, text: &str, font_size: f64, hinted: bool) -> f64 {
     let (lo, hi, _) = extent(face, text, font_size, hinted);
     ((hi - lo) * 64.0).ceil() / 64.0
 }
@@ -129,7 +224,12 @@ pub fn centered_rows_width(rows: &[Vec<String>], font_size: f64) -> f64 {
 /// The horizontal extent `(left, right)` of `text`'s box relative to its
 /// origin (the advance box unioned with each glyph's grid-fitted ink), and
 /// the advance.
-fn extent(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> (f64, f64, f64) {
+fn extent(
+    face: &'static Face<'static>,
+    text: &str,
+    font_size: f64,
+    hinted: bool,
+) -> (f64, f64, f64) {
     let upem = face.units_per_em() as f64;
     let scale = font_size / upem;
     // Whole-pixel snapping goes through 26.6 fixed point the way FreeType does:
@@ -149,8 +249,7 @@ fn extent(face: &Face<'static>, text: &str, font_size: f64, hinted: bool) -> (f6
     let mut pen: f64 = 0.0;
     let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
     let mut prev: Option<ttf_parser::GlyphId> = None;
-    for ch in text.chars() {
-        let glyph = face.glyph_index(ch);
+    for glyph in shape(face, text) {
         if let (Some(l), Some(r)) = (prev, glyph) {
             pen += snap(kerning(face, l, r) as f64 * scale);
         }

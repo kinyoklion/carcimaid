@@ -16,7 +16,7 @@ use crate::Background;
 /// The stylesheet every diagram carries, as the oracle emits it (for the
 /// root id `my-svg`): the same as the xychart's. The radar rules go in
 /// before the `neo` look's.
-fn stylesheet(theme: Theme) -> &'static str {
+pub(super) fn stylesheet(theme: Theme) -> &'static str {
     match theme {
         Theme::Default => include_str!("../../resources/xychart/default.css"),
         Theme::Base => include_str!("../../resources/xychart/base.css"),
@@ -29,7 +29,7 @@ fn stylesheet(theme: Theme) -> &'static str {
 /// Text content as the CLI writes it out: d3 sets it, mermaid's
 /// `decodeEntities` turns the `#name;` placeholders into character
 /// references, and the browser reads those back as the characters they name.
-fn shown(s: &str) -> String {
+pub(super) fn shown(s: &str) -> String {
     let escape_text = |t: &str| {
         t.replace('&', "&amp;")
             .replace('<', "&lt;")

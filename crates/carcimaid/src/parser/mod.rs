@@ -16,6 +16,7 @@ pub mod flowchart;
 pub mod gantt;
 pub mod git;
 pub mod mindmap;
+pub mod pie;
 pub mod quadrant;
 pub mod radar;
 pub mod requirement;
@@ -175,6 +176,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
         }
         // mermaid's detector is `/^\s*radar-beta/`.
         h if h.starts_with("radar-beta") => Ok(Diagram::Radar(radar::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*pie/`; the grammar then wants `pie`
+        // on its own.
+        h if h.starts_with("pie") => Ok(Diagram::Pie(pie::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }
