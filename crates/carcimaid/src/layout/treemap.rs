@@ -718,15 +718,15 @@ impl ValueFormat {
     }
 
     /// Format a value; an invalid `$…` specifier throws in mermaid, which
-    /// fails the render.
+    /// fails the render, and so does a field too wide to pad to (see
+    /// [`crate::numfmt::MAX_WIDTH`]).
     fn format(&self, v: f64) -> Result<String> {
-        match self {
-            ValueFormat::Plain(f) => Ok(f.format(v)),
-            ValueFormat::Dollar(Some(f)) => Ok(format!("${}", f.format(v))),
-            ValueFormat::Dollar(None) => Err(Error::Parse(
-                "treemap: invalid valueFormat specifier".into(),
-            )),
-        }
+        let formatted = match self {
+            ValueFormat::Plain(f) => f.format(v),
+            ValueFormat::Dollar(Some(f)) => f.format(v).map(|s| format!("${s}")),
+            ValueFormat::Dollar(None) => None,
+        };
+        formatted.ok_or_else(|| Error::Parse("treemap: invalid valueFormat specifier".into()))
     }
 }
 
@@ -1417,5 +1417,17 @@ mod tests {
         assert_eq!(s.node, "fill:red !important;stroke:#FFD600 !important");
         assert_eq!(s.label, "color:blue !important");
         assert_eq!(s.border, vec!["stroke:#FFD600 !important".to_string()]);
+    }
+
+    #[test]
+    fn an_oversized_value_width_fails_the_render() {
+        for spec in ["99999999999999999999", "020000000d", "$020000000d"] {
+            let src = format!(
+                "---\nconfig:\n  treemap:\n    valueFormat: \"{spec}\"\n---\ntreemap\n\"S\"\n    \"a\": 1\n"
+            );
+            assert!(crate::render_to_svg(&src).is_err(), "{spec}");
+        }
+        let ok = "---\nconfig:\n  treemap:\n    valueFormat: \"08d\"\n---\ntreemap\n\"a\": 1\n";
+        assert!(crate::render_to_svg(ok).unwrap().contains(">00000001<"));
     }
 }

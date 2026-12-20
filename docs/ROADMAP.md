@@ -396,6 +396,9 @@ Remaining:
   not change the colours or the stylesheet.
 - Glyphs DejaVu Sans lacks (emoji, some symbols) are measured without the
   fallback font, so such labels may be sized differently.
+- By design, a `valueFormat` width over 1024 fails the render (d3 pads to
+  any width it can build a string for), so a short config string cannot make
+  an enormous SVG.
 
 ## Next diagram types
 

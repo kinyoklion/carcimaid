@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: ten diagram types render, the other 13 are corpus-only so far.
+Early but real: eleven diagram types render, the other 12 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance

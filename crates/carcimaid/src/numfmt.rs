@@ -410,6 +410,12 @@ fn parse_spec(specifier: &str) -> Option<Spec> {
     parse_rest(&s, ' ', '>')
 }
 
+/// The widest field [`Format::format`] pads to. d3 pads to any width it can
+/// build a string for (it throws a `RangeError` past JavaScript's maximum
+/// string length), but a field this wide is already far past any use, and a
+/// wider one would let a short specifier make an enormous label.
+pub const MAX_WIDTH: usize = 1024;
+
 /// A number formatter, d3's `format(specifier)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Format {
@@ -449,8 +455,9 @@ impl Format {
         Some(Format { spec })
     }
 
-    /// Format `value`.
-    pub fn format(&self, value: f64) -> String {
+    /// Format `value`; `None` when the specifier's width is over
+    /// [`MAX_WIDTH`] and the value would need padding past it.
+    pub fn format(&self, value: f64) -> Option<String> {
         let spec = &self.spec;
         let ty = spec.ty.unwrap_or('g');
         let p = spec.precision.unwrap_or(6);
@@ -557,6 +564,9 @@ impl Format {
         let len = |s: &str| s.encode_utf16().count();
         let length = len(&prefix) + len(&v) + len(&suffix);
         let width = spec.width.unwrap_or(0);
+        if length < width && width > MAX_WIDTH {
+            return None;
+        }
         let mut padding = if length < width {
             spec.fill.to_string().repeat(width - length)
         } else {
@@ -571,7 +581,7 @@ impl Format {
             v = group(&format!("{padding}{v}"), w);
             padding.clear();
         }
-        match spec.align {
+        Some(match spec.align {
             '<' => format!("{prefix}{v}{suffix}{padding}"),
             '=' => format!("{prefix}{padding}{v}{suffix}"),
             '^' => {
@@ -582,7 +592,7 @@ impl Format {
                 format!("{l}{prefix}{v}{suffix}{r}")
             }
             _ => format!("{padding}{prefix}{v}{suffix}"),
-        }
+        })
     }
 }
 
@@ -591,7 +601,16 @@ mod tests {
     use super::*;
 
     fn f(spec: &str, v: f64) -> String {
-        Format::new(spec).unwrap().format(v)
+        Format::new(spec).unwrap().format(v).unwrap()
+    }
+
+    #[test]
+    fn refuses_oversized_widths() {
+        let width = |spec: &str| Format::new(spec).unwrap().format(1.0);
+        assert_eq!(width("99999999999999999999"), None);
+        assert_eq!(width("01000000d"), None);
+        assert_eq!(width("1025"), None);
+        assert_eq!(width("1024").map(|s| s.len()), Some(MAX_WIDTH));
     }
 
     #[test]
