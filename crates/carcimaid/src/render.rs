@@ -46,6 +46,7 @@ mod gantt;
 mod git;
 mod markers;
 mod mindmap;
+mod quadrant;
 mod requirement;
 mod seq_defs;
 mod sequence;
@@ -94,6 +95,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Mindmap(m) => mindmap::to_svg(m, background),
         LaidOut::Architecture(a) => architecture::to_svg(a, background),
         LaidOut::Timeline(t) => timeline::to_svg(t, background),
+        LaidOut::Quadrant(q) => quadrant::to_svg(q, background),
     }
 }
 

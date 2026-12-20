@@ -16,6 +16,7 @@ pub mod flowchart;
 pub mod gantt;
 pub mod git;
 pub mod mindmap;
+pub mod quadrant;
 pub mod requirement;
 pub mod sequence;
 pub mod state;
@@ -166,6 +167,10 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*timeline/`.
         h if h.starts_with("timeline") => {
             Ok(Diagram::Timeline(timeline::parse(&original, source)?))
+        }
+        // mermaid's detector is `/^\s*quadrantChart/`.
+        h if h.starts_with("quadrantChart") => {
+            Ok(Diagram::Quadrant(quadrant::parse(&original, source)?))
         }
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }

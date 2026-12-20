@@ -37,7 +37,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/mindmap/parser/mindmap.jison`, with the
     bookkeeping of `mindmapDb.ts`), timelines
     (`packages/mermaid/src/diagrams/timeline/parser/timeline.jison`, with the
-    bookkeeping of `timelineDb.js`), and architecture diagrams
+    bookkeeping of `timelineDb.js`), quadrant charts
+    (`packages/mermaid/src/diagrams/quadrant-chart/parser/quadrant.jison`,
+    with the bookkeeping of `quadrantDb.ts`), and architecture diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
@@ -73,7 +75,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     and of `svgDraw.ts`. The timeline layout
     (`crates/carcimaid/src/layout/timeline.rs`) is a port of
     `timelineRenderer.ts`, `timelineRendererVertical.ts` and the timeline's
-    `svgDraw.js` (`drawNode` and its text wrapping).
+    `svgDraw.js` (`drawNode` and its text wrapping). The quadrant chart
+    layout (`crates/carcimaid/src/layout/quadrant.rs`) is a port of
+    `quadrantBuilder.ts`, and its renderer follows `quadrantRenderer.ts`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -82,8 +86,8 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart, gantt, block, requirement, treemap, mindmap,
-    architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
+    are the xychart (which quadrant charts share), gantt, block,
+    requirement, treemap, mindmap, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's

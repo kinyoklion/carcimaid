@@ -33,6 +33,8 @@ pub enum Diagram {
     Architecture(Architecture),
     /// `timeline` diagrams.
     Timeline(Timeline),
+    /// `quadrantChart` diagrams.
+    Quadrant(QuadrantChart),
 }
 
 impl Diagram {
@@ -58,6 +60,12 @@ impl Diagram {
             Diagram::Mindmap(m) => m.theme = theme,
             Diagram::Architecture(a) => a.theme = theme,
             Diagram::Timeline(t) => t.theme = theme,
+            // A theme the configuration names wins over the caller's default.
+            Diagram::Quadrant(q) => {
+                if !q.theme_explicit {
+                    q.theme = theme;
+                }
+            }
         }
     }
 }
@@ -2120,6 +2128,112 @@ impl Default for TimelineConfig {
             font_size: 16.0,
             css_font_size: 16.0,
             font_family: None,
+        }
+    }
+}
+
+/// A quadrant chart, as mermaid's `quadrantDb` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct QuadrantChart {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself. mermaid only
+    /// recomputes the derived theme variables (the point colour) from
+    /// `themeVariables` overrides when it does.
+    pub theme_explicit: bool,
+    /// The diagram title (a `title` statement or the frontmatter's).
+    pub title: String,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// `quadrant-1` … `quadrant-4` texts, in that order.
+    pub quadrants: [String; 4],
+    pub x_axis_left: String,
+    pub x_axis_right: String,
+    pub y_axis_bottom: String,
+    pub y_axis_top: String,
+    /// The points, in source order.
+    pub points: Vec<QuadrantPoint>,
+    /// `classDef` styles by class name (a later definition replaces an
+    /// earlier one).
+    pub classes: Vec<(String, QuadrantStyles)>,
+    pub config: QuadrantConfig,
+    /// `themeVariables.quadrant*` overrides, by key (`quadrant1Fill`, …).
+    pub theme_overrides: Vec<(String, String)>,
+}
+
+/// A data point.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct QuadrantPoint {
+    pub text: String,
+    /// Its `:::class`, or empty.
+    pub class_name: String,
+    /// The coordinates in `0..=1` (`NaN` for spellings JavaScript's
+    /// `Number` rejects).
+    pub x: f64,
+    pub y: f64,
+    pub styles: QuadrantStyles,
+}
+
+/// A point's or class's `radius`, `color`, `stroke-color` and
+/// `stroke-width`, where given.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct QuadrantStyles {
+    pub radius: Option<f64>,
+    pub color: Option<String>,
+    pub stroke_color: Option<String>,
+    pub stroke_width: Option<String>,
+}
+
+/// mermaid's `QuadrantChartConfig` (defaults from its config schema).
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuadrantConfig {
+    pub chart_width: f64,
+    pub chart_height: f64,
+    pub title_font_size: f64,
+    pub title_padding: f64,
+    pub quadrant_padding: f64,
+    pub x_axis_label_padding: f64,
+    pub y_axis_label_padding: f64,
+    pub x_axis_label_font_size: f64,
+    pub y_axis_label_font_size: f64,
+    pub quadrant_label_font_size: f64,
+    pub quadrant_text_top_padding: f64,
+    pub point_text_padding: f64,
+    pub point_label_font_size: f64,
+    pub point_radius: f64,
+    /// `xAxisPosition: bottom` (the default is `top`).
+    pub x_axis_bottom: bool,
+    /// `yAxisPosition: right` (the default is `left`).
+    pub y_axis_right: bool,
+    pub quadrant_internal_border_stroke_width: f64,
+    pub quadrant_external_border_stroke_width: f64,
+    /// `quadrantChart.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+impl Default for QuadrantConfig {
+    fn default() -> Self {
+        QuadrantConfig {
+            chart_width: 500.0,
+            chart_height: 500.0,
+            title_font_size: 20.0,
+            title_padding: 10.0,
+            quadrant_padding: 5.0,
+            x_axis_label_padding: 5.0,
+            y_axis_label_padding: 5.0,
+            x_axis_label_font_size: 16.0,
+            y_axis_label_font_size: 16.0,
+            quadrant_label_font_size: 16.0,
+            quadrant_text_top_padding: 5.0,
+            point_text_padding: 5.0,
+            point_label_font_size: 12.0,
+            point_radius: 5.0,
+            x_axis_bottom: false,
+            y_axis_right: false,
+            quadrant_internal_border_stroke_width: 1.0,
+            quadrant_external_border_stroke_width: 2.0,
+            use_max_width: false,
         }
     }
 }

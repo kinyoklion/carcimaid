@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: thirteen diagram types render, the other 10 are corpus-only so far.
+Early but real: fifteen diagram types render, the other 8 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -240,6 +240,13 @@ Early but real: thirteen diagram types render, the other 10 are corpus-only so f
   look's title placement, in all five themes. Labels wrap as mermaid's d3
   renderer wraps them in the browser; every timeline in the corpus matches
   the oracle.
+- **Quadrant chart**: titles, axis labels (with or without `-->`), the four
+  quadrant texts, points with `:::class` and inline styles (`radius`,
+  `color`, `stroke-color`, `stroke-width`), `classDef`, quoted and markdown
+  strings, comments, accessibility titles and descriptions, the
+  `config.quadrantChart` options and the `themeVariables.quadrant*`
+  colours, in all five themes; all but one corpus case match the oracle
+  byte for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

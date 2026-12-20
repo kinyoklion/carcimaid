@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1205 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1223 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Fourteen types are implemented:
+ones). Fifteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -39,7 +39,8 @@ ones). Fourteen types are implemented:
 | mindmap   | 40  | 35  |
 | architecture | 40 | 40 |
 | timeline  | 41  | 41  |
-| **total compared** | 1113 | **744** |
+| quadrant  | 33  | 32  |
+| **total compared** | 1146 | **776** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -50,8 +51,8 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass.)
 
-The other 9 types (quadrant 15, … down to zenuml 3) are harvested but
-not yet rendered.
+The other 8 types (radar, pie and kanban 11, … down to zenuml 3) are
+harvested but not yet rendered.
 
 ## Flowchart
 
@@ -507,9 +508,37 @@ Remaining:
 - One vertical case's height differs from the oracle's in the last bit of
   its single-precision `getBBox`.
 
+## Quadrant chart
+
+Done: a port of `quadrant.jison`'s ordered, case-insensitive lexer and of
+`quadrantDb`/`QuadrantBuilder` · titles (statement or frontmatter), axis
+labels with and without `-->` (a lone delimiter appends ` ⟶ `), the four
+quadrant texts, points with `:::class` and inline styles (`radius`,
+`color`, `stroke-color`, `stroke-width`, validated as mermaid does), later
+`classDef`s replacing earlier ones, quoted and markdown strings, `;`
+statement ends (a title runs to the end of its line), comments,
+accTitle/accDescr · the `config.quadrantChart` options (sizes, paddings,
+font sizes, axis positions, border widths, `useMaxWidth`) and the axis
+moving to the bottom once there are points · the `themeVariables.quadrant*`
+overrides, with mermaid's point colour of `hsl(…, NaN%)` (its themes'
+`lighten`/`darken` without an amount), taken from the overridden
+`quadrant1Fill` only when the configuration names the theme, and border
+colours serialised as the browser writes them in a `style` · the
+stylesheets of all five themes (the corpus adds hand-written cases for the
+themes, overrides, classes, strings, separators, special characters,
+accessibility and config options).
+
+Remaining:
+
+- `themeVariables` overrides other than the `quadrant*` ones
+  (`primaryColor`, …) do not recompute the quadrant colours.
+- DOMPurify closes tags a title leaves open (`<big>` gains a `</big>`);
+  the sanitizer does not.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **quadrant (15)**.
+By corpus size the highest-leverage next targets are **radar, pie and
+kanban (11 each)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).
