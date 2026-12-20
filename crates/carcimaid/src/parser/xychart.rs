@@ -138,11 +138,16 @@ fn js_number(s: &str) -> Option<f64> {
     t.parse().ok()
 }
 
-/// mermaid's `sanitizeText`, which runs text through DOMPurify and keeps
-/// the serialised HTML: character references are decoded and `&`, `<`, `>`
+/// mermaid's `sanitizeText`, which runs text through DOMPurify. Text without
+/// a `<` comes back as written; otherwise DOMPurify returns the serialised
+/// HTML: character references are decoded and `&`, `<`, `>`
 /// and no-break spaces in text written back as references. Tags are kept as
 /// written (DOMPurify would also normalise them, closing unclosed ones).
 fn sanitize(text: &str) -> String {
+    // DOMPurify hands back text without a `<` untouched.
+    if !text.contains('<') {
+        return text.to_string();
+    }
     let escape = |t: &str| {
         crate::text::decode_html_entities(t)
             .replace('&', "&amp;")
@@ -959,6 +964,21 @@ mod tests {
             XyAxisData::Band {
                 title: String::new(),
                 categories: vec!["category1".into(), "b".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn sanitizes_only_text_with_tags() {
+        assert_eq!(sanitize("R & D &amp; > 100"), "R & D &amp; > 100");
+        assert_eq!(sanitize("A & B <i>x</i>"), "A &amp; B <i>x</i>");
+        assert_eq!(sanitize("1 &lt; 2 <b>"), "1 &lt; 2 <b>");
+        let c = p("xychart\n  x-axis \"R & D\" [a, \"b & c\"]\n  bar [1, 2]\n");
+        assert_eq!(
+            c.x_axis,
+            XyAxisData::Band {
+                title: "R & D".into(),
+                categories: vec!["a".into(), "b & c".into()],
             }
         );
     }

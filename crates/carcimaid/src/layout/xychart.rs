@@ -154,7 +154,7 @@ fn theme_config(theme: Theme, overrides: &[(String, String)]) -> ThemeConfig {
         overrides
             .iter()
             .rev()
-            .find(|(k, v)| k == key && !v.is_empty())
+            .find(|(k, _)| k == key)
             .map_or_else(|| default.to_string(), |(_, v)| v.clone())
     };
     ThemeConfig {
@@ -191,10 +191,34 @@ fn max_dimension(texts: &[String], font_size: f64, scale: f64) -> (f64, f64) {
             continue;
         }
         let (asc, desc) = ascent_descent(size);
-        w = w.max(measure_width(t, size));
+        w = w.max(measure_width(&decode_measured(t), size));
         h = h.max(asc + desc);
     }
     (w, h)
+}
+
+/// `createText`'s `decodeHTMLEntities`, applied to text before it is measured
+/// (not to the text drawn): one pass over `&amp;`, `&lt;` and `&gt;` only.
+fn decode_measured(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let (ch, n) = if rest.starts_with("&amp;") {
+            ('&', 5)
+        } else if rest.starts_with("&lt;") {
+            ('<', 4)
+        } else if rest.starts_with("&gt;") {
+            ('>', 4)
+        } else {
+            ('&', 1)
+        };
+        out.push(ch);
+        rest = &rest[n..];
+    }
+    out.push_str(rest);
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -895,7 +919,7 @@ pub fn layout(chart: &XyChart) -> LaidOutXyChart {
     let has_bar = chart.plots.iter().any(|p| p.bar);
 
     // `ChartTitle.calculateSpace`.
-    let title_space = |avail_h: f64| -> Option<(f64, f64)> {
+    let title_space = || -> Option<(f64, f64)> {
         let (tw, th) = max_dimension(
             std::slice::from_ref(&chart.title),
             cfg.title_font_size,
@@ -903,7 +927,6 @@ pub fn layout(chart: &XyChart) -> LaidOutXyChart {
         );
         let w = tw.max(cfg.width);
         let h = th + 2.0 * cfg.title_padding;
-        let _ = avail_h;
         (cfg.show_title && !chart.title.is_empty()).then_some((w, h))
     };
 
@@ -913,7 +936,7 @@ pub fn layout(chart: &XyChart) -> LaidOutXyChart {
     let mut chart_h = (avail_h * cfg.plot_reserved_space_percent / 100.0).floor();
     avail_w -= chart_w;
     avail_h -= chart_h;
-    let title = title_space(avail_h);
+    let title = title_space();
     let (title_w, title_h) = title.unwrap_or((0.0, 0.0));
     let (plot_x, plot_y);
     if cfg.horizontal {
@@ -982,7 +1005,7 @@ pub fn layout(chart: &XyChart) -> LaidOutXyChart {
             }]),
         });
     }
-    let plot_rect = (plot_x, plot_y, chart_w, chart_h);
+    let plot_rect = (plot_x, plot_y, chart_h);
     for (i, plot) in chart.plots.iter().enumerate() {
         let color = theme.palette[if i == 0 { 0 } else { i % theme.palette.len() }].clone();
         let points: Vec<(f64, f64)> = plot
@@ -1051,7 +1074,7 @@ fn bar_plot(
     cfg: &XyChartConfig,
     theme: &ThemeConfig,
     x_axis: &Axis,
-    (px, py, pw, ph): (f64, f64, f64, f64),
+    (px, py, ph): (f64, f64, f64),
     points: &[(f64, f64)],
     index: usize,
     color: &str,
@@ -1077,7 +1100,6 @@ fn bar_plot(
             }
         })
         .collect();
-    let _ = pw;
     let labels = if cfg.show_data_label {
         data_labels(chart, cfg, theme, &rects)
     } else {
@@ -1112,13 +1134,9 @@ fn data_labels(
     if cfg.horizontal {
         let right_margin = 10.0;
         for (r, label) in &items {
-            let mut fs = r.height * 0.7;
             // NaN-safe: a NaN width never fits, as in mermaid.
             let fits = |fs: f64| fs * len(label) * char_width <= r.width - right_margin;
-            while !fits(fs) && fs > 0.0 {
-                fs -= 1.0;
-            }
-            sizes.push(fs);
+            sizes.push(shrink_to_fit(r.height * 0.7, fits));
         }
         let uniform = sizes.iter().copied().fold(f64::INFINITY, f64::min).floor();
         items
@@ -1140,7 +1158,6 @@ fn data_labels(
     } else {
         let y_offset = 10.0;
         for (r, label) in &items {
-            let mut fs = r.width / (len(label) * 0.7);
             let fits = |fs: f64| {
                 let tw = fs * len(label) * char_width;
                 let cx = r.x + r.width / 2.0;
@@ -1150,10 +1167,7 @@ fn data_labels(
                     && right <= r.x + r.width
                     && r.y.unwrap_or(f64::NAN) + y_offset + fs <= r.y.unwrap_or(f64::NAN) + r.height
             };
-            while !fits(fs) && fs > 0.0 {
-                fs -= 1.0;
-            }
-            sizes.push(fs);
+            sizes.push(shrink_to_fit(r.width / (len(label) * 0.7), fits));
         }
         let uniform = sizes.iter().copied().fold(f64::INFINITY, f64::min).floor();
         items
@@ -1173,6 +1187,39 @@ fn data_labels(
             })
             .collect()
     }
+}
+
+/// mermaid's data-label font-size search: from `fs0`, step down 1px at a time
+/// until the label `fits` or the size is no longer positive. `fits` only
+/// gets easier as the size shrinks, so this bisects over the number of steps
+/// instead of taking them one by one: the chart size (and so `fs0`) comes
+/// from the source, and stepping from a huge size would take forever (past
+/// 2^53, `fs - 1` no longer even changes `fs`).
+fn shrink_to_fit(fs0: f64, fits: impl Fn(f64) -> bool) -> f64 {
+    let done = |k: f64| {
+        let fs = fs0 - k;
+        fits(fs) || fs <= 0.0 || fs.is_nan()
+    };
+    if done(0.0) {
+        return fs0;
+    }
+    // `done(ceil(fs0))` holds: `fs0 - ceil(fs0) <= 0`. Find the least k.
+    let (mut lo, mut hi) = (0.0_f64, fs0.ceil());
+    for _ in 0..256 {
+        if hi - lo <= 1.0 {
+            break;
+        }
+        let mid = ((lo + hi) / 2.0).floor();
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if done(mid) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    fs0 - hi
 }
 
 /// JavaScript's `Number.prototype.toString()`.
@@ -1228,6 +1275,53 @@ mod tests {
         assert_eq!(js_num(1.5e-7), "1.5e-7");
         assert_eq!(js_num(0.000001), "0.000001");
         assert_eq!(js_num(11000.0), "11000");
+    }
+
+    #[test]
+    fn measures_text_with_its_basic_references_decoded() {
+        assert_eq!(
+            decode_measured("a &amp;amp; &lt;b&gt; &#35; &"),
+            "a &amp; <b> &#35; &"
+        );
+    }
+
+    #[test]
+    fn shrink_to_fit_matches_stepping() {
+        let step = |fs0: f64, limit: f64| {
+            let mut fs = fs0;
+            let fits = |fs: f64| fs <= limit;
+            while !fits(fs) && fs > 0.0 {
+                fs -= 1.0;
+            }
+            fs
+        };
+        for (fs0, limit) in [
+            (30.5, 12.25),
+            (30.5, 31.0),
+            (7.3, -4.0),
+            (8.0, -1.0),
+            (1000.0, 999.5),
+            (f64::NAN, 3.0),
+            (5.0, f64::NAN),
+        ] {
+            let got = shrink_to_fit(fs0, |fs| fs <= limit);
+            let want = step(fs0, limit);
+            assert!(
+                got == want || (got.is_nan() && want.is_nan()),
+                "{fs0} {limit}: {got} vs {want}"
+            );
+        }
+    }
+
+    #[test]
+    fn huge_charts_with_data_labels_finish() {
+        for src in [
+            "%%{init: {\"xyChart\": {\"width\": 1e20, \"showDataLabel\": true}}}%%\nxychart\n  x-axis [a]\n  bar [5]\n",
+            "%%{init: {\"xyChart\": {\"height\": 1e20, \"showDataLabel\": true, \"chartOrientation\": \"horizontal\"}}}%%\nxychart\n  x-axis [a]\n  bar [5]\n",
+        ] {
+            let svg = crate::render_to_svg(src).unwrap();
+            assert!(svg.contains(">5</text>"), "{svg}");
+        }
     }
 
     #[test]
