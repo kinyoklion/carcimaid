@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: eleven diagram types render, the other 12 are corpus-only so far.
+Early but real: twelve diagram types render, the other 11 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -215,6 +215,13 @@ Early but real: eleven diagram types render, the other 12 are corpus-only so far
   `nodeWidth`, `nodeHeight`, `useMaxWidth`), in all five themes. Labels are
   sized, cut short and hidden as mermaid's renderer does in the browser.
   Every treemap in the corpus matches the oracle byte for byte.
+- **Mindmap**: `mindmap` with nesting by indentation, all seven node shapes
+  (default, `[square]`, `(rounded)`, `((circle))`, `)cloud(`, `))bang((` and
+  `{{hexagon}}`), quoted and markdown labels wrapped at `maxNodeWidth`,
+  `::icon()` and `:::class` decorations, the `config.mindmap` options
+  (`padding`, `maxNodeWidth`, `useMaxWidth`), in all five themes. Nodes are
+  placed by a port of cytoscape's cose-bilkent layout, which mermaid uses;
+  every mindmap the oracle renders matches it.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

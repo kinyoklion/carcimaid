@@ -44,6 +44,7 @@ mod er;
 mod gantt;
 mod git;
 mod markers;
+mod mindmap;
 mod requirement;
 mod seq_defs;
 mod sequence;
@@ -88,6 +89,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Block(b) => block::to_svg(b, background),
         LaidOut::Requirement(r) => requirement::to_svg(r, background),
         LaidOut::Treemap(t) => treemap::to_svg(t, background),
+        LaidOut::Mindmap(m) => mindmap::to_svg(m, background),
     }
 }
 

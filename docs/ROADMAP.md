@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1154 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1163 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Eleven types are implemented:
+ones). Twelve types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -36,17 +36,20 @@ ones). Eleven types are implemented:
 | block     | 54  | 54  |
 | requirement | 41 | 39 |
 | treemap   | 38  | 38  |
-| **total compared** | 992 | **628** |
+| mindmap   | 36  | 31  |
+| **total compared** | 1028 | **659** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
-mermaid rejects, so 39 of the 40 comparable ones pass.)
+mermaid rejects, so 39 of the 40 comparable ones pass. The five
+`mindmap-tidy-tree` cases indent their frontmatter too, so all 31 comparable
+mindmaps pass.)
 
-The other 12 types (mindmap 27, … down to zenuml 3) are harvested but not
-yet rendered.
+The other 11 types (architecture 26, … down to zenuml 3) are harvested but
+not yet rendered.
 
 ## Flowchart
 
@@ -400,9 +403,39 @@ Remaining:
   any width it can build a string for), so a short config string cannot make
   an enormous SVG.
 
+## Mindmap
+
+Done (every mindmap the oracle renders matches it byte for byte): the jison
+grammar's lexer and parser (nesting by indentation, the seven node shapes,
+quoted and markdown labels, `::icon()` and `:::class`, comments, and the
+"only one root" error) · node sizes as the unified renderer's mindmap shapes
+draw them and Chromium's `getBBox` measures them in single precision: labels
+wrapped at `maxNodeWidth` with each word's tspan a whole number of 1/64 px
+wide, left-aligned labels overhanging their shape, the background a node
+with an `::icon()` gets (mermaid draws no icon itself here), and
+the cloud and bang paths bounded as Skia bounds their arcs (`arcTo` conics
+and `computeTightBounds`, `src/layout/skpath.rs`) · a port of cytoscape's
+cose-bilkent layout for a tree (`src/layout/cose.rs`: the radial placement
+with `findCenterOfTree`, the spring embedder with its FR grid, and V8's
+`Math.pow` values for the cooling schedule) · edges between the points where
+cytoscape clips them at its default 30px round nodes · sections, classes,
+the viewBox and `config.mindmap` (`padding`, `maxNodeWidth`, `useMaxWidth`),
+the stylesheets and the drop-shadow and gradient definitions of all five
+themes (the corpus adds hand-written cases for the shapes, icons and classes,
+markdown, wrapping, config, the dark and forest themes, a deep tree and
+an empty mindmap).
+
+Remaining:
+
+- The `tidy-tree` layout, the neo and `handDrawn` looks and `themeVariables`
+  overrides are not used.
+- A graph of a thousand nodes or more has a different cooling schedule,
+  which uses the platform's `pow` rather than V8's values, so it may settle
+  differently.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **mindmap (27)**, then
-architecture (26). Each is a fresh renderer dispatched from the
+By corpus size the highest-leverage next target is **architecture (26)**.
+Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

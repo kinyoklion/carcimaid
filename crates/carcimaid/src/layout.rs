@@ -16,12 +16,15 @@ use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
 pub mod block;
 pub mod class;
+pub mod cose;
 pub mod elk;
 pub mod er;
 pub mod gantt;
 pub mod git;
+pub mod mindmap;
 pub mod requirement;
 pub mod sequence;
+pub mod skpath;
 pub mod state;
 pub mod treemap;
 pub mod xychart;
@@ -40,6 +43,7 @@ pub enum LaidOut {
     Block(Box<block::LaidOutBlock>),
     Requirement(Box<requirement::LaidOutRequirement>),
     Treemap(Box<treemap::LaidOutTreemap>),
+    Mindmap(Box<mindmap::LaidOutMindmap>),
 }
 
 /// A flowchart with concrete geometry.
@@ -195,6 +199,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Block(b) => Ok(LaidOut::Block(Box::new(block::layout(b)?))),
         Diagram::Requirement(r) => Ok(LaidOut::Requirement(Box::new(requirement::layout(r)))),
         Diagram::Treemap(t) => Ok(LaidOut::Treemap(Box::new(treemap::layout(t)?))),
+        Diagram::Mindmap(m) => Ok(LaidOut::Mindmap(Box::new(mindmap::layout(m)))),
     }
 }
 

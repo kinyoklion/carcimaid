@@ -245,6 +245,9 @@ struct Piece {
     delim: Option<Delim>,
     /// An inline HTML tag, which mermaid keeps as one plain word.
     html: bool,
+    /// A backslash escape (`\*`), which `marked` lexes as its own token and
+    /// mermaid drops.
+    escape: bool,
 }
 
 struct Delim {
@@ -294,14 +297,25 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
                     close,
                 }),
                 html: false,
+                escape: false,
             });
             i = j;
+        } else if c == '\\' && chars.get(i + 1).is_some_and(char::is_ascii_punctuation) {
+            pieces.push(Piece {
+                text: String::new(),
+                ty: None,
+                delim: None,
+                html: false,
+                escape: true,
+            });
+            i += 2;
         } else if let Some(n) = html_tag(&chars[i..]) {
             pieces.push(Piece {
                 text: chars[i..i + n].iter().collect(),
                 ty: None,
                 delim: None,
                 html: true,
+                escape: false,
             });
             i += n;
         } else {
@@ -310,6 +324,7 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
                 && chars[j] != '*'
                 && chars[j] != '_'
                 && !(chars[j] == '<' && html_tag(&chars[j..]).is_some())
+                && !(chars[j] == '\\' && chars.get(j + 1).is_some_and(char::is_ascii_punctuation))
             {
                 j += 1;
             }
@@ -318,6 +333,7 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
                 ty: None,
                 delim: None,
                 html: false,
+                escape: false,
             });
             i = j;
         }
@@ -377,6 +393,11 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
     }
     let mut out: Vec<(String, WordType, bool)> = Vec::new();
     for p in pieces {
+        if p.escape {
+            // The escape token separates the text tokens around it.
+            out.push((String::new(), WordType::Normal, false));
+            continue;
+        }
         let text = match &p.delim {
             Some(d) => d.ch.to_string().repeat(d.count),
             None => p.text,
@@ -390,7 +411,7 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
         }
         let ty = p.ty.unwrap_or(WordType::Normal);
         match out.last_mut() {
-            Some((t, last, false)) if *last == ty => t.push_str(&text),
+            Some((t, last, false)) if *last == ty && !t.is_empty() => t.push_str(&text),
             _ => out.push((text, ty, false)),
         }
     }
@@ -438,16 +459,21 @@ fn segments(line: &[Word]) -> impl Iterator<Item = (String, WordType)> + '_ {
 }
 
 /// A line's `(left, right, advance)` in `font`.
+///
+/// Each word is its own `tspan`, and Chromium lays each one out a whole
+/// number of layout units (1/64 px) wide, so the box's pen moves by the
+/// rounded-up advance while the returned advance stays exact.
 fn line_extent(line: &[Word], font: Font) -> (f64, f64, f64) {
-    let (mut lo, mut hi, mut pen) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut lo, mut hi, mut pen, mut box_pen) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for (t, ty) in segments(line) {
         let bold = font.bold || ty == WordType::Strong;
         let (l, h, a) = crate::text::text_extent_styled(&t, font.size, bold);
-        lo = lo.min(pen + l);
-        hi = hi.max(pen + h);
+        lo = lo.min(box_pen + l);
+        hi = hi.max(box_pen + h);
         pen += a;
+        box_pen += (a * 64.0).ceil() / 64.0;
     }
-    (lo, hi.max(pen), pen)
+    (lo, hi.max(box_pen), pen)
 }
 
 /// `getComputedTextLength` of a line.

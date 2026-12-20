@@ -68,7 +68,7 @@ pub struct RenderOptions {
     /// `initialize()` theme).
     ///
     /// Honoured for flowcharts, sequence, class, state, git, ER, block and
-    /// requirement diagrams, xycharts, gantt charts and treemaps.
+    /// requirement diagrams, xycharts, gantt charts, treemaps and mindmaps.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///

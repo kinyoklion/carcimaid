@@ -14,6 +14,7 @@ pub mod er;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
+pub mod mindmap;
 pub mod requirement;
 pub mod sequence;
 pub mod state;
@@ -154,6 +155,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*treemap/`; the grammar then accepts only
         // `treemap` and `treemap-beta`.
         h if h.starts_with("treemap") => Ok(Diagram::Treemap(treemap::parse(&original, source)?)),
+        "mindmap" => Ok(Diagram::Mindmap(mindmap::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

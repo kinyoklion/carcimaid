@@ -28,6 +28,8 @@ pub enum Diagram {
     Requirement(RequirementDiagram),
     /// `treemap` / `treemap-beta` diagrams.
     Treemap(Treemap),
+    /// `mindmap` diagrams.
+    Mindmap(Mindmap),
 }
 
 impl Diagram {
@@ -50,6 +52,7 @@ impl Diagram {
             Diagram::Block(b) => b.theme = theme,
             Diagram::Requirement(r) => r.theme = theme,
             Diagram::Treemap(t) => t.theme = theme,
+            Diagram::Mindmap(m) => m.theme = theme,
         }
     }
 }
@@ -1863,6 +1866,80 @@ impl Default for TreemapConfig {
             node_height: Some(40.0),
             value_format: ",".into(),
             use_max_width: true,
+        }
+    }
+}
+
+/// A mindmap, as mermaid's `MindmapDB` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Mindmap {
+    /// Colour theme.
+    pub theme: Theme,
+    /// The nodes in the order they were written (depth first, the root
+    /// first). Each node's `id` is its index here.
+    pub nodes: Vec<MindmapNode>,
+    /// `config.mindmap`.
+    pub config: MindmapConfig,
+}
+
+/// The shape a mindmap node is written with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MindmapShape {
+    /// No delimiters (or `-)`/`(-`): a rounded box with a line under it.
+    #[default]
+    Default,
+    /// `(text)`.
+    RoundedRect,
+    /// `[text]`.
+    Rect,
+    /// `((text))`.
+    Circle,
+    /// `)text(`, or `(text` closed by anything but `)`.
+    Cloud,
+    /// `))text((`.
+    Bang,
+    /// `{{text}}`.
+    Hexagon,
+}
+
+/// A mindmap node.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MindmapNode {
+    /// The id it was written with (the description, when it has none).
+    pub node_id: String,
+    /// Its text.
+    pub descr: String,
+    pub shape: MindmapShape,
+    /// Depth below the root (the root is 0).
+    pub level: usize,
+    /// The parent's index in [`Mindmap::nodes`] (`None` for the root).
+    pub parent: Option<usize>,
+    /// The children's indices, in order.
+    pub children: Vec<usize>,
+    /// `::icon(…)`.
+    pub icon: Option<String>,
+    /// `:::class …`.
+    pub class: Option<String>,
+}
+
+/// mermaid's `MindmapDiagramConfig` (defaults from its config).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MindmapConfig {
+    /// `padding`: inside the nodes and around the drawing.
+    pub padding: f64,
+    /// `maxNodeWidth`: where labels wrap.
+    pub max_node_width: f64,
+    /// `useMaxWidth`. Off by default, as in the configuration carcimaid
+    /// matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+impl Default for MindmapConfig {
+    fn default() -> Self {
+        MindmapConfig {
+            padding: 10.0,
+            max_node_width: 200.0,
+            use_max_width: false,
         }
     }
 }

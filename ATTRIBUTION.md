@@ -30,10 +30,12 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/block/parser/block.jison`, with the
     bookkeeping of `blockDB.ts`), requirement diagrams
     (`packages/mermaid/src/diagrams/requirement/parser/requirementDiagram.jison`,
-    with the bookkeeping of `requirementDb.ts`), and treemaps
+    with the bookkeeping of `requirementDb.ts`), treemaps
     (`packages/parser/src/language/treemap/treemap.langium` and its value
     converter, with the bookkeeping of the treemap's `parser.ts`, `utils.ts`
-    and `db.ts`).
+    and `db.ts`), and mindmaps
+    (`packages/mermaid/src/diagrams/mindmap/parser/mindmap.jison`, with the
+    bookkeeping of `mindmapDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
     structure produced by mermaid's renderers (flowchart:
     `flowRenderer-v3-unified.ts`, `rendering-elements/nodes.ts`, `edges.js`,
@@ -56,7 +58,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/layout/requirement.rs`) those of its
     `requirementBox` shape. The treemap layout
     (`crates/carcimaid/src/layout/treemap.rs`) is a port of the treemap's
-    `renderer.ts`, its label fitting included.
+    `renderer.ts`, its label fitting included. The mindmap layout
+    (`crates/carcimaid/src/layout/mindmap.rs`) follows `mindmapRenderer.ts`,
+    `mindmapDb.ts`' layout data and the mindmap shapes of the unified
+    renderer (`rendering-elements/shapes/*`, including the cloud and bang
+    paths).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -65,7 +71,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart, gantt, block, requirement and treemap ones. The block diagram's
+    are the xychart, gantt, block, requirement, treemap and mindmap ones (with the
+    mindmap's drop-shadow and gradient definitions and its unified-renderer
+    markers). The block diagram's
     arrowhead markers (`crates/carcimaid/src/render/block.rs`) and the
     requirement markers (`crates/carcimaid/src/render/requirement.rs`) are
     reproduced verbatim.
@@ -181,6 +189,45 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+### cytoscape, cytoscape-cose-bilkent, cose-base and layout-base — MIT
+- Repositories: <https://github.com/cytoscape/cytoscape.js>,
+  <https://github.com/cytoscape/cytoscape.js-cose-bilkent>,
+  <https://github.com/iVis-at-Bilkent/cose-base>,
+  <https://github.com/iVis-at-Bilkent/layout-base>
+- Licenses: MIT — cytoscape `Copyright (c) 2016-2026, The Cytoscape
+  Consortium.`; cytoscape-cose-bilkent `Copyright (c) 2016-2018, The
+  Cytoscape Consortium.`; cose-base `Copyright (c) 2019 - present,
+  iVis@Bilkent.`; layout-base `Copyright (c) 2019 iVis@Bilkent`.
+- mermaid lays mindmaps out with cytoscape's cose-bilkent layout.
+  `crates/carcimaid/src/layout/cose.rs` is a Rust port of the part of
+  cose-bilkent 4.1.0, cose-base 1.0.3 and layout-base 1.0.2 a tree needs
+  (the radial placement of a flat forest, the spring embedder with its FR
+  grid, the cooling schedule and the final transform), and
+  `crates/carcimaid/src/layout/mindmap.rs` reproduces where cytoscape 3.33
+  starts and ends a straight edge between its default round nodes
+  (`intersectLineEllipse`, `shortenIntersection`). No cytoscape code is
+  bundled. The MIT notice, common to all four:
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### Day.js — MIT
