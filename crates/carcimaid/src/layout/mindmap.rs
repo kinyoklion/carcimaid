@@ -207,12 +207,15 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
         _ => (cfg_padding, d.config.max_node_width),
     };
     let wrap = if wrap == 0.0 { 200.0 } else { wrap };
+    // marked hands the label's text over with its entities decoded, so it is
+    // drawn and measured as the characters they stand for (the parser's
+    // sanitizing has escaped `&` and a stray `<` once the label holds a `<`).
     let text = crate::parser::state::decode_placeholders(&n.descr);
     let text = text
         .replace("<br>", "<br/>")
         .replace("<br />", "<br/>")
         .replace("<br/ >", "<br/>");
-    let label = er::label(&text, wrap, er::Font::default());
+    let label = er::label_decoded(&text, wrap, er::Font::default());
     let (asc, _) = crate::text::ascent_descent(16.0);
     let background = n.icon.is_some() && !n.descr.is_empty();
     let text_box = (label.left, FIRST_BASELINE - asc, label.width, label.height);

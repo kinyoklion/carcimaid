@@ -588,6 +588,30 @@ pub fn label(text: &str, width: f64, font: Font) -> Label {
     measure(lines, false, font)
 }
 
+/// A markdown label whose words have their HTML entities decoded before it
+/// is wrapped and measured (decoding after the markdown, so a `&lt;br&gt;`
+/// stays text rather than becoming a line break).
+pub fn label_decoded(text: &str, width: f64, font: Font) -> Label {
+    let lines = markdown_lines(text)
+        .into_iter()
+        .map(|l| {
+            l.into_iter()
+                .map(|mut w| {
+                    w.text = crate::text::decode_html_entities(&w.text);
+                    w
+                })
+                .collect::<Vec<_>>()
+        })
+        .flat_map(|l| fit(l, width, font))
+        .collect::<Vec<_>>();
+    let lines = if lines.is_empty() {
+        vec![Vec::new()]
+    } else {
+        lines
+    };
+    measure(lines, false, font)
+}
+
 /// An `erBox` text (`addText`): `~generic~` types become `<generic>`, and
 /// when they do, mermaid flattens the first row to its plain text.
 fn box_text(text: &str, font: Font) -> Label {

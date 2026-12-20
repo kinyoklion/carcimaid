@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1163 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1165 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). Twelve types are implemented:
 
@@ -36,8 +36,8 @@ ones). Twelve types are implemented:
 | block     | 54  | 54  |
 | requirement | 41 | 39 |
 | treemap   | 38  | 38  |
-| mindmap   | 36  | 31  |
-| **total compared** | 1028 | **659** |
+| mindmap   | 38  | 33  |
+| **total compared** | 1030 | **661** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -45,7 +45,7 @@ ones). Twelve types are implemented:
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
-`mindmap-tidy-tree` cases indent their frontmatter too, so all 31 comparable
+`mindmap-tidy-tree` cases indent their frontmatter too, so all 33 comparable
 mindmaps pass.)
 
 The other 11 types (architecture 26, … down to zenuml 3) are harvested but
@@ -405,7 +405,8 @@ Remaining:
 
 ## Mindmap
 
-Done (every mindmap the oracle renders matches it byte for byte): the jison
+Done (every mindmap the oracle renders matches it with no structural
+differences): the jison
 grammar's lexer and parser (nesting by indentation, the seven node shapes,
 quoted and markdown labels, `::icon()` and `:::class`, comments, and the
 "only one root" error) · node sizes as the unified renderer's mindmap shapes
@@ -422,8 +423,8 @@ cytoscape clips them at its default 30px round nodes · sections, classes,
 the viewBox and `config.mindmap` (`padding`, `maxNodeWidth`, `useMaxWidth`),
 the stylesheets and the drop-shadow and gradient definitions of all five
 themes (the corpus adds hand-written cases for the shapes, icons and classes,
-markdown, wrapping, config, the dark and forest themes, a deep tree and
-an empty mindmap).
+markdown, HTML entities and escaped text, wrapping, config, the dark and
+forest themes, a deep tree and an empty mindmap).
 
 Remaining:
 

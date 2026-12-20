@@ -47,16 +47,11 @@ const MARKERS: &str = concat!(
     r#"<marker id="my-svg_mindmap-pointStart-margin" class="marker mindmap" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker>"#,
 );
 
-/// Text content as the CLI writes it out (see the treemap renderer): entity
-/// placeholders come back as the characters they stand for.
+/// Text content, escaped (the layout has already decoded its entities).
 fn text(s: &str) -> String {
-    let escape_text = |t: &str| {
-        t.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    };
-    let with_refs = crate::parser::state::decode_placeholders(&escape_text(s));
-    escape_text(&crate::text::decode_html_entities(&with_refs))
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Render a laid-out mindmap.
