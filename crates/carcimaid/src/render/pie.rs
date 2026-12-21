@@ -9,6 +9,7 @@ use std::fmt::Write;
 
 use super::radar::{shown, stylesheet};
 use super::{escape, ID};
+use crate::ir::Theme;
 use crate::layout::pie::LaidOutPie;
 use crate::layout::xychart::js_num;
 use crate::Background;
@@ -16,79 +17,20 @@ use crate::Background;
 /// Render a laid-out pie chart.
 pub fn to_svg(p: &LaidOutPie, background: &Background) -> String {
     let mut s = String::new();
-    let bg = match background {
-        Background::Default => "background-color: white;".to_string(),
-        Background::Transparent => String::new(),
-        Background::Color(c) => format!("background-color: {c};"),
-    };
-    let mut aria = String::new();
-    if p.acc_descr.is_some() {
-        let _ = write!(aria, r#" aria-describedby="chart-desc-{ID}""#);
-    }
-    if p.acc_title.is_some() {
-        let _ = write!(aria, r#" aria-labelledby="chart-title-{ID}""#);
-    }
-    let (x, w, h) = (js_num(p.view_x), js_num(p.width), js_num(p.height));
-    if p.use_max_width {
-        // The browser serializes the style's number to six digits.
-        let mw = super::mindmap::css_number(p.width);
-        let style = if bg.is_empty() {
-            format!("max-width: {mw}px;")
-        } else {
-            format!("max-width: {mw}px; {bg}")
-        };
-        let _ = write!(
-            s,
-            concat!(
-                r#"<svg id="{ID}" width="100%" xmlns="http://www.w3.org/2000/svg" "#,
-                r#"xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} 0 {w} {h}" "#,
-                r#"style="{style}" role="graphics-document document" "#,
-                r#"aria-roledescription="pie"{aria}>"#,
-            ),
-            ID = ID,
-            x = x,
-            w = w,
-            h = h,
-            style = escape(&style),
-            aria = aria,
-        );
-    } else {
-        let style = if bg.is_empty() {
-            String::new()
-        } else {
-            format!(r#" style="{}""#, escape(&bg))
-        };
-        let _ = write!(
-            s,
-            concat!(
-                r#"<svg id="{ID}" width="{w}" xmlns="http://www.w3.org/2000/svg" "#,
-                r#"xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} 0 {w} {h}" "#,
-                r#"height="{h}" role="graphics-document document" "#,
-                r#"aria-roledescription="pie"{aria}{style}>"#,
-            ),
-            ID = ID,
-            x = x,
-            w = w,
-            h = h,
-            aria = aria,
-            style = style,
-        );
-    }
-    if let Some(t) = &p.acc_title {
-        let _ = write!(s, r#"<title id="chart-title-{ID}">{}</title>"#, shown(t));
-    }
-    if let Some(d) = &p.acc_descr {
-        let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, shown(d));
-    }
-    let common = stylesheet(p.theme);
-    let split = common
-        .find(&format!("#{ID} .node .neo-node"))
-        .unwrap_or(common.len());
-    s.push_str("<style>");
-    s.push_str(&common[..split]);
-    s.push_str(&p.css);
-    s.push_str(&common[split..]);
-    s.push_str("</style><g/>");
+    open_svg(
+        &mut s,
+        &SvgHead {
+            role: "pie",
+            view_x: p.view_x,
+            width: p.width,
+            height: p.height,
+            use_max_width: p.use_max_width,
+            acc_title: p.acc_title.as_deref(),
+            acc_descr: p.acc_descr.as_deref(),
+        },
+        background,
+    );
+    push_styles(&mut s, p.theme, &p.css);
 
     let _ = write!(
         s,
@@ -143,6 +85,103 @@ pub fn to_svg(p: &LaidOutPie, background: &Background) -> String {
     }
     s.push_str("</g></svg>");
     s
+}
+
+/// What the opening `<svg>` of a chart says.
+pub(super) struct SvgHead<'a> {
+    /// The `aria-roledescription`.
+    pub role: &'a str,
+    pub view_x: f64,
+    pub width: f64,
+    pub height: f64,
+    pub use_max_width: bool,
+    pub acc_title: Option<&'a str>,
+    pub acc_descr: Option<&'a str>,
+}
+
+/// Write a chart's opening `<svg>` with its accessible title and
+/// description, as mermaid's `configureSvgSize` leaves it.
+pub(super) fn open_svg(s: &mut String, h: &SvgHead, background: &Background) {
+    let bg = match background {
+        Background::Default => "background-color: white;".to_string(),
+        Background::Transparent => String::new(),
+        Background::Color(c) => format!("background-color: {c};"),
+    };
+    let mut aria = String::new();
+    if h.acc_descr.is_some() {
+        let _ = write!(aria, r#" aria-describedby="chart-desc-{ID}""#);
+    }
+    if h.acc_title.is_some() {
+        let _ = write!(aria, r#" aria-labelledby="chart-title-{ID}""#);
+    }
+    let (vx, vw, vh) = (js_num(h.view_x), js_num(h.width), js_num(h.height));
+    if h.use_max_width {
+        // The browser serializes the style's number to six digits.
+        let mw = super::mindmap::css_number(h.width);
+        let style = if bg.is_empty() {
+            format!("max-width: {mw}px;")
+        } else {
+            format!("max-width: {mw}px; {bg}")
+        };
+        let _ = write!(
+            s,
+            concat!(
+                r#"<svg id="{ID}" width="100%" xmlns="http://www.w3.org/2000/svg" "#,
+                r#"xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} 0 {w} {h}" "#,
+                r#"style="{style}" role="graphics-document document" "#,
+                r#"aria-roledescription="{role}"{aria}>"#,
+            ),
+            ID = ID,
+            x = vx,
+            w = vw,
+            h = vh,
+            style = escape(&style),
+            aria = aria,
+            role = h.role,
+        );
+    } else {
+        let style = if bg.is_empty() {
+            String::new()
+        } else {
+            format!(r#" style="{}""#, escape(&bg))
+        };
+        let _ = write!(
+            s,
+            concat!(
+                r#"<svg id="{ID}" width="{w}" xmlns="http://www.w3.org/2000/svg" "#,
+                r#"xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{x} 0 {w} {h}" "#,
+                r#"height="{h}" role="graphics-document document" "#,
+                r#"aria-roledescription="{role}"{aria}{style}>"#,
+            ),
+            ID = ID,
+            x = vx,
+            w = vw,
+            h = vh,
+            aria = aria,
+            role = h.role,
+            style = style,
+        );
+    }
+    if let Some(t) = h.acc_title {
+        let _ = write!(s, r#"<title id="chart-title-{ID}">{}</title>"#, shown(t));
+    }
+    if let Some(d) = h.acc_descr {
+        let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, shown(d));
+    }
+}
+
+/// Write the stylesheet: the common rules with the diagram's `css` spliced
+/// in where mermaid puts a diagram's own rules, then the empty `<g/>`.
+pub(super) fn push_styles(s: &mut String, theme: Theme, css: &str) {
+    let common = stylesheet(theme);
+    let split = common
+        .find(&format!("#{ID} .node .neo-node"))
+        .unwrap_or(common.len());
+    s.push_str("<style>");
+    s.push_str(&common[..split]);
+    s.push_str(css);
+    s.push_str(&common[split..]);
+    s.push_str("</style><g/>");
 }
 
 #[cfg(test)]

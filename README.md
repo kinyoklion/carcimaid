@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: twenty-one diagram types render, the other 2 are corpus-only so far.
+Early but real: twenty-two diagram types render, the other one is corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -302,6 +302,14 @@ Early but real: twenty-one diagram types render, the other 2 are corpus-only so 
   all five themes. Text is measured in Open Sans, which the oracle's image
   installs. Every C4 diagram in the corpus matches the oracle; 27 of the 32
   match byte for byte, and the rest differ by a pixel in a label's width.
+- **Packet**: `packet` and `packet-beta` with `start-end`, `start` and
+  `+bits` blocks (split where they cross a row's end, and rejected as
+  mermaid rejects them when they skip a bit, run backwards or have no
+  bits), titles, accessibility text and the `config.packet` options
+  (`rowHeight`, `bitWidth`, `bitsPerRow`, `showBits`, the paddings,
+  `useMaxWidth`), in all five themes with the `packet` theme variables
+  mermaid keeps. Every packet diagram in the corpus matches the oracle byte
+  for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

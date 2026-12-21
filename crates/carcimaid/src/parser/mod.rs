@@ -19,6 +19,7 @@ pub mod git;
 pub mod journey;
 pub mod kanban;
 pub mod mindmap;
+pub mod packet;
 pub mod pie;
 pub mod quadrant;
 pub mod radar;
@@ -193,6 +194,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*C4Context|C4Container|C4Component|C4Dynamic|C4Deployment/`;
         // the grammar then wants the keyword as a whole word.
         h if h.starts_with("C4") => Ok(Diagram::C4(c4::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*packet(-beta)?/`; the grammar then
+        // wants `packet` on its own or `packet-beta`.
+        h if h.starts_with("packet") => Ok(Diagram::Packet(packet::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

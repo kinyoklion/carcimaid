@@ -49,6 +49,7 @@ mod journey;
 mod kanban;
 mod markers;
 mod mindmap;
+mod packet;
 mod pie;
 mod quadrant;
 mod radar;
@@ -108,6 +109,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Sankey(d) => sankey::to_svg(d, background),
         LaidOut::Journey(j) => journey::to_svg(j, background),
         LaidOut::C4(c) => c4::to_svg(c, background),
+        LaidOut::Packet(p) => packet::to_svg(p, background),
     }
 }
 

@@ -52,7 +52,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/mermaid/src/diagrams/user-journey/parser/journey.jison`, with
     the bookkeeping of `journeyDb.js`), C4 diagrams
     (`packages/mermaid/src/diagrams/c4/parser/c4Diagram.jison`, with the
-    bookkeeping of `c4Db.js`), and architecture
+    bookkeeping of `c4Db.js`), packet diagrams
+    (`packages/parser/src/language/packet/packet.langium`, with the
+    checking and row splitting of the packet's `parser.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -112,7 +114,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/layout/c4.rs`, `crates/carcimaid/src/render/c4.rs`)
     are a port of `c4Renderer.js` and its `svgDraw.js`, with the text
     measuring and wrapping of `utils.ts` (`calculateTextDimensions`,
-    `wrapLabel`, `breakString`).
+    `wrapLabel`, `breakString`). The packet layout and renderer
+    (`crates/carcimaid/src/layout/packet.rs`,
+    `crates/carcimaid/src/render/packet.rs`) are a port of the packet's
+    `renderer.ts` and `styles.ts`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -121,7 +126,7 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart (which quadrant, radar and pie charts share), gantt, block,
+    are the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
     requirement, treemap, mindmap, kanban, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's

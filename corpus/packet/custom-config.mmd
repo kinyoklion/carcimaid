@@ -1,0 +1,15 @@
+---
+config:
+  packet:
+    bitsPerRow: 16
+    bitWidth: 24
+    rowHeight: 40
+    paddingX: 3
+    paddingY: 8
+---
+packet
+  title Sixteen bits a row
+  0-7: "Version"
+  8-15: "Flags"
+  16-47: "Length"
+  48: "E"

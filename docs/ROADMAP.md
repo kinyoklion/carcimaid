@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1363 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1382 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Twenty-one types are implemented:
+ones). Twenty-two types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -46,7 +46,8 @@ ones). Twenty-one types are implemented:
 | sankey    | 46  | 41  |
 | journey   | 37  | 37  |
 | c4        | 32  | 32  |
-| **total compared** | 1344 | **973** |
+| packet    | 28  | 25  |
+| **total compared** | 1372 | **998** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -59,10 +60,11 @@ mindmaps pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
-comparable ones pass.)
+comparable ones pass. Three packet cases are inputs mermaid rejects (blocks
+that skip a bit, run backwards or have no bits), so all 25 comparable packet
+diagrams pass.)
 
-The other 2 types (packet with 9 cases and zenuml with 3) are harvested
-but not yet rendered.
+The other type (zenuml, with 3 cases) is harvested but not yet rendered.
 
 ## Flowchart
 
@@ -722,9 +724,35 @@ Remaining:
 - Sprites, tags, links and legends are parsed but not drawn, as in mermaid
   (a sprite only reserves room for an image).
 
+## Packet
+
+Done: a port of the `packet.langium` grammar (`packet` only before
+whitespace or `%%`, `packet-beta`, `INT` with its regex's backtracking,
+`start-end`, `start` and `+bits` blocks, quoted labels with escapes) and of
+`populate` in `packet/parser.ts` (blocks must follow on from the last bit,
+run forwards and have bits, or the diagram is rejected; a block that
+crosses the end of a row is split there; rows stop at 10000) · titles
+(statement or frontmatter), accTitle/accDescr, comments · `renderer.ts`:
+the boxes, labels and bit numbers (one centred number for a one-bit
+block), the title row, and the viewBox · `config.packet` (`rowHeight`,
+`bitWidth`, `bitsPerRow`, `showBits`, which adds 10 to `paddingY`,
+`paddingX`, `paddingY`, `useMaxWidth`) · `styles.ts` in all five themes,
+with the `packet` theme variables as mermaid ends up with them: its
+`sanitizeDirective` drops every key the default configuration does not
+use, which leaves only `labelColor`, `labelFontSize`, `titleColor` and
+`titleFontSize`, and in the dark and forest themes a `packet` object
+replaces the colours the theme derives from `primaryTextColor` and
+`background`/`mainBkg`. Every packet diagram in the corpus matches the
+oracle byte for byte.
+
+Remaining:
+
+- `themeVariables` overrides that only feed derived colours (`primaryColor`,
+  …) do not recompute the dark theme's packet colours.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **packet (9 cases)**.
+The one type left is **zenuml (3 cases)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

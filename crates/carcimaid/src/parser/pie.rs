@@ -89,7 +89,7 @@ fn number_len(s: &str) -> usize {
 
 /// `STRING`: `/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/`, converted the way
 /// Langium's `convertString` does (the quotes dropped, `\x` escapes read).
-fn string(s: &str) -> Option<(String, usize)> {
+pub(super) fn string(s: &str) -> Option<(String, usize)> {
     let q = s.chars().next().filter(|&c| c == '"' || c == '\'')?;
     let mut out = String::new();
     let mut chars = s.char_indices().skip(1);
@@ -120,7 +120,7 @@ fn string(s: &str) -> Option<(String, usize)> {
 }
 
 /// A keyword the token builder restricts to `(?:(?=%%)|(?!\S))` after it.
-fn keyword(s: &str, kw: &str) -> bool {
+pub(super) fn keyword(s: &str, kw: &str) -> bool {
     s.strip_prefix(kw)
         .is_some_and(|r| r.is_empty() || r.starts_with("%%") || r.starts_with(char::is_whitespace))
 }

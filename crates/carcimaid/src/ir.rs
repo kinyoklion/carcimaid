@@ -48,6 +48,8 @@ pub enum Diagram {
     /// C4 diagrams (`C4Context`, `C4Container`, `C4Component`, `C4Dynamic`,
     /// `C4Deployment`).
     C4(C4Diagram),
+    /// `packet` / `packet-beta` diagrams.
+    Packet(PacketDiagram),
 }
 
 impl Diagram {
@@ -107,6 +109,11 @@ impl Diagram {
             Diagram::C4(c) => {
                 if !c.theme_explicit {
                     c.theme = theme;
+                }
+            }
+            Diagram::Packet(p) => {
+                if !p.theme_explicit {
+                    p.theme = theme;
                 }
             }
         }
@@ -2397,6 +2404,48 @@ pub struct PieChart {
 pub struct PieSection {
     pub label: String,
     pub value: f64,
+}
+
+/// A packet diagram (`packet` / `packet-beta`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PacketDiagram {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The diagram title (a `title` statement or the frontmatter's).
+    pub title: String,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// The rows ("words"), each a run of blocks; a block that crosses the
+    /// end of a row is split into one block per row.
+    pub words: Vec<Vec<PacketBlock>>,
+    /// `packet.rowHeight` (default 32).
+    pub row_height: f64,
+    /// `packet.bitWidth` (default 32).
+    pub bit_width: f64,
+    /// `packet.bitsPerRow` (default 32).
+    pub bits_per_row: f64,
+    /// `packet.showBits` (default on): the bit numbers above each block.
+    pub show_bits: bool,
+    /// `packet.paddingX` (default 5).
+    pub padding_x: f64,
+    /// `packet.paddingY` (default 5), before `showBits` adds its 10.
+    pub padding_y: f64,
+    /// `packet.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+    /// `themeVariables` overrides the packet reads, by key
+    /// (`packet.labelColor`, `primaryTextColor`, …).
+    pub theme_overrides: Vec<(String, String)>,
+}
+
+/// A block of a packet row: bits `start` to `end`, both included.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PacketBlock {
+    pub start: f64,
+    pub end: f64,
+    pub label: String,
 }
 
 /// A kanban board (`kanban`).

@@ -27,6 +27,7 @@ pub mod git;
 pub mod journey;
 pub mod kanban;
 pub mod mindmap;
+pub mod packet;
 pub mod pie;
 pub mod quadrant;
 pub mod radar;
@@ -63,6 +64,7 @@ pub enum LaidOut {
     Sankey(Box<sankey::LaidOutSankey>),
     Journey(Box<journey::LaidOutJourney>),
     C4(Box<c4::LaidOutC4>),
+    Packet(Box<packet::LaidOutPacket>),
 }
 
 /// A flowchart with concrete geometry.
@@ -228,6 +230,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Sankey(d) => Ok(LaidOut::Sankey(Box::new(sankey::layout(d)?))),
         Diagram::Journey(j) => Ok(LaidOut::Journey(Box::new(journey::layout(j)))),
         Diagram::C4(c) => Ok(LaidOut::C4(Box::new(c4::layout(c)?))),
+        Diagram::Packet(p) => Ok(LaidOut::Packet(Box::new(packet::layout(p)))),
     }
 }
 
