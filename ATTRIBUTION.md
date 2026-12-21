@@ -169,6 +169,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### ZenUML core and mermaid-zenuml — MIT — **ported (derivative work)**
+- Repositories: <https://github.com/ZenUml/core> — `Copyright (c) 2022 Peng
+  Xiao`, MIT — and mermaid's `@mermaid-js/mermaid-zenuml` (MIT, see
+  mermaid above).
+- mermaid draws `zenuml` diagrams by handing them to `@zenuml/core` 3.48.3's
+  native SVG renderer. carcimaid's ZenUML support is a port of it:
+  `crates/carcimaid/src/parser/zenuml.rs` reimplements its ANTLR lexer and
+  grammar (`sequenceLexer.g4`, `sequenceParser.g4`), and
+  `crates/carcimaid/src/parser/zenuml_chars.rs` holds the lexer's identifier
+  character tables; `crates/carcimaid/src/layout/zenuml/tree.rs` ports the
+  methods ZenUML adds to the parse tree and its listeners (`Owner`, `From`,
+  `Origin`, `SignatureText`, `ToCollector`, `MessageCollector`,
+  `FrameBuilder`); `crates/carcimaid/src/layout/zenuml.rs` ports its
+  positioning (`Coordinates`, the `find_optimal` solver,
+  `VerticalCoordinates` and its statement view models, `FrameBorder`) and
+  geometry builders (`src/svg/build*.ts`, `walkStatements.ts`,
+  `computeReturnDebt.ts`); `crates/carcimaid/src/layout/zenuml/style.rs`
+  ports its comment styling and emoji resolution, with its built-in emoji
+  table and colour names in `tables.rs`; and
+  `crates/carcimaid/src/render/zenuml.rs` (with the subset of `marked` its
+  comments use in `render/zenuml/markdown.rs`) ports its SVG components and
+  `composeSvg`, and mermaid-zenuml's `draw`.
+- Verbatim: the theme stylesheet and fragment icons
+  (`crates/carcimaid/resources/zenuml/theme.css`, `fragment-*.svg`) are
+  copied from ZenUML's source, and the participant icons
+  (`crates/carcimaid/resources/zenuml/{actor,database,ec2,lambda,azurefunction,sqs,sns,iam,boundary,control,entity}.svg`)
+  were captured from the oracle's renders of ZenUML's bundled assets. Of
+  those, the EC2, Lambda, SQS, SNS and IAM icons come from the AWS
+  Architecture Icons and the Azure Function icon from Microsoft's Azure
+  Public Service Icons, which ZenUML ships; they remain subject to their
+  owners' terms for such icons.
+
 ### dagre (dagrejs) — MIT
 - Repository: <https://github.com/dagrejs/dagre>
 - License: MIT
@@ -367,7 +399,7 @@ SOFTWARE.
   ES5 ISO format, then its legacy rules) so those dates resolve as they do in
   the mermaid CLI's Chromium. No V8 code is bundled.
 
-### DejaVu Sans — Bitstream Vera / public-domain (permissive)
+### DejaVu Sans and DejaVu Serif — Bitstream Vera / public-domain (permissive)
 - Upstream: <https://dejavu-fonts.github.io/>
 - License: Bitstream Vera Fonts Copyright (permissive); DejaVu changes are
   public domain. Full text vendored at
@@ -379,6 +411,10 @@ SOFTWARE.
   mermaid's. See `crates/carcimaid/src/text.rs`.
 - `DejaVuSans-Bold.ttf` (same license, same upstream release) measures the
   bold (`font-weight: bolder`) class-diagram titles.
+- `DejaVuSerif.ttf` (same license, same upstream release): ZenUML measures
+  its text on a canvas in `Helvetica, Verdana, serif`, which the CLI's
+  Chromium resolves to DejaVu Serif, so carcimaid measures ZenUML text with
+  it.
 
 ### Open Sans — SIL Open Font License 1.1
 - Upstream: <https://github.com/googlefonts/opensans> (version 3.000, the

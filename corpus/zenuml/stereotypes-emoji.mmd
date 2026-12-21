@@ -1,0 +1,10 @@
+zenuml
+    <<service>> Api
+    <<repo>> [rocket] Repo
+    [fire] Hot
+    @Actor [star] Star
+    Client->Api.get() {
+      Repo.find()
+      Hot.burn()
+      Star.shine()
+    }

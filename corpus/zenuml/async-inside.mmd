@@ -1,0 +1,9 @@
+zenuml
+    @Starter(Client)
+    Server.handle() {
+      Server->Server: note to self
+      Server->Queue: enqueue
+      Queue->Worker: deliver
+      Worker->Server: ack
+    }
+    Client->Server: fire and forget

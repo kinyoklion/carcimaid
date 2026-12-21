@@ -1,0 +1,9 @@
+zenuml
+    Client.request(id, "x") {
+      Server.handle() {
+        Db.query(sql)
+        Server.cache()
+      }
+      Logger.log()
+    }
+    Client->Server.second()

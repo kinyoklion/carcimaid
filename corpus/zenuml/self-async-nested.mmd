@@ -1,0 +1,8 @@
+zenuml
+    A.outer() {
+      A->A: async self
+      B.inner() {
+        B->B: deeper
+        B->A: back
+      }
+    }

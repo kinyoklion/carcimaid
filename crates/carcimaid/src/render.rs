@@ -61,6 +61,7 @@ mod state;
 mod timeline;
 mod treemap;
 mod xychart;
+mod zenuml;
 
 use crate::ir::{ArrowType, NodeShape, Palette};
 use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
@@ -110,6 +111,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Journey(j) => journey::to_svg(j, background),
         LaidOut::C4(c) => c4::to_svg(c, background),
         LaidOut::Packet(p) => packet::to_svg(p, background),
+        LaidOut::Zenuml(z) => zenuml::to_svg(z, background),
     }
 }
 

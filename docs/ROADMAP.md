@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1382 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1420 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Twenty-two types are implemented:
+ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -47,7 +47,8 @@ ones). Twenty-two types are implemented:
 | journey   | 37  | 37  |
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
-| **total compared** | 1372 | **998** |
+| zenuml    | 41  | 40  |
+| **total compared** | 1413 | **1038** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -62,9 +63,8 @@ cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
 comparable ones pass. Three packet cases are inputs mermaid rejects (blocks
 that skip a bit, run backwards or have no bits), so all 25 comparable packet
-diagrams pass.)
-
-The other type (zenuml, with 3 cases) is harvested but not yet rendered.
+diagrams pass. The zenuml case that does not pass draws emoji in message
+text, which Chromium measures from its emoji font.)
 
 ## Flowchart
 
@@ -750,9 +750,41 @@ Remaining:
 - `themeVariables` overrides that only feed derived colours (`primaryColor`,
   …) do not recompute the dark theme's packet colours.
 
+## ZenUML
+
+Done: mermaid-zenuml hands the text after `zenuml` to ZenUML's own
+renderer (3.48.3), which carcimaid ports whole:
+
+- The ANTLR lexer (its modes, the title and divider predicates, comments
+  and whitespace on hidden channels) and the grammar, run as an
+  interpreter that picks the alternative ANTLR's prediction would. Results
+  are memoized per rule and position, and loops are kept as shared tails,
+  so parsing stays linear in the number of statements.
+- The tree helpers the renderer reads (signatures, owners and origins,
+  `From`/`To`, assignments, the participants a diagram declares or
+  implies, frames) and the comment syntax: `[red]`, `[bold, italic]` and
+  CSS colours, emoji shortcodes, and the markdown subset (paragraphs,
+  code, emphasis, line breaks) that `marked` gives it.
+- The layout: `Coordinates` (participant widths in the canvas font, the
+  gaps messages need, the positions `find_optimal` settles), the vertical
+  pass that measures every statement and fragment, occurrences and their
+  depths, return debt (including the shift an assignment makes), groups,
+  the frame and the title, then the SVG components in the order ZenUML
+  writes them, with its stylesheet and icons. `sequence.useMaxWidth`
+  sizes the root as mermaid does.
+
+Every zenuml case in the corpus matches the oracle byte for byte, except
+one with emoji in message text.
+
+Remaining:
+
+- Input the grammar rejects is an error; ZenUML's ANTLR parser recovers
+  from errors and draws what it could make of the input.
+- Emoji and other characters DejaVu Serif lacks are measured with its
+  fallback advance, where Chromium uses another font.
+
 ## Next diagram types
 
-The one type left is **zenuml (3 cases)**.
-Each new type is a fresh renderer dispatched from the
+Every mermaid diagram type now renders. Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

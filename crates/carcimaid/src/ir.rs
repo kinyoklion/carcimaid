@@ -50,6 +50,8 @@ pub enum Diagram {
     C4(C4Diagram),
     /// `packet` / `packet-beta` diagrams.
     Packet(PacketDiagram),
+    /// ZenUML sequence diagrams (`zenuml`).
+    Zenuml(ZenumlDiagram),
 }
 
 impl Diagram {
@@ -116,6 +118,8 @@ impl Diagram {
                     p.theme = theme;
                 }
             }
+            // ZenUML draws in its own fixed colours, whatever the theme.
+            Diagram::Zenuml(_) => {}
         }
     }
 }
@@ -2438,6 +2442,123 @@ pub struct PacketDiagram {
     /// `themeVariables` overrides the packet reads, by key
     /// (`packet.labelColor`, `primaryTextColor`, …).
     pub theme_overrides: Vec<(String, String)>,
+}
+
+/// A ZenUML diagram: its source as ZenUML's ANTLR lexer splits it, and the
+/// parse tree its grammar (`sequenceParser.g4`) builds from that.
+///
+/// ZenUML lays the diagram out by walking this tree (who sends each message
+/// is worked out from where it sits), so the tree itself is the model.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ZenumlDiagram {
+    /// The code ZenUML parses: the diagram with the `zenuml` keyword taken off.
+    pub code: Vec<char>,
+    /// Every token, on every channel, in order; the last is `EOF`.
+    pub tokens: Vec<ZenToken>,
+    /// The parse tree's rule nodes; the root (`prog`) is node 0.
+    pub nodes: Vec<ZenNode>,
+    /// `sequence.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+/// A ZenUML token.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ZenToken {
+    /// The token type, numbered as in ZenUML's generated lexer.
+    pub ty: u8,
+    /// 0 default, 1 hidden (white space), 2 comments, 3 modifiers.
+    pub channel: u8,
+    /// The first character's index in [`ZenumlDiagram::code`].
+    pub start: usize,
+    /// The last character's index (one before `start` for `EOF`).
+    pub stop: usize,
+    pub text: String,
+}
+
+/// A rule node of a ZenUML parse tree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ZenNode {
+    pub rule: ZenRule,
+    pub parent: Option<usize>,
+    pub children: Vec<ZenChild>,
+    /// The first and last token (indices into [`ZenumlDiagram::tokens`]).
+    pub start: usize,
+    pub stop: usize,
+}
+
+/// A child of a [`ZenNode`]: another rule node or a token, by index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZenChild {
+    Node(usize),
+    Token(usize),
+}
+
+/// The rules of ZenUML's grammar that become parse-tree nodes.
+#[allow(missing_docs)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ZenRule {
+    Prog,
+    Title,
+    Head,
+    Group,
+    StarterExp,
+    Starter,
+    Participant,
+    Stereotype,
+    Label,
+    ParticipantType,
+    Name,
+    Width,
+    Emoji,
+    Block,
+    Ret,
+    ReturnAsyncMessage,
+    Divider,
+    DividerNote,
+    Stat,
+    Par,
+    Opt,
+    Critical,
+    Section,
+    Creation,
+    Ref,
+    CreationBody,
+    Message,
+    MessageBody,
+    FromTo,
+    Func,
+    From,
+    To,
+    Signature,
+    Invocation,
+    Assignment,
+    AsyncMessage,
+    Content,
+    Construct,
+    Type,
+    Assignee,
+    MethodName,
+    Parameters,
+    Parameter,
+    NamedParameter,
+    Declaration,
+    Tcf,
+    TryBlock,
+    CatchBlock,
+    FinallyBlock,
+    Alt,
+    IfBlock,
+    ElseIfBlock,
+    ElseBlock,
+    BraceBlock,
+    Loop,
+    Expr,
+    Atom,
+    ParExpr,
+    Condition,
+    InExpr,
+    TextExpr,
 }
 
 /// A block of a packet row: bits `start` to `end`, both included.

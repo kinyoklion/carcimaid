@@ -1,0 +1,13 @@
+zenuml
+    group Backend {
+      Api
+      Db
+    }
+    group {
+      Cache
+    }
+    Front
+    Front->Api.call() {
+      Db.query()
+      Cache.get()
+    }

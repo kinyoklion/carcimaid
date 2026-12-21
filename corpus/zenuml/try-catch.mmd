@@ -1,0 +1,12 @@
+zenuml
+    Svc.run() {
+      try {
+        Db.write()
+      } catch(TimeoutException e) {
+        Log.warn()
+      } catch(Exception) {
+        Log.error()
+      } finally {
+        Db.close()
+      }
+    }

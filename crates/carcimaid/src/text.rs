@@ -27,6 +27,16 @@ fn bold_face() -> &'static Face<'static> {
     FACE.get_or_init(|| Face::parse(FONT_BOLD, 0).expect("vendored DejaVuSans-Bold.ttf is valid"))
 }
 
+/// DejaVu Serif: ZenUML measures its text on a canvas in
+/// `Helvetica, Verdana, serif`, and Chromium, which takes neither of the
+/// first two from fontconfig's DejaVu Sans substitute, lands on `serif`.
+const FONT_SERIF: &[u8] = include_bytes!("../resources/DejaVuSerif.ttf");
+
+fn serif_face() -> &'static Face<'static> {
+    static FACE: OnceLock<Face<'static>> = OnceLock::new();
+    FACE.get_or_init(|| Face::parse(FONT_SERIF, 0).expect("vendored DejaVuSerif.ttf is valid"))
+}
+
 /// Open Sans, which the oracle's image installs: C4 diagrams ask for
 /// `"Open Sans", sans-serif`, and get it.
 const OPEN_SANS: &[u8] = include_bytes!("../resources/OpenSans-Regular.ttf");
@@ -59,8 +69,11 @@ fn ligatures(face: &'static Face<'static>) -> &'static [Ligature] {
     static BOLD: OnceLock<Vec<Ligature>> = OnceLock::new();
     static OPEN: OnceLock<Vec<Ligature>> = OnceLock::new();
     static OPEN_BOLD: OnceLock<Vec<Ligature>> = OnceLock::new();
+    static SERIF: OnceLock<Vec<Ligature>> = OnceLock::new();
     let cell = if std::ptr::eq(face, bold_face()) {
         &BOLD
+    } else if std::ptr::eq(face, serif_face()) {
+        &SERIF
     } else if std::ptr::eq(face, open_sans_face(false)) {
         &OPEN
     } else if std::ptr::eq(face, open_sans_face(true)) {
@@ -355,6 +368,12 @@ pub fn wrap_label(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String
 /// `T`) does not push a line over.
 pub fn wrap_label_advance(label: &str, max_width: f64, font_size: f64) -> Vec<Vec<String>> {
     wrap_with(label, max_width, &|t| advance_width(t, font_size))
+}
+
+/// What a canvas's `measureText(text).width` reports for `text` in DejaVu
+/// Serif at `font_size`: the advance, kerning and ligatures included.
+pub fn serif_advance_width(text: &str, font_size: f64) -> f64 {
+    extent(serif_face(), text, font_size, false).2
 }
 
 /// The advance width of `text`: the pen's travel, kerning included.

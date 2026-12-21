@@ -30,6 +30,8 @@ pub mod state;
 pub mod timeline;
 pub mod treemap;
 pub mod xychart;
+pub mod zenuml;
+mod zenuml_chars;
 
 /// Parse mermaid source into a [`Diagram`].
 pub fn parse(source: &str) -> Result<Diagram> {
@@ -197,6 +199,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*packet(-beta)?/`; the grammar then
         // wants `packet` on its own or `packet-beta`.
         h if h.starts_with("packet") => Ok(Diagram::Packet(packet::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*zenuml/`.
+        h if h.starts_with("zenuml") => Ok(Diagram::Zenuml(zenuml::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

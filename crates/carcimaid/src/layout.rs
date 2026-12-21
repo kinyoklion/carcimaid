@@ -39,6 +39,7 @@ pub mod state;
 pub mod timeline;
 pub mod treemap;
 pub mod xychart;
+pub mod zenuml;
 
 /// A laid-out diagram: geometry plus enough of the model to render.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +66,7 @@ pub enum LaidOut {
     Journey(Box<journey::LaidOutJourney>),
     C4(Box<c4::LaidOutC4>),
     Packet(Box<packet::LaidOutPacket>),
+    Zenuml(Box<zenuml::LaidOutZenuml>),
 }
 
 /// A flowchart with concrete geometry.
@@ -231,6 +233,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Journey(j) => Ok(LaidOut::Journey(Box::new(journey::layout(j)))),
         Diagram::C4(c) => Ok(LaidOut::C4(Box::new(c4::layout(c)?))),
         Diagram::Packet(p) => Ok(LaidOut::Packet(Box::new(packet::layout(p)))),
+        Diagram::Zenuml(z) => Ok(LaidOut::Zenuml(Box::new(zenuml::layout(z)))),
     }
 }
 

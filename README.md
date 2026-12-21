@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: twenty-two diagram types render, the other one is corpus-only so far.
+Early but real: all 23 diagram types render.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -310,8 +310,18 @@ Early but real: twenty-two diagram types render, the other one is corpus-only so
   `useMaxWidth`), in all five themes with the `packet` theme variables
   mermaid keeps. Every packet diagram in the corpus matches the oracle byte
   for byte.
-- **Everything else**: harvested corpus and oracle plumbing are in place; no
-  parser/renderer yet.
+- **ZenUML**: `zenuml` diagrams, through a port of ZenUML's ANTLR grammar
+  and of its SVG renderer (the one mermaid-zenuml draws with): titles,
+  participants with types, stereotypes, labels, colours and emoji, groups,
+  the starter (`@Starter`), sync, async, creation and self messages, nested
+  blocks, assignments, returns (`return`, `@return`, `@reply`), every
+  fragment (`if`/`else if`/`else`, `while`/`for`/`forEach`/`loop`, `opt`,
+  `par`, `critical`, `section`, `ref`, `try`/`catch`/`finally`), dividers,
+  and comments with their colour and style markers and markdown, laid out
+  as ZenUML lays them out, with text measured as Chromium measures it in
+  DejaVu Serif. Every hand-written and harvested zenuml case matches the
+  oracle byte for byte except one whose emoji text Chromium measures from
+  its emoji font.
 
 A growing share of corpus diagrams already match the oracle's SVG structurally
 diff-for-diff; run the compliance suite for current numbers.

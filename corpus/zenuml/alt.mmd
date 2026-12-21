@@ -1,0 +1,12 @@
+zenuml
+    Client.login() {
+      if(valid) {
+        Auth.check()
+      } else if(locked) {
+        Auth.unlock()
+      } else if (x > 1 && y) {
+        Auth.other()
+      } else {
+        Auth.fail()
+      }
+    }

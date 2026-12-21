@@ -1,0 +1,15 @@
+zenuml
+    opt(cached) {
+      Cache.get()
+    }
+    par {
+      A.one()
+      B.two()
+      C.three()
+    }
+    critical(lock) {
+      Db.write()
+    }
+    critical {
+      Db.read()
+    }
