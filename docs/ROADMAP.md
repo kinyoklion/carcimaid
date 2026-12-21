@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1277 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1278 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). Eighteen types are implemented:
 
@@ -42,8 +42,8 @@ ones). Eighteen types are implemented:
 | quadrant  | 33  | 32  |
 | radar     | 27  | 27  |
 | pie       | 27  | 26  |
-| kanban    | 33  | 33  |
-| **total compared** | 1233 | **862** |
+| kanban    | 34  | 34  |
+| **total compared** | 1234 | **863** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -599,8 +599,9 @@ lexer and statement grammar (the `kanban` keyword, node ids that stop at
 (the first node's indentation is the section level, any other node is an
 item of the last section, items before their section rejected; `::icon()`)
 · the shape data read as YAML with js-yaml's JSON schema, on one line (a
-flow mapping) or several (a block mapping): `label`, `ticket`, `assigned`,
-`priority` and `icon`, duplicate keys and upper-case shapes rejected ·
+flow mapping) or several (a block mapping), with flow (`[a, b]`) and block
+(`- a`) sequences joined with commas as `toString` does: `label`, `ticket`,
+`assigned`, `priority` and `icon`, duplicate keys and upper-case shapes rejected ·
 `kanbanRenderer.ts`: sections `sectionWidth` wide side by side, items
 stacked under the tallest section title, the sections grown to hold them,
 and the viewBox from the drawing's `getBBox` with the `mindmap` padding and

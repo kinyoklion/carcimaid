@@ -128,13 +128,15 @@ fn section_of(nodes: &[KanbanNode], level: usize) -> Result<Option<usize>> {
     })
 }
 
-/// A YAML scalar, as js-yaml's JSON schema resolves it.
+/// A YAML value, as js-yaml's JSON schema resolves it: a scalar, or a
+/// sequence of values (mappings are not accepted as values).
 #[derive(Debug, Clone, PartialEq)]
 enum Value {
     Null,
     Bool(bool),
     Num(f64),
     Str(String),
+    Seq(Vec<Value>),
 }
 
 impl Value {
@@ -145,6 +147,7 @@ impl Value {
             Value::Bool(b) => *b,
             Value::Num(n) => *n != 0.0 && !n.is_nan(),
             Value::Str(s) => !s.is_empty(),
+            Value::Seq(_) => true,
         }
     }
 
@@ -155,6 +158,16 @@ impl Value {
             Value::Bool(b) => b.to_string(),
             Value::Num(n) => crate::layout::xychart::js_num(*n),
             Value::Str(s) => s.clone(),
+            // `Array.prototype.toString`: the items joined with `,`, a
+            // null item as nothing.
+            Value::Seq(items) => items
+                .iter()
+                .map(|v| match v {
+                    Value::Null => String::new(),
+                    v => v.to_js_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(","),
         }
     }
 }
@@ -213,15 +226,24 @@ fn yaml_error(m: &str) -> Error {
     Error::Parse(format!("kanban: shape data: {m}"))
 }
 
-/// A block mapping: one `key: value` per line, all indented alike.
+/// A block mapping: one `key: value` per line, all indented alike. A key
+/// with no value on its line can take a block sequence (`- item` lines,
+/// indented at least as far as the key).
 fn block_mapping(data: &str) -> Result<Vec<(String, Value)>> {
     let mut out = Vec::new();
     let mut indent = None;
-    for line in data.lines() {
+    let lines: Vec<&str> = data
+        .lines()
+        .filter(|l| {
+            let b = l.trim_start();
+            !b.is_empty() && !b.starts_with('#')
+        })
+        .collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        i += 1;
         let body = line.trim_start();
-        if body.is_empty() || body.starts_with('#') {
-            continue;
-        }
         let ind = line.len() - body.len();
         if *indent.get_or_insert(ind) != ind {
             return Err(yaml_error("bad indentation of a mapping entry"));
@@ -241,7 +263,42 @@ fn block_mapping(data: &str) -> Result<Vec<(String, Value)>> {
         }
         r.skip_inline_space();
         let value = if r.at_end() || r.peek() == Some(b'#') {
-            Value::Null
+            let mut items = Vec::new();
+            while let Some(next) = lines.get(i) {
+                let item = next.trim_start();
+                let item_ind = next.len() - item.len();
+                let rest = match item.strip_prefix('-') {
+                    Some(rest) if rest.is_empty() || rest.starts_with([' ', '\t']) => rest,
+                    _ => break,
+                };
+                if item_ind < ind {
+                    break;
+                }
+                if items.is_empty() || item_ind == items_indent(&lines, i - items.len()) {
+                    i += 1;
+                } else {
+                    return Err(yaml_error("bad indentation of a sequence entry"));
+                }
+                let mut ir = Reader {
+                    s: rest.trim_start().as_bytes(),
+                    pos: 0,
+                };
+                let v = if ir.at_end() || ir.peek() == Some(b'#') {
+                    Value::Null
+                } else {
+                    ir.scalar(false)?
+                };
+                ir.skip_inline_space();
+                if !(ir.at_end() || ir.peek() == Some(b'#')) {
+                    return Err(yaml_error("can not read a block sequence entry"));
+                }
+                items.push(v);
+            }
+            if items.is_empty() {
+                Value::Null
+            } else {
+                Value::Seq(items)
+            }
         } else {
             r.scalar(false)?
         };
@@ -254,6 +311,12 @@ fn block_mapping(data: &str) -> Result<Vec<(String, Value)>> {
         out.push((key.to_js_string(), value));
     }
     Ok(out)
+}
+
+/// The indentation of the sequence item on `lines[first]`.
+fn items_indent(lines: &[&str], first: usize) -> usize {
+    let l = lines[first];
+    l.len() - l.trim_start().len()
 }
 
 /// A byte cursor over YAML text.
@@ -332,10 +395,40 @@ impl Reader<'_> {
         }
     }
 
-    /// A quoted or plain scalar. In a flow mapping a plain scalar also ends
-    /// at `,`; a key ends at `: `.
+    /// The items of a flow sequence, after its `[`.
+    fn flow_sequence(&mut self) -> Result<Value> {
+        let mut items = Vec::new();
+        loop {
+            self.skip_space();
+            if self.eat(b']') {
+                return Ok(Value::Seq(items));
+            }
+            if self.at_end() {
+                return Err(yaml_error(
+                    "unexpected end of the stream within a flow collection",
+                ));
+            }
+            items.push(self.scalar(true)?);
+            self.skip_space();
+            if self.eat(b']') {
+                return Ok(Value::Seq(items));
+            }
+            if !self.eat(b',') {
+                return Err(yaml_error("missed comma between flow collection entries"));
+            }
+        }
+    }
+
+    /// A quoted or plain scalar, or a flow sequence. In flow context a
+    /// plain scalar also ends at `,` and the flow indicators; a key ends at
+    /// `: `.
     fn scalar(&mut self, flow: bool) -> Result<Value> {
         match self.peek() {
+            Some(b'[') => {
+                self.pos += 1;
+                self.flow_sequence()
+            }
+            Some(b']' | b'{' | b'}') => Err(yaml_error("unexpected flow indicator")),
             Some(b'\'') => {
                 self.pos += 1;
                 let mut out = Vec::new();
@@ -424,11 +517,15 @@ impl Reader<'_> {
                 while let Some(c) = self.peek() {
                     let next = self.s.get(self.pos + 1).copied();
                     let ends_key = c == b':'
-                        && matches!(next, None | Some(b' ' | b'\t' | b'\n' | b'\r' | b','));
+                        && matches!(
+                            next,
+                            None | Some(b' ' | b'\t' | b'\n' | b'\r' | b',' | b']')
+                        );
                     let comment = c == b'#'
                         && self.pos > start
                         && matches!(self.s[self.pos - 1], b' ' | b'\t' | b'\n');
-                    if ends_key || comment || (flow && c == b',') || (!flow && c == b'\n') {
+                    let indicator = flow && matches!(c, b',' | b'[' | b']' | b'{' | b'}');
+                    if ends_key || comment || indicator || (!flow && c == b'\n') {
                         break;
                     }
                     self.pos += 1;
@@ -587,11 +684,28 @@ mod tests {
     }
 
     #[test]
+    fn sequences_join_with_commas() {
+        let k = p(concat!(
+            "kanban\n  s[S]\n",
+            "    a[A]@{ assigned: [x, 'y z', 3], ticket: [] }\n",
+            "    b[B]@{\n      assigned:\n        - alice\n        - bob\n      priority: High\n    }\n",
+            "    c[C]@{\n      assigned:\n      - one\n      -\n      - [two, three]\n    }\n",
+        ));
+        assert_eq!(k.nodes[1].assigned.as_deref(), Some("x,y z,3"));
+        assert_eq!(k.nodes[1].ticket.as_deref(), Some(""));
+        assert_eq!(k.nodes[2].assigned.as_deref(), Some("alice,bob"));
+        assert_eq!(k.nodes[2].priority.as_deref(), Some("High"));
+        assert_eq!(k.nodes[3].assigned.as_deref(), Some("one,,two,three"));
+    }
+
+    #[test]
     fn rejects_bad_shape_data() {
         for src in [
             "kanban\n  s[S]\n    a[A]@{ shape: Rect }\n",
             "kanban\n  s[S]\n    a[A]@{ ticket: 'x }\n",
             "kanban\n  s[S]\n    a[A]@{ ticket: x, ticket: y }\n",
+            "kanban\n  s[S]\n    a[A]@{ assigned: [x, y }\n",
+            "kanban\n  s[S]\n    a[A]@{ assigned: x] }\n",
         ] {
             assert!(parse(src, src).is_err(), "{src}");
         }

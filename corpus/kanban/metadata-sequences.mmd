@@ -1,0 +1,16 @@
+---
+config:
+  kanban:
+    ticketBaseUrl: 'https://tracker.example.com/#TICKET#'
+---
+kanban
+  s1[Sequences]
+    a[Flow sequence]@{ assigned: [x, y], priority: 'High' }
+    b[Block sequence]@{
+      assigned:
+        - alice
+        - bob
+      ticket: T-7
+    }
+    c[Mixed items]@{ assigned: ['quoted one', 2, true], ticket: [A, B] }
+    d[Empty sequence]@{ assigned: [], priority: [] }

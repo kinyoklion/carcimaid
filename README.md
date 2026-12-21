@@ -265,7 +265,8 @@ Early but real: eighteen diagram types render, the other 5 are corpus-only so fa
 - **Kanban**: sections and their items by indentation, ids with or without
   `[labels]`, markdown labels that wrap to the card, `::icon()`, the
   `@{ … }` metadata (`ticket`, `assigned`, `priority` with its coloured
-  bar, `label`, `icon`; on one line or several), ticket links through
+  bar, `label`, `icon`; on one line or several, sequences joined with
+  commas), ticket links through
   `kanban.ticketBaseUrl`, `kanban.sectionWidth`, comments, and the
   `mindmap` padding and `useMaxWidth` the kanban renderer reads, in all
   five themes. Every kanban case in the corpus matches the oracle.
