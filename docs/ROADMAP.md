@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1362 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1363 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). Twenty-one types are implemented:
 
@@ -45,8 +45,8 @@ ones). Twenty-one types are implemented:
 | kanban    | 34  | 34  |
 | sankey    | 46  | 41  |
 | journey   | 37  | 37  |
-| c4        | 31  | 31  |
-| **total compared** | 1343 | **972** |
+| c4        | 32  | 32  |
+| **total compared** | 1344 | **973** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -706,7 +706,7 @@ wrapped as `wrapLabel` wraps it, the edge points of each relationship, and
 in the `tspan`, `fo` and `old` placements, and the icon symbols and
 markers · the title and the viewBox, the `config.c4` options, and the C4
 stylesheet in all five themes. Every C4 diagram in the corpus matches the
-oracle structurally, 26 of the 31 byte for byte.
+oracle structurally, 27 of the 32 byte for byte.
 
 Text is measured in Open Sans (vendored; the oracle's image installs it),
 with its fractional advances. Chromium's advances for a few glyphs (`w`,

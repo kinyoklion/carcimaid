@@ -300,7 +300,7 @@ Early but real: twenty-one diagram types render, the other 2 are corpus-only so 
   `config.c4` options (margins, padding, sizes, the fonts and colours of
   each kind, `textPlacement` as `tspan`, `fo` or `old`, `useMaxWidth`), in
   all five themes. Text is measured in Open Sans, which the oracle's image
-  installs. Every C4 diagram in the corpus matches the oracle; 26 of the 31
+  installs. Every C4 diagram in the corpus matches the oracle; 27 of the 32
   match byte for byte, and the rest differ by a pixel in a label's width.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.

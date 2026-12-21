@@ -1,0 +1,10 @@
+C4Container
+title Sprites given as pairs
+Container(c, "C", "Rust", "desc", $sprite="img")
+Person(p, "P", "d", $sprite="img")
+Person(q, "Q", "d", "img")
+System(s, "S", "d", "", $sprite="img")
+Rel(p, c, "Uses")
+Rel(q, s, "Reads")
+UpdateRelStyle(p, c, $offsetX="10", $offsetY="-20", $lineColor="red")
+UpdateRelStyle(q, s, $textColor="blue", $lineColor="green")

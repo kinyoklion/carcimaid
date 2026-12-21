@@ -350,8 +350,18 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
         }
         at += len;
     }
-    if stack.last() == Some(&State::Struct) {
-        toks.push(Tok::EofInStruct);
+    match stack.last() {
+        Some(State::Struct) => toks.push(Tok::EofInStruct),
+        // jison's lexer returns its bare end of input in an attribute list,
+        // which the grammar does not accept.
+        Some(
+            State::Attribute | State::Str | State::StrKv | State::StrKvKey | State::StrKvValue,
+        ) => {
+            return Err(Error::Parse(
+                "C4: the input ends inside an attribute list".into(),
+            ));
+        }
+        _ => {}
     }
     Ok(toks)
 }
@@ -410,21 +420,11 @@ fn text_field<T: Fields>(
     }
 }
 
-/// A value field (`sprite`, `tags`, `link`): a pair sets the field it
-/// names; text sets this one, which only `sprite` reads.
-fn value_field<T: Fields>(obj: &mut T, attr: Option<&Attr>, sprite: Option<&mut bool>) {
-    match attr {
-        Some(Attr::Kv(k, v)) => obj.set_value(k, v),
-        Some(Attr::Str(s)) => {
-            if let Some(sp) = sprite {
-                *sp = !s.is_empty();
-            }
-        }
-        None => {
-            if let Some(sp) = sprite {
-                *sp = false;
-            }
-        }
+/// A value field (`tags`, `link`): a pair sets the field it names; text
+/// sets this one, which nothing reads.
+fn value_field<T: Fields>(obj: &mut T, attr: Option<&Attr>) {
+    if let Some(Attr::Kv(k, v)) = attr {
+        obj.set_value(k, v);
     }
 }
 
@@ -486,6 +486,21 @@ impl Fields for C4Rel {
             "lineColor" => self.line_color = Some(value.to_string()),
             "offsetX" => self.offset_x = Some(parse_int(value)),
             "offsetY" => self.offset_y = Some(parse_int(value)),
+            _ => {}
+        }
+    }
+}
+
+impl C4Rel {
+    /// `rel[key] = n`: a number in any field. A colour that is `NaN` or 0
+    /// is falsy, so the renderer falls back on its default.
+    fn set_number(&mut self, key: &str, n: f64) {
+        let colour = || (n != 0.0 && !n.is_nan()).then(|| format!("{n}"));
+        match key {
+            "textColor" => self.text_color = colour(),
+            "lineColor" => self.line_color = colour(),
+            "offsetX" => self.offset_x = Some(n),
+            "offsetY" => self.offset_y = Some(n),
             _ => {}
         }
     }
@@ -590,11 +605,13 @@ impl Db {
             text_field(shape, techn_attr, |s| &mut s.techn);
         }
         text_field(shape, rest.first(), |s| &mut s.descr);
-        let mut sprite = shape.sprite;
-        value_field(shape, rest.get(1), Some(&mut sprite));
-        shape.sprite = sprite;
-        value_field(shape, rest.get(2), None);
-        value_field(shape, rest.get(3), None);
+        match rest.get(1) {
+            Some(Attr::Kv(k, v)) => shape.set_value(k, v),
+            Some(Attr::Str(s)) => shape.sprite = !s.is_empty(),
+            None => shape.sprite = false,
+        }
+        value_field(shape, rest.get(2));
+        value_field(shape, rest.get(3));
         shape.type_c4_shape = kind.to_string();
         shape.parent_boundary = parent;
         shape.wrap = wrap;
@@ -640,8 +657,8 @@ impl Db {
             text_field(b, rest.first(), |b| &mut b.descr);
             rest = rest.get(2..).unwrap_or(&[]);
         }
-        value_field(b, rest.first(), None);
-        value_field(b, rest.get(1), None);
+        value_field(b, rest.first());
+        value_field(b, rest.get(1));
         if let Some(n) = node {
             b.node_type = Some(n.to_string());
         }
@@ -695,7 +712,7 @@ impl Db {
         text_field(r, attrs.get(3), |r| &mut r.techn);
         text_field(r, attrs.get(4), |r| &mut r.descr);
         for a in attrs.iter().skip(5).take(3) {
-            value_field(r, Some(a), None);
+            value_field(r, Some(a));
         }
         r.wrap = self.wrap;
         Ok(())
@@ -754,6 +771,9 @@ impl Db {
         const POSITIONS: [&str; 4] = ["textColor", "lineColor", "offsetX", "offsetY"];
         for (i, a) in attrs.iter().skip(2).enumerate() {
             match a {
+                // In the offsets' positions a pair's value is `parseInt`ed,
+                // whatever field it names.
+                Attr::Kv(k, v) if i >= 2 => r.set_number(k, parse_int(v)),
                 Attr::Kv(k, v) => r.set_value(k, v),
                 Attr::Str(s) => {
                     if let Some(k) = POSITIONS.get(i) {
@@ -1145,6 +1165,32 @@ mod tests {
     }
 
     #[test]
+    fn a_sprite_pair_in_the_sprite_position_sets_it() {
+        let d = p(concat!(
+            "C4Container\nContainer(c, \"C\", \"Rust\", \"desc\", $sprite=\"img\")\n",
+            "Person(p, \"P\", \"d\", $sprite=\"img\")\n",
+            "Person(q, \"Q\", \"d\", \"img\")\n",
+            "Person(r, \"R\", \"d\", \"\")\n",
+        ));
+        let sprites: Vec<bool> = d.shapes.iter().map(|s| s.sprite).collect();
+        assert_eq!(sprites, [true, true, true, false]);
+    }
+
+    #[test]
+    fn rel_style_offsets_parse_any_pair() {
+        let d = p(concat!(
+            "C4Context\nPerson(a, \"A\")\nPerson(b, \"B\")\nRel(a, b, \"x\")\n",
+            "UpdateRelStyle(a, b, $textColor=\"blue\", $lineColor=\"red\")\n",
+            "UpdateRelStyle(a, b, $offsetX=\"10\", $offsetY=\"-20\", $lineColor=\"red\", $textColor=\"12px\")\n",
+        ));
+        let r = &d.rels[0];
+        assert_eq!(r.text_color.as_deref(), Some("12"));
+        assert_eq!(r.line_color, None);
+        assert_eq!(r.offset_x, Some(10.0));
+        assert_eq!(r.offset_y, Some(-20.0));
+    }
+
+    #[test]
     fn rejects_bad_input() {
         for src in [
             "C4Context\n",
@@ -1156,6 +1202,9 @@ mod tests {
             "C4Context\nPerson(a, \"A\")\ndirection LR\n",
             "C4Contexts\nPerson(a, \"A\")\n",
             "C4Context\nPerson\n",
+            "C4Context\nPerson(a, \"A\"",
+            "C4Context\nPerson(a, A",
+            "C4Context\nPerson(a, $label=\"A",
         ] {
             assert!(parse(src, src).is_err(), "{src:?}");
         }
