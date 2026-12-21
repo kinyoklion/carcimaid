@@ -51,6 +51,7 @@ mod pie;
 mod quadrant;
 mod radar;
 mod requirement;
+mod sankey;
 mod seq_defs;
 mod sequence;
 mod state;
@@ -102,6 +103,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Radar(r) => radar::to_svg(r, background),
         LaidOut::Pie(p) => pie::to_svg(p, background),
         LaidOut::Kanban(k) => kanban::to_svg(k, background),
+        LaidOut::Sankey(d) => sankey::to_svg(d, background),
     }
 }
 

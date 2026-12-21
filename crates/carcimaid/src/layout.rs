@@ -29,6 +29,7 @@ pub mod pie;
 pub mod quadrant;
 pub mod radar;
 pub mod requirement;
+pub mod sankey;
 pub mod sequence;
 pub mod skpath;
 pub mod state;
@@ -57,6 +58,7 @@ pub enum LaidOut {
     Radar(Box<radar::LaidOutRadar>),
     Pie(Box<pie::LaidOutPie>),
     Kanban(Box<kanban::LaidOutKanban>),
+    Sankey(Box<sankey::LaidOutSankey>),
 }
 
 /// A flowchart with concrete geometry.
@@ -219,6 +221,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Radar(r) => Ok(LaidOut::Radar(Box::new(radar::layout(r)))),
         Diagram::Pie(p) => Ok(LaidOut::Pie(Box::new(pie::layout(p)))),
         Diagram::Kanban(k) => Ok(LaidOut::Kanban(Box::new(kanban::layout(k)))),
+        Diagram::Sankey(d) => Ok(LaidOut::Sankey(Box::new(sankey::layout(d)?))),
     }
 }
 

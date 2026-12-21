@@ -45,7 +45,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/parser/src/language/pie/pie.langium`, with the bookkeeping of
     `pieDb.ts`), kanban boards
     (`packages/mermaid/src/diagrams/kanban/parser/kanban.jison`, with the
-    bookkeeping of `kanbanDb.ts`), and architecture
+    bookkeeping of `kanbanDb.ts`), sankey diagrams
+    (`packages/mermaid/src/diagrams/sankey/parser/sankey.jison`, with the
+    text preparation of `sankeyUtils.ts` and the bookkeeping of
+    `sankeyDB.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -95,7 +98,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/layout/kanban.rs`,
     `crates/carcimaid/src/render/kanban.rs`) are a port of
     `kanbanRenderer.ts` with the `kanbanSection` cluster and the
-    `kanbanItem` shape it draws.
+    `kanbanItem` shape it draws. The sankey layout and renderer
+    (`crates/carcimaid/src/layout/sankey.rs`,
+    `crates/carcimaid/src/render/sankey.rs`) are a port of
+    `sankeyRenderer.ts` and the sankey's `styles.js`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -226,6 +232,47 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+### d3-sankey — BSD-3-Clause — **ported**
+- Repository: <https://github.com/d3/d3-sankey>
+- License: BSD-3-Clause — `Copyright 2015, Mike Bostock`
+- The sankey layout (`crates/carcimaid/src/layout/sankey.rs`) is a port of
+  d3-sankey 0.12.3's `sankey()` generator (node values, depths and heights,
+  the `left`/`right`/`center`/`justify` alignments, the column relaxation
+  and collision resolution, link breadths) and of `sankeyLinkHorizontal()`,
+  which mermaid's sankey renderer uses. It also reimplements d3's
+  `scaleOrdinal` over `schemeTableau10` (see the d3 entry above).
+  BSD-3-Clause notice:
+
+```text
+Copyright 2015, Mike Bostock
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### cytoscape, cytoscape-cose-bilkent, cytoscape-fcose, cose-base and layout-base — MIT

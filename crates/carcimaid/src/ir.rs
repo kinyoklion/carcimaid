@@ -41,6 +41,8 @@ pub enum Diagram {
     Pie(PieChart),
     /// `kanban` boards.
     Kanban(Kanban),
+    /// `sankey` / `sankey-beta` diagrams.
+    Sankey(Sankey),
 }
 
 impl Diagram {
@@ -85,6 +87,11 @@ impl Diagram {
             Diagram::Kanban(k) => {
                 if !k.theme_explicit {
                     k.theme = theme;
+                }
+            }
+            Diagram::Sankey(d) => {
+                if !d.theme_explicit {
+                    d.theme = theme;
                 }
             }
         }
@@ -2431,6 +2438,87 @@ impl Default for KanbanConfig {
             ticket_base_url: String::new(),
             padding: 10.0,
             use_max_width: false,
+        }
+    }
+}
+
+/// A sankey diagram (`sankey` / `sankey-beta`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sankey {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The node ids, in the order they first appear.
+    pub nodes: Vec<String>,
+    /// The links in source order.
+    pub links: Vec<SankeyLink>,
+    pub config: SankeyConfig,
+}
+
+/// A link: `source,target,value`, the ends as indices into
+/// [`Sankey::nodes`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SankeyLink {
+    pub source: usize,
+    pub target: usize,
+    pub value: f64,
+}
+
+/// How d3-sankey assigns nodes to columns (`sankey.nodeAlignment`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SankeyAlign {
+    Left,
+    Right,
+    Center,
+    /// The default: sinks go to the last column.
+    #[default]
+    Justify,
+}
+
+/// `config.sankey`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SankeyConfig {
+    /// `sankey.width` (default 600).
+    pub width: f64,
+    /// `sankey.height` (default 400).
+    pub height: f64,
+    /// `sankey.linkColor`: `gradient` (the default), `source`, `target`,
+    /// or any CSS colour.
+    pub link_color: String,
+    pub node_alignment: SankeyAlign,
+    /// `sankey.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches.
+    pub use_max_width: bool,
+    /// `sankey.showValues` (default on).
+    pub show_values: bool,
+    pub prefix: String,
+    pub suffix: String,
+    /// `sankey.nodeWidth` (default 10).
+    pub node_width: f64,
+    /// `sankey.nodePadding` (default 12).
+    pub node_padding: f64,
+    /// `sankey.labelStyle: outlined` (the default is `legacy`).
+    pub outlined_labels: bool,
+    /// `sankey.nodeColors`, by node id.
+    pub node_colors: Vec<(String, String)>,
+}
+
+impl Default for SankeyConfig {
+    fn default() -> Self {
+        SankeyConfig {
+            width: 600.0,
+            height: 400.0,
+            link_color: "gradient".into(),
+            node_alignment: SankeyAlign::Justify,
+            use_max_width: false,
+            show_values: true,
+            prefix: String::new(),
+            suffix: String::new(),
+            node_width: 10.0,
+            node_padding: 12.0,
+            outlined_labels: false,
+            node_colors: Vec::new(),
         }
     }
 }

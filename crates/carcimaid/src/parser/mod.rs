@@ -21,6 +21,7 @@ pub mod pie;
 pub mod quadrant;
 pub mod radar;
 pub mod requirement;
+pub mod sankey;
 pub mod sequence;
 pub mod state;
 pub mod timeline;
@@ -182,6 +183,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h.starts_with("pie") => Ok(Diagram::Pie(pie::parse(&original, source)?)),
         // mermaid's detector is `/^\s*kanban/`.
         h if h.starts_with("kanban") => Ok(Diagram::Kanban(kanban::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*sankey(-beta)?/`; the grammar then
+        // wants `sankey` or `sankey-beta` and a line break.
+        h if h.starts_with("sankey") => Ok(Diagram::Sankey(sankey::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

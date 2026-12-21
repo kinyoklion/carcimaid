@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1278 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1307 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Eighteen types are implemented:
+ones). Nineteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -43,7 +43,8 @@ ones). Eighteen types are implemented:
 | radar     | 27  | 27  |
 | pie       | 27  | 26  |
 | kanban    | 34  | 34  |
-| **total compared** | 1234 | **863** |
+| sankey    | 39  | 35  |
+| **total compared** | 1269 | **898** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -53,9 +54,11 @@ One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass. The `pie/negative` case gives a slice a negative value,
-which mermaid rejects, so all 26 comparable pie charts pass.)
+which mermaid rejects, so all 26 comparable pie charts pass. Four sankey
+cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
+label and a `#…;` entity escape), so all 35 comparable ones pass.)
 
-The other 5 types (journey, sankey and c4 10 each, … down to zenuml 3) are
+The other 4 types (journey and c4 10 each, … down to zenuml 3) are
 harvested but not yet rendered.
 
 ## Flowchart
@@ -622,10 +625,37 @@ Remaining:
   sketches them with rough.js; its cards stay classic either way).
 - Icons are not drawn (mermaid only gives their label a background).
 
+## Sankey
+
+Done: a port of the `sankey.jison` grammar (`sankey` or `sankey-beta`, then
+`source,target,value` records: bare fields of printable ASCII, quoted ones
+that may hold commas, line breaks and `""`; anything else, such as a tab
+or a non-ASCII letter, is rejected as mermaid's lexer rejects it), the text
+preparation of `sankeyUtils.ts` (blank lines dropped), and `sankeyDB`
+(nodes in order of first use, ids trimmed and sanitised, values read with
+`parseFloat`) · d3-sankey 0.12.3's generator, kept in d3's arithmetic
+order: node values, depths and heights (circular links rejected), the four
+alignments, the even initial stacking, six relaxation passes with collision
+resolution, link breadths, and `sankeyLinkHorizontal` paths ·
+`sankeyRenderer.ts`: the `nodePadding` grown by 15 when values are shown,
+node colours from `nodeColors` or `scaleOrdinal(schemeTableau10)`,
+labels beside their node (by position, or by layer around the largest node
+for `labelStyle: outlined`, which draws each label twice), values rounded
+to two decimals with `prefix` and `suffix`, links coloured by gradient,
+source, target or a fixed colour, and the viewBox from the drawing's
+`getBBox()` in single precision (labels included, the `text-anchor: end`
+shift in 26.6 fixed point) · the sankey stylesheet in all five themes.
+Every sankey case in the corpus matches the oracle byte for byte.
+
+Remaining:
+
+- `themeVariables` overrides (`fontFamily`, `mainBkg`, `textColor`) are
+  not applied to the stylesheet.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **journey, sankey and
-c4 (10 cases each)**.
+By corpus size the highest-leverage next targets are **journey and c4 (10
+cases each)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

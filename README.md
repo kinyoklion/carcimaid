@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: eighteen diagram types render, the other 5 are corpus-only so far.
+Early but real: nineteen diagram types render, the other 4 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -270,6 +270,14 @@ Early but real: eighteen diagram types render, the other 5 are corpus-only so fa
   `kanban.ticketBaseUrl`, `kanban.sectionWidth`, comments, and the
   `mindmap` padding and `useMaxWidth` the kanban renderer reads, in all
   five themes. Every kanban case in the corpus matches the oracle.
+- **Sankey**: `sankey` and `sankey-beta` with CSV records (quoted fields
+  with commas, line breaks and `""` escapes; blank lines and comments),
+  laid out by a port of d3-sankey, and the `config.sankey` options
+  (`width`, `height`, `nodeAlignment`, `nodeWidth`, `nodePadding`,
+  `showValues` with `prefix` and `suffix`, `linkColor` as a gradient, the
+  source's or target's colour or any colour, `nodeColors`, `labelStyle:
+  outlined`, `useMaxWidth`), in all five themes. Every sankey diagram in
+  the corpus matches the oracle byte for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 
