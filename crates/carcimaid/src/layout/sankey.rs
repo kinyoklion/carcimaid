@@ -579,7 +579,6 @@ fn text_box(text: &str, x: f64, baseline: f64, end: bool) -> (f64, f64, f64, f64
         x
     };
     let (asc, desc) = crate::text::ascent_descent(FONT_SIZE);
-    let desc = desc + crate::text::descent_overflow(&shown, FONT_SIZE);
     (start + left, baseline - asc, width, asc + desc)
 }
 
@@ -709,26 +708,31 @@ pub fn layout(d: &Sankey) -> Result<LaidOutSankey> {
         })
         .collect();
 
-    // `setupGraphViewbox` with no padding: the drawing's bounds.
+    // `setupGraphViewbox` with no padding: the drawing's bounds. Chromium's
+    // `getBBox()` leaves out empty shapes: a rect without a positive width
+    // and height (NaN included), and a path whose data stops at a number
+    // it cannot read. An invalid length attribute reads as 0.
     let mut bbox = BBox::default();
     for n in &nodes {
-        // A `rect` of the node's size in a group translated to its corner.
-        bbox.add(
-            n.x0 as f32,
-            n.y0 as f32,
-            (n.x1 - n.x0) as f32,
-            (n.y1 - n.y0) as f32,
-        );
+        let (w, h) = ((n.x1 - n.x0) as f32, (n.y1 - n.y0) as f32);
+        if w > 0.0 && h > 0.0 {
+            // A `rect` of the node's size in a group translated to its corner.
+            bbox.add(n.x0 as f32, n.y0 as f32, w, h);
+        }
     }
+    let length = |v: f64| if v.is_finite() { v as f32 as f64 } else { 0.0 };
     let dy = if c.show_values { 0.0 } else { 0.35 * FONT_SIZE };
     for n in &nodes {
         let l = &n.label;
-        let baseline = l.y as f32 as f64 + dy;
-        let (x, y, w, h) = text_box(&l.text, l.x as f32 as f64, baseline, l.end);
+        let baseline = length(l.y) + dy;
+        let (x, y, w, h) = text_box(&l.text, length(l.x), baseline, l.end);
         bbox.add(x as f32, y as f32, w as f32, h as f32);
     }
     for l in &g.links {
         let (s, t) = (&g.nodes[l.source], &g.nodes[l.target]);
+        if ![s.x1, t.x0, l.y0, l.y1].iter().all(|v| v.is_finite()) {
+            continue;
+        }
         let (x0, x1) = (s.x1.min(t.x0), s.x1.max(t.x0));
         let (y0, y1) = (l.y0.min(l.y1), l.y0.max(l.y1));
         bbox.add_edges(x0, y0, x1, y1);

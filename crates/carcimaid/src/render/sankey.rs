@@ -222,6 +222,16 @@ mod tests {
     }
 
     #[test]
+    fn leaves_empty_shapes_out_of_the_view_box() {
+        let svg = render_to_svg("sankey\na,b,0\n").unwrap();
+        assert!(svg.contains(r#"width="568" "#), "{svg}");
+        assert!(
+            svg.contains(r#"height="16" viewBox="16 -13 568 16""#),
+            "{svg}"
+        );
+    }
+
+    #[test]
     fn rejects_circular_links() {
         assert!(render_to_svg("sankey\na,b,1\nb,a,1\n").is_err());
     }

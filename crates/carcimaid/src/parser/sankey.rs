@@ -304,7 +304,13 @@ pub fn parse(original: &str, source: &str) -> Result<Sankey> {
             "left" => SankeyAlign::Left,
             "right" => SankeyAlign::Right,
             "center" => SankeyAlign::Center,
-            _ => SankeyAlign::Justify,
+            "justify" => SankeyAlign::Justify,
+            // d3-sankey is handed `undefined` and the render fails.
+            other => {
+                return Err(Error::Parse(format!(
+                    "sankey: unknown nodeAlignment `{other}`"
+                )))
+            }
         };
     }
     if let Some(v) = get("labelStyle") {
@@ -397,5 +403,7 @@ mod tests {
             [("a".to_string(), "#fff".to_string())]
         );
         assert_eq!(d.theme, Theme::Dark);
+        let bad = "---\nconfig:\n  sankey:\n    nodeAlignment: foo\n---\nsankey\na,b,1";
+        assert!(crate::parser::parse(bad).is_err());
     }
 }

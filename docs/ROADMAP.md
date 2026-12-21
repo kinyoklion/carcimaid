@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1307 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1314 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). Nineteen types are implemented:
 
@@ -43,8 +43,8 @@ ones). Nineteen types are implemented:
 | radar     | 27  | 27  |
 | pie       | 27  | 26  |
 | kanban    | 34  | 34  |
-| sankey    | 39  | 35  |
-| **total compared** | 1269 | **898** |
+| sankey    | 46  | 41  |
+| **total compared** | 1275 | **904** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -54,9 +54,10 @@ One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass. The `pie/negative` case gives a slice a negative value,
-which mermaid rejects, so all 26 comparable pie charts pass. Four sankey
+which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
-label and a `#…;` entity escape), so all 35 comparable ones pass.)
+label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
+comparable ones pass.)
 
 The other 4 types (journey and c4 10 each, … down to zenuml 3) are
 harvested but not yet rendered.
@@ -631,7 +632,7 @@ Done: a port of the `sankey.jison` grammar (`sankey` or `sankey-beta`, then
 `source,target,value` records: bare fields of printable ASCII, quoted ones
 that may hold commas, line breaks and `""`; anything else, such as a tab
 or a non-ASCII letter, is rejected as mermaid's lexer rejects it), the text
-preparation of `sankeyUtils.ts` (blank lines dropped), and `sankeyDB`
+preparation of `sankeyUtils.ts` (blank lines dropped), an unknown `nodeAlignment` rejected, and `sankeyDB`
 (nodes in order of first use, ids trimmed and sanitised, values read with
 `parseFloat`) · d3-sankey 0.12.3's generator, kept in d3's arithmetic
 order: node values, depths and heights (circular links rejected), the four
@@ -644,7 +645,9 @@ for `labelStyle: outlined`, which draws each label twice), values rounded
 to two decimals with `prefix` and `suffix`, links coloured by gradient,
 source, target or a fixed colour, and the viewBox from the drawing's
 `getBBox()` in single precision (labels included, the `text-anchor: end`
-shift in 26.6 fixed point) · the sankey stylesheet in all five themes.
+shift in 26.6 fixed point; empty rects and paths with NaN coordinates left
+out, as Chromium leaves them out, so zero, NaN and infinite values and
+`nodeWidth: 0` size the drawing as mermaid does) · the sankey stylesheet in all five themes.
 Every sankey case in the corpus matches the oracle byte for byte.
 
 Remaining:
