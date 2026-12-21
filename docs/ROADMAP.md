@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1341 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1362 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Twenty types are implemented:
+ones). Twenty-one types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -45,7 +45,8 @@ ones). Twenty types are implemented:
 | kanban    | 34  | 34  |
 | sankey    | 46  | 41  |
 | journey   | 37  | 37  |
-| **total compared** | 1312 | **941** |
+| c4        | 31  | 31  |
+| **total compared** | 1343 | **972** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -60,7 +61,7 @@ cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
 comparable ones pass.)
 
-The other 3 types (c4 with 10 cases, … down to zenuml 3) are harvested
+The other 2 types (packet with 9 cases and zenuml with 3) are harvested
 but not yet rendered.
 
 ## Flowchart
@@ -684,9 +685,46 @@ Remaining:
 - `themeVariables` overrides (`fillType0`…, `actor0`…, `faceColor`) are
   not applied to the stylesheet.
 
+## C4
+
+Done: a port of the `c4Diagram.jison` lexer (first-match rules, keywords
+as whole words, each keyword's state and the attribute states: quoted
+strings, `$key="value"` pairs, and bare text that runs to the next comma,
+past a `)` and across lines as mermaid's does) and grammar, and `c4Db`
+(elements, boundaries and relationships updated in place when redeclared,
+a pair setting the field it names, the boundary types `Enterprise_`,
+`System_` and `Container_Boundary` splice in, `UpdateElementStyle`,
+`UpdateRelStyle` with `parseInt` offsets, `UpdateLayoutConfig`, `accTitle`
+setting the title) · `c4Renderer.js`: the row-filling `Bounds` (the
+outermost boundaries share the screen's 800px, and the row count carries
+over between sibling boundaries, as mermaid's does), the text of elements
+and boundaries measured as `calculateTextDimensions` measures it and
+wrapped as `wrapLabel` wraps it, the edge points of each relationship, and
+`C4Dynamic`'s numbering · `svgDraw.js`: boxes, databases and queues, the
+`«kind»` line, the person images, boundaries (dashed) and deployment nodes
+(solid), relationships (a line, then quadratic curves) with their labels,
+in the `tspan`, `fo` and `old` placements, and the icon symbols and
+markers · the title and the viewBox, the `config.c4` options, and the C4
+stylesheet in all five themes. Every C4 diagram in the corpus matches the
+oracle structurally, 26 of the 31 byte for byte.
+
+Text is measured in Open Sans (vendored; the oracle's image installs it),
+with its fractional advances. Chromium's advances for a few glyphs (`w`,
+`y`, `r`) run a hundredth of a pixel or so past the font's, so some labels
+come out a pixel narrower than mermaid's; that is the difference in the
+other five cases.
+
+Remaining:
+
+- Element and relationship fields mermaid reads only to crash on (a
+  `$techn` passed to `UpdateElementStyle`, a relationship whose ends are
+  boundaries) are ignored or reported as errors rather than reproduced.
+- Sprites, tags, links and legends are parsed but not drawn, as in mermaid
+  (a sprite only reserves room for an image).
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **c4 (10 cases)**.
+By corpus size the highest-leverage next target is **packet (9 cases)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

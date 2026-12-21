@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: twenty diagram types render, the other 3 are corpus-only so far.
+Early but real: twenty-one diagram types render, the other 2 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -287,6 +287,21 @@ Early but real: twenty diagram types render, the other 3 are corpus-only so far.
   or `old`, `taskFontSize`, `taskFontFamily`, the title's colour, size and
   font, `useMaxWidth`), in all five themes. Every journey in the corpus
   matches the oracle byte for byte.
+- **C4**: `C4Context`, `C4Container`, `C4Component`, `C4Dynamic` and
+  `C4Deployment` with every element kind (people, systems, containers and
+  components, external or not, as boxes, databases or queues), boundaries
+  (`Boundary`, `Enterprise_Boundary`, `System_Boundary`,
+  `Container_Boundary`) and deployment nodes (`Deployment_Node`, `Node`,
+  `Node_L`, `Node_R`), nested at any depth, relationships (`Rel`, `BiRel`,
+  `Rel_U`/`D`/`L`/`R` and their long spellings, `Rel_Back`, `RelIndex`,
+  numbered in dynamic diagrams), `$key="value"` attributes,
+  `UpdateElementStyle`, `UpdateRelStyle` and `UpdateLayoutConfig`, titles,
+  accessibility text, `<br>` breaks, wrapping (`wrap: true`) and the
+  `config.c4` options (margins, padding, sizes, the fonts and colours of
+  each kind, `textPlacement` as `tspan`, `fo` or `old`, `useMaxWidth`), in
+  all five themes. Text is measured in Open Sans, which the oracle's image
+  installs. Every C4 diagram in the corpus matches the oracle; 26 of the 31
+  match byte for byte, and the rest differ by a pixel in a label's width.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

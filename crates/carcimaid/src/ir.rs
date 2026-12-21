@@ -45,6 +45,9 @@ pub enum Diagram {
     Sankey(Sankey),
     /// `journey` diagrams (user journeys).
     Journey(Journey),
+    /// C4 diagrams (`C4Context`, `C4Container`, `C4Component`, `C4Dynamic`,
+    /// `C4Deployment`).
+    C4(C4Diagram),
 }
 
 impl Diagram {
@@ -99,6 +102,11 @@ impl Diagram {
             Diagram::Journey(j) => {
                 if !j.theme_explicit {
                     j.theme = theme;
+                }
+            }
+            Diagram::C4(c) => {
+                if !c.theme_explicit {
+                    c.theme = theme;
                 }
             }
         }
@@ -2613,6 +2621,191 @@ impl Default for JourneyConfig {
             title_font_family: r#""trebuchet ms", verdana, arial, sans-serif"#.into(),
             title_font_size: "4ex".into(),
             use_max_width: false,
+        }
+    }
+}
+
+/// A C4 diagram, as mermaid's `c4Db` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct C4Diagram {
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The header keyword: `C4Context`, `C4Container`, `C4Component`,
+    /// `C4Dynamic` or `C4Deployment`.
+    pub c4_type: String,
+    /// The title (`title` or `accTitle`, whichever came last), sanitised.
+    pub title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// The elements, in the order first declared.
+    pub shapes: Vec<C4Shape>,
+    /// The boundaries, in the order first declared, the implicit `global`
+    /// one first.
+    pub boundaries: Vec<C4Boundary>,
+    /// The relationships, in the order first declared.
+    pub rels: Vec<C4Rel>,
+    /// `UpdateLayoutConfig`'s shapes per row (4 by default).
+    pub shape_in_row: f64,
+    /// `UpdateLayoutConfig`'s boundaries per row (2 by default).
+    pub boundary_in_row: f64,
+    pub config: C4Config,
+}
+
+/// A person, system, container or component.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct C4Shape {
+    pub alias: String,
+    /// Its kind: `person`, `external_system_db`, `container_queue`, ….
+    pub type_c4_shape: String,
+    pub label: String,
+    /// The technology (containers and components); `None` when never set.
+    pub techn: Option<String>,
+    pub descr: Option<String>,
+    /// A `$type` set on it.
+    pub type_: Option<String>,
+    /// Whether it has a sprite (which only reserves room for an image).
+    pub sprite: bool,
+    pub bg_color: Option<String>,
+    pub font_color: Option<String>,
+    pub border_color: Option<String>,
+    /// The alias of the boundary it was declared in.
+    pub parent_boundary: String,
+    /// Whether its text may wrap (the top-level `wrap` setting).
+    pub wrap: bool,
+}
+
+/// A boundary (`Boundary`, `Enterprise_Boundary`, `System_Boundary`,
+/// `Container_Boundary`) or deployment node.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct C4Boundary {
+    pub alias: String,
+    pub label: String,
+    pub type_: Option<String>,
+    pub descr: Option<String>,
+    /// `node`, `nodeL` or `nodeR` for a deployment node.
+    pub node_type: Option<String>,
+    pub sprite: bool,
+    pub bg_color: Option<String>,
+    pub font_color: Option<String>,
+    pub border_color: Option<String>,
+    pub parent_boundary: String,
+    pub wrap: bool,
+}
+
+/// A relationship between two elements.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct C4Rel {
+    /// `rel`, `birel`, `rel_u`, `rel_d`, `rel_l`, `rel_r` or `rel_b`.
+    pub type_: String,
+    pub from: String,
+    pub to: String,
+    pub label: String,
+    pub techn: Option<String>,
+    pub descr: Option<String>,
+    pub text_color: Option<String>,
+    pub line_color: Option<String>,
+    /// `parseInt` of the offsets `UpdateRelStyle` gave (`NaN` kept).
+    pub offset_x: Option<f64>,
+    pub offset_y: Option<f64>,
+    pub wrap: bool,
+}
+
+/// A font of the C4 configuration (`<type>FontFamily`, `…FontSize`,
+/// `…FontWeight`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct C4Font {
+    pub family: String,
+    pub size: f64,
+    pub weight: String,
+}
+
+/// How C4 labels are drawn (`c4.textPlacement`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum C4TextPlacement {
+    /// The default: a `<text>` per `<br>`-separated line.
+    #[default]
+    Tspan,
+    /// `fo`: a `foreignObject` with the `<text>`s as fallback in a `switch`.
+    Fo,
+    /// `old`: one `<text>`.
+    Old,
+}
+
+/// mermaid's `C4DiagramConfig`, as far as the renderer reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct C4Config {
+    pub diagram_margin_x: f64,
+    pub diagram_margin_y: f64,
+    pub c4_shape_margin: f64,
+    pub c4_shape_padding: f64,
+    pub width: f64,
+    pub height: f64,
+    pub next_line_padding_x: f64,
+    /// `c4.wrap`: whether elements that may wrap do.
+    pub wrap: bool,
+    pub text_placement: C4TextPlacement,
+    /// `c4.useMaxWidth`. Off by default, as in the configuration carcimaid
+    /// matches (mermaid's own default is on).
+    pub use_max_width: bool,
+    /// The fonts by name: each element kind, `boundary` and `message`.
+    pub fonts: std::collections::BTreeMap<String, C4Font>,
+    /// The fill and border colours of each element kind.
+    pub colors: std::collections::BTreeMap<String, (String, String)>,
+}
+
+/// The C4 element kinds, with their default fill and border colours.
+pub const C4_SHAPE_TYPES: [(&str, &str, &str); 20] = [
+    ("person", "#08427B", "#073B6F"),
+    ("external_person", "#686868", "#8A8A8A"),
+    ("system", "#1168BD", "#3C7FC0"),
+    ("system_db", "#1168BD", "#3C7FC0"),
+    ("system_queue", "#1168BD", "#3C7FC0"),
+    ("external_system", "#999999", "#8A8A8A"),
+    ("external_system_db", "#999999", "#8A8A8A"),
+    ("external_system_queue", "#999999", "#8A8A8A"),
+    ("container", "#438DD5", "#3C7FC0"),
+    ("container_db", "#438DD5", "#3C7FC0"),
+    ("container_queue", "#438DD5", "#3C7FC0"),
+    ("external_container", "#B3B3B3", "#A6A6A6"),
+    ("external_container_db", "#B3B3B3", "#A6A6A6"),
+    ("external_container_queue", "#B3B3B3", "#A6A6A6"),
+    ("component", "#85BBF0", "#78A8D8"),
+    ("component_db", "#85BBF0", "#78A8D8"),
+    ("component_queue", "#85BBF0", "#78A8D8"),
+    ("external_component", "#CCCCCC", "#BFBFBF"),
+    ("external_component_db", "#CCCCCC", "#BFBFBF"),
+    ("external_component_queue", "#CCCCCC", "#BFBFBF"),
+];
+
+impl Default for C4Config {
+    fn default() -> Self {
+        let mut fonts = std::collections::BTreeMap::new();
+        let mut colors = std::collections::BTreeMap::new();
+        let font = |size: f64| C4Font {
+            family: r#""Open Sans", sans-serif"#.into(),
+            size,
+            weight: "normal".into(),
+        };
+        for (name, bg, border) in C4_SHAPE_TYPES {
+            fonts.insert(name.to_string(), font(14.0));
+            colors.insert(name.to_string(), (bg.to_string(), border.to_string()));
+        }
+        // Not element kinds, but fonts of the configuration all the same.
+        fonts.insert("boundary".to_string(), font(14.0));
+        fonts.insert("message".to_string(), font(12.0));
+        C4Config {
+            diagram_margin_x: 50.0,
+            diagram_margin_y: 10.0,
+            c4_shape_margin: 50.0,
+            c4_shape_padding: 20.0,
+            width: 216.0,
+            height: 60.0,
+            next_line_padding_x: 0.0,
+            wrap: true,
+            text_placement: C4TextPlacement::Tspan,
+            use_max_width: false,
+            fonts,
+            colors,
         }
     }
 }

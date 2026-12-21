@@ -1,0 +1,10 @@
+C4Context
+System_Boundary(b, "Styled boundary") {
+  System(s, "S", "styled")
+}
+Person(p, "P")
+Rel(p, s, "Uses")
+UpdateElementStyle(b, $bgColor="#eeeeee", $borderColor="green", $fontColor="blue")
+UpdateElementStyle(s, "orange", "black", "purple")
+UpdateElementStyle(p, $sprite="person2")
+UpdateRelStyle(p, s, "green", "orange", "20", "-15")

@@ -1,0 +1,15 @@
+C4Deployment
+title Deployment
+Deployment_Node(n1, "Data center", "Linux", "The main one") {
+  Node_L(n2, "Left node", "VM") {
+    Container(app, "App", "Rust")
+  }
+  Node_R(n3, "Right node") {
+    ContainerDb(db, "DB", "Postgres", "Stores data")
+  }
+}
+Node(n4, "Edge") {
+  Container(cdn, "CDN", "Varnish")
+}
+Rel(cdn, app, "Forwards to", "HTTPS")
+Rel_R(app, db, "Reads")

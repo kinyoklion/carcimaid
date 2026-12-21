@@ -1,0 +1,11 @@
+C4Dynamic
+title Dynamic diagram
+ContainerDb(db, "Database", "SQL", "Stores users")
+Container(spa, "Single-Page App", "Angular")
+Container_Boundary(api, "API") {
+  Component(sign, "Sign In", "Spring")
+  Component(sec, "Security", "Spring Bean")
+}
+RelIndex(1, spa, sign, "Submits credentials", "JSON/HTTPS")
+Rel(sign, sec, "Calls isAuthenticated()")
+Rel(sec, db, "select * from users", "JDBC")

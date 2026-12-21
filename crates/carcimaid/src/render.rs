@@ -39,6 +39,7 @@
 
 mod architecture;
 mod block;
+mod c4;
 pub(crate) mod class;
 mod class_markers;
 mod er;
@@ -106,6 +107,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Kanban(k) => kanban::to_svg(k, background),
         LaidOut::Sankey(d) => sankey::to_svg(d, background),
         LaidOut::Journey(j) => journey::to_svg(j, background),
+        LaidOut::C4(c) => c4::to_svg(c, background),
     }
 }
 

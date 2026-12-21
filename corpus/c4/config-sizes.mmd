@@ -1,0 +1,22 @@
+---
+config:
+  c4:
+    diagramMarginX: 20
+    diagramMarginY: 30
+    c4ShapeMargin: 30
+    c4ShapePadding: 10
+    width: 150
+    height: 80
+    personFontSize: 12
+    boundaryFontSize: 18
+    messageFontSize: 14
+    person_bg_color: "#123456"
+    system_border_color: "#ff0000"
+---
+C4Context
+title Sized
+Enterprise_Boundary(e, "Enterprise") {
+  Person(a, "Person A", "Some description")
+  System(s, "System S", "Another description")
+}
+Rel(a, s, "Uses", "HTTPS")

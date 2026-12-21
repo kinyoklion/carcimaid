@@ -16,6 +16,7 @@ use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
 pub mod architecture;
 pub mod block;
+pub mod c4;
 pub mod class;
 pub mod cose;
 pub mod elk;
@@ -61,6 +62,7 @@ pub enum LaidOut {
     Kanban(Box<kanban::LaidOutKanban>),
     Sankey(Box<sankey::LaidOutSankey>),
     Journey(Box<journey::LaidOutJourney>),
+    C4(Box<c4::LaidOutC4>),
 }
 
 /// A flowchart with concrete geometry.
@@ -225,6 +227,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Kanban(k) => Ok(LaidOut::Kanban(Box::new(kanban::layout(k)))),
         Diagram::Sankey(d) => Ok(LaidOut::Sankey(Box::new(sankey::layout(d)?))),
         Diagram::Journey(j) => Ok(LaidOut::Journey(Box::new(journey::layout(j)))),
+        Diagram::C4(c) => Ok(LaidOut::C4(Box::new(c4::layout(c)?))),
     }
 }
 

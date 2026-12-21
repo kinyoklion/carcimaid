@@ -50,7 +50,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     text preparation of `sankeyUtils.ts` and the bookkeeping of
     `sankeyDB.ts`), user journeys
     (`packages/mermaid/src/diagrams/user-journey/parser/journey.jison`, with
-    the bookkeeping of `journeyDb.js`), and architecture
+    the bookkeeping of `journeyDb.js`), C4 diagrams
+    (`packages/mermaid/src/diagrams/c4/parser/c4Diagram.jison`, with the
+    bookkeeping of `c4Db.js`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -106,7 +108,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     `sankeyRenderer.ts` and the sankey's `styles.js`. The user journey
     layout and renderer (`crates/carcimaid/src/layout/journey.rs`,
     `crates/carcimaid/src/render/journey.rs`) are a port of
-    `journeyRenderer.ts` and its `svgDraw.js`.
+    `journeyRenderer.ts` and its `svgDraw.js`. The C4 layout and renderer
+    (`crates/carcimaid/src/layout/c4.rs`, `crates/carcimaid/src/render/c4.rs`)
+    are a port of `c4Renderer.js` and its `svgDraw.js`, with the text
+    measuring and wrapping of `utils.ts` (`calculateTextDimensions`,
+    `wrapLabel`, `breakString`).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -122,7 +128,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's
     arrowhead markers (`crates/carcimaid/src/render/block.rs`) and the
     requirement markers (`crates/carcimaid/src/render/requirement.rs`) are
-    reproduced verbatim.
+    reproduced verbatim, as are the C4 diagram's person images, icon symbols
+    (`crates/carcimaid/resources/c4/database-icon.txt`) and markers
+    (`crates/carcimaid/src/render/c4.rs`) and its stylesheets
+    (`crates/carcimaid/resources/c4/*.css`, captured from the oracle).
   - **Corpus**: diagram source text harvested from mermaid's `cypress/` specs
     and `demos/` is vendored under `corpus/` with attribution — see
     `corpus/ATTRIBUTION.md`.
@@ -365,6 +374,18 @@ SOFTWARE.
   mermaid's. See `crates/carcimaid/src/text.rs`.
 - `DejaVuSans-Bold.ttf` (same license, same upstream release) measures the
   bold (`font-weight: bolder`) class-diagram titles.
+
+### Open Sans — SIL Open Font License 1.1
+- Upstream: <https://github.com/googlefonts/opensans> (version 3.000, the
+  build Alpine packages as `font-opensans`).
+- License: SIL Open Font License, Version 1.1; copyright 2020 The Open Sans
+  Project Authors. Full text vendored at
+  `crates/carcimaid/resources/OpenSans-LICENSE.txt`.
+- Why we ship it: C4 diagrams ask for `"Open Sans", sans-serif`, and the
+  mermaid CLI's image installs Open Sans, so its Chromium measures and draws
+  C4 text in it. carcimaid measures C4 text with the same font files
+  (`crates/carcimaid/resources/OpenSans-Regular.ttf` and
+  `OpenSans-Bold.ttf`), unmodified. See `crates/carcimaid/src/text.rs`.
 
 ### warpdotdev/mermaid-to-svg — MIT
 - Repository: <https://github.com/warpdotdev/mermaid-to-svg>

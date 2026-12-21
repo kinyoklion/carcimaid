@@ -1,0 +1,16 @@
+C4Context
+Person(a, "Alpha")
+Person(b, "Bravo")
+Person(c, "Charlie")
+Person(d, "Delta")
+Person(e, "Echo")
+Boundary(b1, "One") {
+  System(s1, "S1")
+}
+Boundary(b2, "Two") {
+  System(s2, "S2")
+}
+Boundary(b3, "Three", "custom") {
+  System(s3, "S3")
+}
+UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="3")

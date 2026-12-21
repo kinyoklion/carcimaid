@@ -9,6 +9,7 @@ use crate::{Error, Result};
 
 pub mod architecture;
 pub mod block;
+pub mod c4;
 pub mod class;
 mod config;
 pub mod er;
@@ -189,6 +190,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h.starts_with("sankey") => Ok(Diagram::Sankey(sankey::parse(&original, source)?)),
         // mermaid's detector is `/^\s*journey/`.
         h if h.starts_with("journey") => Ok(Diagram::Journey(journey::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*C4Context|C4Container|C4Component|C4Dynamic|C4Deployment/`;
+        // the grammar then wants the keyword as a whole word.
+        h if h.starts_with("C4") => Ok(Diagram::C4(c4::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

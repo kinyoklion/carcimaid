@@ -41,7 +41,7 @@ const FROWN: &str = "M-7.5,0A7.5,7.5,0,1,1,7.5,0L6.818,0A6.818,6.818,0,1,0,-6.81
 /// A CSS `font-family` list as Chromium serialises it: a family that is
 /// one identifier is written bare, any other quoted (a generic family keeps
 /// the quotes it was written with).
-fn font_family(list: &str) -> String {
+pub(super) fn font_family(list: &str) -> String {
     let identifier = |w: &str| {
         let mut cs = w.chars();
         cs.next()
@@ -70,7 +70,7 @@ fn font_family(list: &str) -> String {
 }
 
 /// The CSS value d3's `style('font-size', v)` leaves: a number gains `px`.
-fn font_size_css(v: &str) -> String {
+pub(super) fn font_size_css(v: &str) -> String {
     match v.trim().parse::<f64>() {
         Ok(n) => format!("{}px", js_num(n)),
         Err(_) => v.trim().to_string(),

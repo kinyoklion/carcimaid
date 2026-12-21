@@ -27,6 +27,26 @@ fn bold_face() -> &'static Face<'static> {
     FACE.get_or_init(|| Face::parse(FONT_BOLD, 0).expect("vendored DejaVuSans-Bold.ttf is valid"))
 }
 
+/// Open Sans, which the oracle's image installs: C4 diagrams ask for
+/// `"Open Sans", sans-serif`, and get it.
+const OPEN_SANS: &[u8] = include_bytes!("../resources/OpenSans-Regular.ttf");
+/// Its bold face.
+const OPEN_SANS_BOLD: &[u8] = include_bytes!("../resources/OpenSans-Bold.ttf");
+
+fn open_sans_face(bold: bool) -> &'static Face<'static> {
+    static REGULAR: OnceLock<Face<'static>> = OnceLock::new();
+    static BOLD: OnceLock<Face<'static>> = OnceLock::new();
+    if bold {
+        BOLD.get_or_init(|| {
+            Face::parse(OPEN_SANS_BOLD, 0).expect("vendored OpenSans-Bold.ttf is valid")
+        })
+    } else {
+        REGULAR.get_or_init(|| {
+            Face::parse(OPEN_SANS, 0).expect("vendored OpenSans-Regular.ttf is valid")
+        })
+    }
+}
+
 /// A ligature: the glyphs it replaces and the glyph it becomes.
 type Ligature = (Vec<ttf_parser::GlyphId>, ttf_parser::GlyphId);
 
@@ -37,8 +57,14 @@ type Ligature = (Vec<ttf_parser::GlyphId>, ttf_parser::GlyphId);
 fn ligatures(face: &'static Face<'static>) -> &'static [Ligature] {
     static REGULAR: OnceLock<Vec<Ligature>> = OnceLock::new();
     static BOLD: OnceLock<Vec<Ligature>> = OnceLock::new();
+    static OPEN: OnceLock<Vec<Ligature>> = OnceLock::new();
+    static OPEN_BOLD: OnceLock<Vec<Ligature>> = OnceLock::new();
     let cell = if std::ptr::eq(face, bold_face()) {
         &BOLD
+    } else if std::ptr::eq(face, open_sans_face(false)) {
+        &OPEN
+    } else if std::ptr::eq(face, open_sans_face(true)) {
+        &OPEN_BOLD
     } else {
         &REGULAR
     };
@@ -287,6 +313,28 @@ fn kerning(face: &Face<'static>, left: ttf_parser::GlyphId, right: ttf_parser::G
         .filter(|s| s.horizontal && !s.variable)
         .filter_map(|s| s.glyphs_kerning(left, right))
         .sum()
+}
+
+/// The `getBBox()` width of `text` in Open Sans at `font_size` (bold when
+/// `bold`), as mermaid's `calculateTextDimensions` reads it.
+///
+/// Unlike DejaVu Sans (see [`measure_width_hinted`]), Open Sans keeps its
+/// fractional advances there (it is hinted by ttfautohint, whose light
+/// hinting leaves them alone); the ink at the ends counts as in
+/// [`measure_width`]. Fitted against 114 widths the oracle reports, this
+/// misses 6, each by a pixel: Chromium's advances for a few glyphs (`w`,
+/// `y`, `r`) run a hundredth of a pixel or so past the font's.
+pub fn open_sans_width(text: &str, font_size: f64, bold: bool) -> f64 {
+    measure(open_sans_face(bold), text, font_size, false)
+}
+
+/// The `getBBox()` height of a row of Open Sans text at `font_size`: the
+/// font's ascent and descent, each rounded to a whole pixel (17 + 5 = 22px
+/// at 16px).
+pub fn open_sans_row_height(font_size: f64, bold: bool) -> f64 {
+    let face = open_sans_face(bold);
+    let scale = font_size / face.units_per_em() as f64;
+    (face.ascender() as f64 * scale).round() + (-(face.descender() as f64) * scale).round()
 }
 
 /// mermaid's default flowchart label wrapping width (config `wrappingWidth`).
@@ -657,4 +705,35 @@ pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
         .filter_map(|g| face.glyph_bounding_box(g))
         .map(|b| ((-(b.y_min as f64) * scale + 0.5).ceil() - descent).max(0.0))
         .fold(0.0, f64::max)
+}
+
+#[cfg(test)]
+mod open_sans_tests {
+    use super::*;
+
+    #[test]
+    fn open_sans_measures_like_the_oracle() {
+        // Widths the oracle's C4 diagrams imply, once rounded.
+        for (t, size, w) in [
+            ("«person»", 12.0, 51.0),
+            ("«external_system»", 12.0, 103.0),
+            ("Uses", 12.0, 27.0),
+            ("«system»", 12.0, 52.0),
+            (
+                "A customer of the bank, with personal bank accounts.",
+                14.0,
+                350.0,
+            ),
+            (
+                "The internal Microsoft Exchange e-mail system.",
+                14.0,
+                307.0,
+            ),
+        ] {
+            assert_eq!(open_sans_width(t, size, false).round(), w, "{t:?}");
+        }
+        assert_eq!(open_sans_row_height(16.0, true), 22.0);
+        assert_eq!(open_sans_row_height(14.0, false), 19.0);
+        assert_eq!(open_sans_row_height(12.0, false), 17.0);
+    }
 }
