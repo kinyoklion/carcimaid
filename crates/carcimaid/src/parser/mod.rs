@@ -15,6 +15,7 @@ pub mod er;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
+pub mod journey;
 pub mod kanban;
 pub mod mindmap;
 pub mod pie;
@@ -186,6 +187,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*sankey(-beta)?/`; the grammar then
         // wants `sankey` or `sankey-beta` and a line break.
         h if h.starts_with("sankey") => Ok(Diagram::Sankey(sankey::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*journey/`.
+        h if h.starts_with("journey") => Ok(Diagram::Journey(journey::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

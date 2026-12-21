@@ -44,6 +44,7 @@ mod class_markers;
 mod er;
 mod gantt;
 mod git;
+mod journey;
 mod kanban;
 mod markers;
 mod mindmap;
@@ -104,6 +105,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Pie(p) => pie::to_svg(p, background),
         LaidOut::Kanban(k) => kanban::to_svg(k, background),
         LaidOut::Sankey(d) => sankey::to_svg(d, background),
+        LaidOut::Journey(j) => journey::to_svg(j, background),
     }
 }
 

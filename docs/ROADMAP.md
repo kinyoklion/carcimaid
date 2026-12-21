@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1314 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1340 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Nineteen types are implemented:
+ones). Twenty types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -44,7 +44,8 @@ ones). Nineteen types are implemented:
 | pie       | 27  | 26  |
 | kanban    | 34  | 34  |
 | sankey    | 46  | 41  |
-| **total compared** | 1275 | **904** |
+| journey   | 36  | 36  |
+| **total compared** | 1311 | **940** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -59,8 +60,8 @@ cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
 comparable ones pass.)
 
-The other 4 types (journey and c4 10 each, … down to zenuml 3) are
-harvested but not yet rendered.
+The other 3 types (c4 with 10 cases, … down to zenuml 3) are harvested
+but not yet rendered.
 
 ## Flowchart
 
@@ -655,10 +656,37 @@ Remaining:
 - `themeVariables` overrides (`fontFamily`, `mainBkg`, `textColor`) are
   not applied to the stylesheet.
 
+## User journey
+
+Done: a port of the `journey.jison` lexer (first-match rules, the
+case-insensitive keywords, task names up to the next `:` and task data up
+to the next `#` or `;`, comments, the accessibility states) and grammar,
+and `journeyDb` (scores read with `Number()`, people split on commas and
+trimmed, the actors sorted as JavaScript sorts strings) · the frontmatter
+title, sanitised like the `title` statement · `journeyRenderer.ts` and
+`svgDraw.js`: the actor legend, with names wider than `maxLabelWidth`
+wrapped at spaces and over-long words broken with a hyphen (measured as
+Chromium's `getBoundingClientRect()` reports 16px text), and the left
+margin grown by the widest legend row past half of it · a section box over
+each run of tasks in the same section, with the fills read when mermaid's
+renderer module loads (so `sectionFills` never reaches it) · task lines,
+faces (smile above 3, frown below, a flat mouth otherwise, `NaN`
+included), boxes, people and labels in the `fo`, `tspan` and `old`
+placements, `<br>` splitting the `tspan` lines · the title, the activity
+line, the bounds and the viewBox, and the `config.journey` options · the
+journey stylesheet in all five themes. Every journey in the corpus matches
+the oracle byte for byte.
+
+Remaining:
+
+- `actorColours` and other list-valued options are not read (the
+  configuration reader takes scalars only).
+- `themeVariables` overrides (`fillType0`…, `actor0`…, `faceColor`) are
+  not applied to the stylesheet.
+
 ## Next diagram types
 
-By corpus size the highest-leverage next targets are **journey and c4 (10
-cases each)**.
+By corpus size the highest-leverage next target is **c4 (10 cases)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).

@@ -43,6 +43,8 @@ pub enum Diagram {
     Kanban(Kanban),
     /// `sankey` / `sankey-beta` diagrams.
     Sankey(Sankey),
+    /// `journey` diagrams (user journeys).
+    Journey(Journey),
 }
 
 impl Diagram {
@@ -92,6 +94,11 @@ impl Diagram {
             Diagram::Sankey(d) => {
                 if !d.theme_explicit {
                     d.theme = theme;
+                }
+            }
+            Diagram::Journey(j) => {
+                if !j.theme_explicit {
+                    j.theme = theme;
                 }
             }
         }
@@ -2519,6 +2526,93 @@ impl Default for SankeyConfig {
             node_padding: 12.0,
             outlined_labels: false,
             node_colors: Vec::new(),
+        }
+    }
+}
+
+/// A user journey, as mermaid's `journeyDb` holds it once parsed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Journey {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// The title (`title` statement, else the frontmatter's), sanitised.
+    pub title: Option<String>,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// The tasks, in source order.
+    pub tasks: Vec<JourneyTask>,
+    pub config: JourneyConfig,
+}
+
+/// A task: `name: score: person, person`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct JourneyTask {
+    /// The section it was written under (`""` before the first section).
+    pub section: String,
+    /// Its text, as the lexer read it (trailing spaces included).
+    pub task: String,
+    /// `Number()` of the score field: `NaN` when it is not a number.
+    pub score: f64,
+    /// The people, trimmed, in the order written (repeats kept).
+    pub people: Vec<String>,
+}
+
+/// How task and section labels are drawn (`journey.textPlacement`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum JourneyTextPlacement {
+    /// The default: a `foreignObject` with a `<text>` fallback in a `switch`.
+    #[default]
+    Fo,
+    /// `<text>` elements with a `tspan` per `<br>`-separated line.
+    Tspan,
+    /// `old`: one `<text>`, without line breaks.
+    Old,
+}
+
+/// mermaid's `JourneyDiagramConfig`, as far as the renderer reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JourneyConfig {
+    pub diagram_margin_x: f64,
+    pub diagram_margin_y: f64,
+    pub left_margin: f64,
+    pub max_label_width: f64,
+    /// The width and height of the task and section boxes.
+    pub width: f64,
+    pub height: f64,
+    pub task_margin: f64,
+    pub box_text_margin: f64,
+    /// `taskFontSize` as written: a number, or a CSS size string.
+    pub task_font_size: String,
+    pub task_font_family: String,
+    pub text_placement: JourneyTextPlacement,
+    pub title_color: String,
+    pub title_font_family: String,
+    pub title_font_size: String,
+    /// `journey.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+impl Default for JourneyConfig {
+    fn default() -> Self {
+        JourneyConfig {
+            diagram_margin_x: 50.0,
+            diagram_margin_y: 10.0,
+            left_margin: 150.0,
+            max_label_width: 360.0,
+            width: 150.0,
+            height: 50.0,
+            task_margin: 50.0,
+            box_text_margin: 5.0,
+            task_font_size: "14".into(),
+            task_font_family: r#""Open Sans", sans-serif"#.into(),
+            text_placement: JourneyTextPlacement::Fo,
+            title_color: String::new(),
+            title_font_family: r#""trebuchet ms", verdana, arial, sans-serif"#.into(),
+            title_font_size: "4ex".into(),
+            use_max_width: false,
         }
     }
 }

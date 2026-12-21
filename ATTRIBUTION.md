@@ -48,7 +48,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     bookkeeping of `kanbanDb.ts`), sankey diagrams
     (`packages/mermaid/src/diagrams/sankey/parser/sankey.jison`, with the
     text preparation of `sankeyUtils.ts` and the bookkeeping of
-    `sankeyDB.ts`), and architecture
+    `sankeyDB.ts`), user journeys
+    (`packages/mermaid/src/diagrams/user-journey/parser/journey.jison`, with
+    the bookkeeping of `journeyDb.js`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -101,7 +103,10 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     `kanbanItem` shape it draws. The sankey layout and renderer
     (`crates/carcimaid/src/layout/sankey.rs`,
     `crates/carcimaid/src/render/sankey.rs`) are a port of
-    `sankeyRenderer.ts` and the sankey's `styles.js`.
+    `sankeyRenderer.ts` and the sankey's `styles.js`. The user journey
+    layout and renderer (`crates/carcimaid/src/layout/journey.rs`,
+    `crates/carcimaid/src/render/journey.rs`) are a port of
+    `journeyRenderer.ts` and its `svgDraw.js`.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are

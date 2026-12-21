@@ -51,7 +51,7 @@ fn styles(t: &LaidOutTimeline) -> String {
 /// reach the drawing as placeholders, which it turns back into character
 /// references in the SVG's markup; the browser decodes those. Everything
 /// else is shown as written.
-fn shown(s: &str) -> String {
+pub(super) fn shown(s: &str) -> String {
     const OPEN: char = '\u{fb02}';
     const CLOSE: &str = "\u{b6}\u{df}";
     let mut out = String::new();

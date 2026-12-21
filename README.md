@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: nineteen diagram types render, the other 4 are corpus-only so far.
+Early but real: twenty diagram types render, the other 3 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -278,6 +278,15 @@ Early but real: nineteen diagram types render, the other 4 are corpus-only so fa
   source's or target's colour or any colour, `nodeColors`, `labelStyle:
   outlined`, `useMaxWidth`), in all five themes. Every sankey diagram in
   the corpus matches the oracle byte for byte.
+- **User journey**: `journey` with titles (statement or frontmatter),
+  sections, tasks scored with `Number()` (smiling, neutral or sad faces)
+  and their people, accessibility text, comments and `<br>` line breaks;
+  the actor legend with its wrapping at `maxLabelWidth`, and the
+  `config.journey` options (`leftMargin`, `width`, `height`, `taskMargin`,
+  `diagramMarginX`/`Y`, `boxTextMargin`, `textPlacement` as `fo`, `tspan`
+  or `old`, `taskFontSize`, `taskFontFamily`, the title's colour, size and
+  font, `useMaxWidth`), in all five themes. Every journey in the corpus
+  matches the oracle byte for byte.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

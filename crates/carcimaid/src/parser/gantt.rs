@@ -689,7 +689,7 @@ impl Parser {
 
 /// `commonDb.setAccDescription`: sanitised, with each line's leading
 /// whitespace removed (`/\n\s+/g` → `\n`).
-fn acc_descr(v: &str) -> String {
+pub(crate) fn acc_descr(v: &str) -> String {
     let s = super::xychart::sanitize(v.trim());
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();

@@ -31,19 +31,19 @@ enum State {
 }
 
 /// JavaScript's `\s`.
-fn is_space(c: char) -> bool {
+pub(super) fn is_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
 /// The byte length of the longest prefix of `s` whose chars satisfy `f`.
-fn run(s: &str, f: impl Fn(char) -> bool) -> usize {
+pub(super) fn run(s: &str, f: impl Fn(char) -> bool) -> usize {
     s.char_indices()
         .find(|&(_, c)| !f(c))
         .map_or(s.len(), |(i, _)| i)
 }
 
 /// Whether `s` starts with the ASCII keyword `kw`, ignoring case.
-fn starts_with_ci(s: &str, kw: &str) -> bool {
+pub(super) fn starts_with_ci(s: &str, kw: &str) -> bool {
     s.len() >= kw.len() && s.is_char_boundary(kw.len()) && s[..kw.len()].eq_ignore_ascii_case(kw)
 }
 
@@ -56,7 +56,7 @@ fn boundary(s: &str, at: usize) -> bool {
 }
 
 /// The length of `kw\s*<punct>\s*` at the start of `s` (`accTitle\s*:\s*`).
-fn keyword_then(s: &str, kw: &str, punct: char) -> Option<usize> {
+pub(super) fn keyword_then(s: &str, kw: &str, punct: char) -> Option<usize> {
     if !starts_with_ci(s, kw) {
         return None;
     }
@@ -81,7 +81,7 @@ fn header_with(s: &str, dir: &str) -> Option<usize> {
 
 /// `kw\s[^…\n]+` (the title and section rules): the token's length and
 /// its text after the keyword's first space (mermaid's `substr`).
-fn keyword_line<'a>(s: &'a str, kw: &str, stop: &[char]) -> Option<(usize, &'a str)> {
+pub(super) fn keyword_line<'a>(s: &'a str, kw: &str, stop: &[char]) -> Option<(usize, &'a str)> {
     if !starts_with_ci(s, kw) {
         return None;
     }

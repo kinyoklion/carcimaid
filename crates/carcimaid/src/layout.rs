@@ -23,6 +23,7 @@ pub mod er;
 pub mod fcose;
 pub mod gantt;
 pub mod git;
+pub mod journey;
 pub mod kanban;
 pub mod mindmap;
 pub mod pie;
@@ -59,6 +60,7 @@ pub enum LaidOut {
     Pie(Box<pie::LaidOutPie>),
     Kanban(Box<kanban::LaidOutKanban>),
     Sankey(Box<sankey::LaidOutSankey>),
+    Journey(Box<journey::LaidOutJourney>),
 }
 
 /// A flowchart with concrete geometry.
@@ -222,6 +224,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Pie(p) => Ok(LaidOut::Pie(Box::new(pie::layout(p)))),
         Diagram::Kanban(k) => Ok(LaidOut::Kanban(Box::new(kanban::layout(k)))),
         Diagram::Sankey(d) => Ok(LaidOut::Sankey(Box::new(sankey::layout(d)?))),
+        Diagram::Journey(j) => Ok(LaidOut::Journey(Box::new(journey::layout(j)))),
     }
 }
 
