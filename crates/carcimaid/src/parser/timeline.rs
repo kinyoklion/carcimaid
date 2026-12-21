@@ -48,7 +48,7 @@ pub(super) fn starts_with_ci(s: &str, kw: &str) -> bool {
 }
 
 /// Whether a word boundary (`\b`) follows a word character at byte `at`.
-fn boundary(s: &str, at: usize) -> bool {
+pub(super) fn boundary(s: &str, at: usize) -> bool {
     !s[at..]
         .chars()
         .next()

@@ -19,7 +19,7 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1340 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1341 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). Twenty types are implemented:
 
@@ -44,8 +44,8 @@ ones). Twenty types are implemented:
 | pie       | 27  | 26  |
 | kanban    | 34  | 34  |
 | sankey    | 46  | 41  |
-| journey   | 36  | 36  |
-| **total compared** | 1311 | **940** |
+| journey   | 37  | 37  |
+| **total compared** | 1312 | **941** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented

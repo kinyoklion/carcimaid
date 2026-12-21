@@ -7,7 +7,7 @@
 //! or line break. Line breaks separate nothing in the grammar: statements
 //! simply follow one another. The keyword rules are case-insensitive.
 
-use super::timeline::{is_space, keyword_line, keyword_then, run, starts_with_ci};
+use super::timeline::{boundary, is_space, keyword_line, keyword_then, run, starts_with_ci};
 use super::{config, xychart::sanitize};
 use crate::ir::{Journey, JourneyConfig, JourneyTask, JourneyTextPlacement, Theme};
 use crate::{Error, Result};
@@ -78,7 +78,8 @@ fn lex(src: &str) -> Vec<Tok> {
                     (run(s, is_space), None)
                 } else if first == '#' {
                     (run(s, |c| c != '\n'), None)
-                } else if starts_with_ci(s, "journey") {
+                } else if starts_with_ci(s, "journey") && boundary(s, 7) {
+                    // jison appends `\b` to a rule ending in a word character.
                     (7, Some(Tok::Journey))
                 } else if let Some((n, v)) = keyword_line(s, "title", &['#', ';']) {
                     (n, Some(Tok::Title(v.to_string())))
@@ -311,6 +312,13 @@ mod tests {
     }
 
     #[test]
+    fn journey_is_a_keyword_only_as_a_whole_word() {
+        let j = p("journey\n  journeying: 5: Me\n  journey_x: 3: Me\n  Journeys end: 1: Me\n");
+        let names: Vec<_> = j.tasks.iter().map(|t| t.task.as_str()).collect();
+        assert_eq!(names, ["journeying", "journey_x", "Journeys end"]);
+    }
+
+    #[test]
     fn comments_case_and_accessibility() {
         let j = p(
             "JOURNEY\n%% c\nTitle T # c\naccTitle: a\naccDescr {\n b\n  c\n}\n\
@@ -330,6 +338,8 @@ mod tests {
             "journey\n: 5: Me\n",
             "journey\nTask; 5\n",
             "journey\njourney\n",
+            "journey\nJourney home: 5: Me\n",
+            "journey\njourney-x: 5: Me\n",
             "section S\n",
         ] {
             assert!(parse(src, src).is_err(), "{src:?}");
