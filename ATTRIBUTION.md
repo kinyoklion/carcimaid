@@ -43,7 +43,9 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`packages/parser/src/language/radar/radar.langium` and its value
     converter, with the bookkeeping of the radar's `db.ts`), pie charts
     (`packages/parser/src/language/pie/pie.langium`, with the bookkeeping of
-    `pieDb.ts`), and architecture
+    `pieDb.ts`), kanban boards
+    (`packages/mermaid/src/diagrams/kanban/parser/kanban.jison`, with the
+    bookkeeping of `kanbanDb.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -89,7 +91,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     layout and renderer (`crates/carcimaid/src/layout/pie.rs`,
     `crates/carcimaid/src/render/pie.rs`) are a port of `pieRenderer.ts` and
     `pieStyles.ts`, with the parts of d3 they use (`d3-shape`'s `pie` and
-    `arc`, `d3-path`'s rounding).
+    `arc`, `d3-path`'s rounding). The kanban layout and renderer
+    (`crates/carcimaid/src/layout/kanban.rs`,
+    `crates/carcimaid/src/render/kanban.rs`) are a port of
+    `kanbanRenderer.ts` with the `kanbanSection` cluster and the
+    `kanbanItem` shape it draws.
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -99,7 +105,7 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
     are the xychart (which quadrant, radar and pie charts share), gantt, block,
-    requirement, treemap, mindmap, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
+    requirement, treemap, mindmap, kanban, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's

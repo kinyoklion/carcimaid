@@ -129,7 +129,7 @@ any count inside matches.
 
 ## Status
 
-Early but real: sixteen diagram types render, the other 7 are corpus-only so far.
+Early but real: eighteen diagram types render, the other 5 are corpus-only so far.
 
 - **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
@@ -262,6 +262,13 @@ Early but real: sixteen diagram types render, the other 7 are corpus-only so far
   `pieOuterStrokeWidth` and the other `pie*` styles, `cScale*` in the dark
   and neutral themes), in all five themes. Every pie chart in the corpus
   matches the oracle byte for byte.
+- **Kanban**: sections and their items by indentation, ids with or without
+  `[labels]`, markdown labels that wrap to the card, `::icon()`, the
+  `@{ … }` metadata (`ticket`, `assigned`, `priority` with its coloured
+  bar, `label`, `icon`; on one line or several), ticket links through
+  `kanban.ticketBaseUrl`, `kanban.sectionWidth`, comments, and the
+  `mindmap` padding and `useMaxWidth` the kanban renderer reads, in all
+  five themes. Every kanban case in the corpus matches the oracle.
 - **Everything else**: harvested corpus and oracle plumbing are in place; no
   parser/renderer yet.
 

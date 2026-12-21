@@ -23,6 +23,7 @@ pub mod er;
 pub mod fcose;
 pub mod gantt;
 pub mod git;
+pub mod kanban;
 pub mod mindmap;
 pub mod pie;
 pub mod quadrant;
@@ -55,6 +56,7 @@ pub enum LaidOut {
     Quadrant(Box<quadrant::LaidOutQuadrant>),
     Radar(Box<radar::LaidOutRadar>),
     Pie(Box<pie::LaidOutPie>),
+    Kanban(Box<kanban::LaidOutKanban>),
 }
 
 /// A flowchart with concrete geometry.
@@ -216,6 +218,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Quadrant(q) => Ok(LaidOut::Quadrant(Box::new(quadrant::layout(q)))),
         Diagram::Radar(r) => Ok(LaidOut::Radar(Box::new(radar::layout(r)))),
         Diagram::Pie(p) => Ok(LaidOut::Pie(Box::new(pie::layout(p)))),
+        Diagram::Kanban(k) => Ok(LaidOut::Kanban(Box::new(kanban::layout(k)))),
     }
 }
 

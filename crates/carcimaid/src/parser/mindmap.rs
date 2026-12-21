@@ -6,15 +6,39 @@
 //! `SPACELIST`, whose length is the node's level; a run of whitespace ending
 //! in a line break is a `SPACELINE` (a blank line), and `%%` comments are
 //! `SPACELINE`s too.
+//!
+//! The kanban grammar is a fork of this one (see [`Dialect`]), so its parser
+//! ([`super::kanban`]) shares the lexer and the statement grammar.
 
 use crate::ir::{Mindmap, MindmapConfig, MindmapNode, MindmapShape};
 use crate::{Error, Result};
+
+/// Which of the two jison grammars to lex and parse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dialect {
+    Mindmap,
+    /// `kanban.jison`: the keyword is `kanban`, node ids stop at `@`, and a
+    /// node can be followed by `@{ … }` shape data.
+    Kanban,
+}
+
+impl Dialect {
+    fn keyword(self) -> &'static str {
+        match self {
+            Dialect::Mindmap => "mindmap",
+            Dialect::Kanban => "kanban",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     SpaceLine,
     Nl,
+    /// The diagram keyword (`mindmap` or `kanban`).
     Mindmap,
+    /// A piece of `@{ … }` shape data (kanban only).
+    ShapeData(String),
     /// The lexer's `EOF` terminal (`$`), before the end of the input.
     Eof,
     SpaceList(usize),
@@ -36,6 +60,8 @@ enum State {
     Node,
     NStr,
     NStr2,
+    ShapeData,
+    ShapeDataStr,
 }
 
 /// JavaScript's `\s`.
@@ -55,7 +81,9 @@ fn run(s: &str, f: impl Fn(char) -> bool) -> usize {
         .map_or(s.len(), |(i, _)| i)
 }
 
-fn lex(src: &str) -> Result<Vec<Tok>> {
+fn lex(src: &str, dialect: Dialect) -> Result<Vec<Tok>> {
+    let keyword = dialect.keyword();
+    let kanban = dialect == Dialect::Kanban;
     let mut toks = Vec::new();
     let mut stack = vec![State::Initial];
     let mut at = 0;
@@ -69,19 +97,23 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
         let (len, tok) = match state {
             State::Initial => {
                 let ws = run(s, is_space);
-                if s[ws..].starts_with("%%") {
+                if kanban && s.starts_with("@{") {
+                    // `\@\{`, whose text is emptied.
+                    push = Some(State::ShapeData);
+                    (2, Some(Tok::ShapeData(String::new())))
+                } else if s[ws..].starts_with("%%") {
                     // `\s*%%.*`
                     let rest = &s[ws + 2..];
                     (ws + 2 + run(rest, is_dot), Some(Tok::SpaceLine))
-                } else if s.len() >= 7
-                    && s.is_char_boundary(7)
-                    && s[..7].eq_ignore_ascii_case("mindmap")
-                    && !s[7..]
+                } else if s.len() >= keyword.len()
+                    && s.is_char_boundary(keyword.len())
+                    && s[..keyword.len()].eq_ignore_ascii_case(keyword)
+                    && !s[keyword.len()..]
                         .chars()
                         .next()
                         .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
                 {
-                    (7, Some(Tok::Mindmap))
+                    (keyword.len(), Some(Tok::Mindmap))
                 } else if s.starts_with(":::") {
                     push = Some(State::Class);
                     (3, None)
@@ -106,7 +138,9 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
                 } else if ws > 0 {
                     (ws, Some(Tok::SpaceList(s[..ws].chars().count())))
                 } else {
-                    let n = run(s, |c| !matches!(c, '(' | '[' | '\n' | ')' | '{' | '}'));
+                    let n = run(s, |c| {
+                        !matches!(c, '(' | '[' | '\n' | ')' | '{' | '}') && !(kanban && c == '@')
+                    });
                     if n > 0 {
                         (n, Some(Tok::NodeId(s[..n].to_string())))
                     } else if s.is_empty() {
@@ -118,7 +152,7 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
                         (0, Some(Tok::Eof))
                     } else {
                         return Err(Error::Parse(format!(
-                            "mindmap: lexical error at {:?}",
+                            "lexical error at {:?}",
                             s.chars().take(10).collect::<String>()
                         )));
                     }
@@ -190,6 +224,35 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
                     return unexpected_end(s);
                 }
             }
+            State::ShapeData => {
+                if s.starts_with('"') {
+                    push = Some(State::ShapeDataStr);
+                    (1, Some(Tok::ShapeData("\"".into())))
+                } else if s.starts_with('}') {
+                    pop = true;
+                    (1, None)
+                } else {
+                    let n = run(s, |c| !matches!(c, '}' | '^' | '"'));
+                    if n == 0 {
+                        return unexpected_end(s);
+                    }
+                    (n, Some(Tok::ShapeData(s[..n].to_string())))
+                }
+            }
+            State::ShapeDataStr => {
+                if s.starts_with('"') {
+                    pop = true;
+                    (1, Some(Tok::ShapeData("\"".into())))
+                } else {
+                    let n = run(s, |c| c != '"');
+                    if n == 0 {
+                        return unexpected_end(s);
+                    }
+                    // A line break and the indentation after it read as
+                    // `<br/>`.
+                    (n, Some(Tok::ShapeData(br_lines(&s[..n]))))
+                }
+            }
             State::NStr => {
                 let n = run(s, |c| c != '"');
                 if n > 0 {
@@ -215,25 +278,41 @@ fn lex(src: &str) -> Result<Vec<Tok>> {
     }
 }
 
+/// `yytext.replace(/\n\s*/g, "<br/>")`.
+fn br_lines(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('\n') {
+        out.push_str(&rest[..i]);
+        out.push_str("<br/>");
+        let after = &rest[i + 1..];
+        rest = &after[run(after, is_space)..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn unexpected_end<T>(s: &str) -> Result<T> {
     Err(Error::Parse(if s.is_empty() {
-        "mindmap: unexpected end of input".to_string()
+        "unexpected end of input".to_string()
     } else {
         format!(
-            "mindmap: lexical error at {:?}",
+            "lexical error at {:?}",
             s.chars().take(10).collect::<String>()
         )
     }))
 }
 
 /// A statement of the grammar.
-enum Stmt {
+pub(super) enum Stmt {
     /// A node, with the indentation in front of it.
     Node {
         indent: usize,
         id: String,
         descr: String,
         shape: MindmapShape,
+        /// Its `@{ … }` shape data, the pieces joined (kanban only).
+        shape_data: Option<String>,
     },
     Icon(String),
     Class(String),
@@ -243,6 +322,7 @@ enum Stmt {
 struct Parser {
     toks: Vec<Tok>,
     at: usize,
+    dialect: Dialect,
 }
 
 impl Parser {
@@ -258,7 +338,8 @@ impl Parser {
 
     fn error<T>(&self) -> Result<T> {
         Err(Error::Parse(format!(
-            "mindmap: parse error, unexpected {:?}",
+            "{}: parse error, unexpected {:?}",
+            self.dialect.keyword(),
             self.peek()
         )))
     }
@@ -340,6 +421,16 @@ impl Parser {
         }
     }
 
+    /// `shapeData: shapeData SHAPE_DATA | SHAPE_DATA`, if one follows.
+    fn shape_data(&mut self) -> Option<String> {
+        let mut data: Option<String> = None;
+        while let Tok::ShapeData(d) = self.peek().clone() {
+            self.bump();
+            data.get_or_insert_with(String::new).push_str(&d);
+        }
+        data
+    }
+
     fn node(&mut self, indent: usize) -> Result<Stmt> {
         let id = match self.peek().clone() {
             Tok::NodeId(id) => {
@@ -350,6 +441,7 @@ impl Parser {
                         descr: id.clone(),
                         id,
                         shape: MindmapShape::Default,
+                        shape_data: self.shape_data(),
                     });
                 }
                 Some(id)
@@ -373,6 +465,7 @@ impl Parser {
             id: id.unwrap_or_else(|| descr.clone()),
             descr,
             shape: shape_of(&start, &end),
+            shape_data: self.shape_data(),
         })
     }
 }
@@ -390,15 +483,31 @@ fn shape_of(start: &str, end: &str) -> MindmapShape {
     }
 }
 
+/// Lex and parse `source` (the diagram text after the frontmatter) into its
+/// statements, after mermaid's preprocessing.
+pub(super) fn statements(source: &str, dialect: Dialect) -> Result<Vec<Stmt>> {
+    let text = super::state::preprocess(&source.replace("\r\n", "\n").replace('\r', "\n"));
+    let toks = lex(&text, dialect)
+        .map_err(|e| Error::Parse(format!("{}: {}", dialect.keyword(), error_text(e))))?;
+    Parser {
+        toks,
+        at: 0,
+        dialect,
+    }
+    .document()
+}
+
+fn error_text(e: Error) -> String {
+    match e {
+        Error::Parse(m) => m,
+        other => other.to_string(),
+    }
+}
+
 /// Parse a mindmap. `original` is the full source (for the frontmatter and
 /// init-directive config), `source` the diagram text after the frontmatter.
 pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
-    let text = super::state::preprocess(&source.replace("\r\n", "\n").replace('\r', "\n"));
-    let stmts = Parser {
-        toks: lex(&text)?,
-        at: 0,
-    }
-    .document()?;
+    let stmts = statements(source, Dialect::Mindmap)?;
 
     let sanitize = |t: &str| super::xychart::sanitize_with(t, decode_html);
     let mut nodes: Vec<MindmapNode> = Vec::new();
@@ -411,6 +520,7 @@ pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
                 id,
                 descr,
                 shape,
+                ..
             } => {
                 let mut level = indent as i64;
                 match base {
@@ -493,7 +603,7 @@ pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
 /// DOMPurify sanitizes a label: `&nbsp;` is a no-break space (which it writes
 /// back as `&nbsp;`), and the common named references beyond the shared
 /// table's are known too.
-fn decode_html(s: &str) -> String {
+pub(super) fn decode_html(s: &str) -> String {
     const NAMED: &[(&str, char)] = &[
         ("&nbsp;", '\u{a0}'),
         ("&copy;", '©'),

@@ -39,6 +39,8 @@ pub enum Diagram {
     Radar(Radar),
     /// `pie` charts.
     Pie(PieChart),
+    /// `kanban` boards.
+    Kanban(Kanban),
 }
 
 impl Diagram {
@@ -78,6 +80,11 @@ impl Diagram {
             Diagram::Pie(p) => {
                 if !p.theme_explicit {
                     p.theme = theme;
+                }
+            }
+            Diagram::Kanban(k) => {
+                if !k.theme_explicit {
+                    k.theme = theme;
                 }
             }
         }
@@ -2368,4 +2375,62 @@ pub struct PieChart {
 pub struct PieSection {
     pub label: String,
     pub value: f64,
+}
+
+/// A kanban board (`kanban`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Kanban {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself.
+    pub theme_explicit: bool,
+    /// Every node in the order written: the sections, each followed by its
+    /// items. Ids need not be unique.
+    pub nodes: Vec<KanbanNode>,
+    pub config: KanbanConfig,
+}
+
+/// A section (column) or an item (card) of a kanban board.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KanbanNode {
+    pub id: String,
+    pub label: String,
+    /// Its indentation.
+    pub level: usize,
+    /// The id of an item's section; `None` for a section.
+    pub section: Option<String>,
+    /// `@{ ticket: … }`.
+    pub ticket: Option<String>,
+    /// `@{ priority: … }`, as written.
+    pub priority: Option<String>,
+    /// `@{ assigned: … }`.
+    pub assigned: Option<String>,
+    /// `::icon(…)` or `@{ icon: … }`.
+    pub icon: Option<String>,
+}
+
+/// `config.kanban` (and the `config.mindmap` keys mermaid's kanban renderer
+/// reads).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KanbanConfig {
+    /// `kanban.sectionWidth` (default 200).
+    pub section_width: f64,
+    /// `kanban.ticketBaseUrl`: a ticket links to it, `#TICKET#` replaced.
+    pub ticket_base_url: String,
+    /// `mindmap.padding`, around the drawing (default 10).
+    pub padding: f64,
+    /// `mindmap.useMaxWidth`. Off by default, as in the configuration
+    /// carcimaid matches (mermaid's own default is on).
+    pub use_max_width: bool,
+}
+
+impl Default for KanbanConfig {
+    fn default() -> Self {
+        KanbanConfig {
+            section_width: 200.0,
+            ticket_base_url: String::new(),
+            padding: 10.0,
+            use_max_width: false,
+        }
+    }
 }

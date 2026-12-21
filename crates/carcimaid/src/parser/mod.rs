@@ -15,6 +15,7 @@ pub mod er;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
+pub mod kanban;
 pub mod mindmap;
 pub mod pie;
 pub mod quadrant;
@@ -179,6 +180,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*pie/`; the grammar then wants `pie`
         // on its own.
         h if h.starts_with("pie") => Ok(Diagram::Pie(pie::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*kanban/`.
+        h if h.starts_with("kanban") => Ok(Diagram::Kanban(kanban::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),
     }
 }

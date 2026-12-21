@@ -44,6 +44,7 @@ mod class_markers;
 mod er;
 mod gantt;
 mod git;
+mod kanban;
 mod markers;
 mod mindmap;
 mod pie;
@@ -100,6 +101,7 @@ pub fn to_svg(diagram: &LaidOut, background: &Background) -> String {
         LaidOut::Quadrant(q) => quadrant::to_svg(q, background),
         LaidOut::Radar(r) => radar::to_svg(r, background),
         LaidOut::Pie(p) => pie::to_svg(p, background),
+        LaidOut::Kanban(k) => kanban::to_svg(k, background),
     }
 }
 

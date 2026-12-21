@@ -1,0 +1,14 @@
+---
+config:
+  theme: base
+---
+kanban
+  todo[Todo]
+    t1[Write the **parser** for the new diagram]@{ ticket: KB-1, assigned: alice, priority: 'Very High' }
+    t2[Short]@{ priority: 'Low' }
+  doing[In progress]
+    d1[Lay out the sections]@{ assigned: 'bob', priority: 'High' }
+  review[Review]
+  done[Done]
+    x1[Ship it]@{ priority: 'Very Low' }
+    x2[Celebrate *loudly*]@{ priority: 'Medium' }

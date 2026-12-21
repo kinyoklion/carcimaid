@@ -1,0 +1,12 @@
+---
+config:
+  kanban:
+    ticketBaseUrl: 'https://tracker.example.com/issue/#TICKET#'
+---
+kanban
+  backlog[Backlog]
+    a[Plain card]
+    b[Card with a ticket]@{ ticket: ABC-1 }
+    c[Ticket and assignee]@{ ticket: ABC-22, assigned: 'someone with a long name' }
+  next[Next]
+    d[A card whose title is long enough that it has to wrap onto several lines of text]@{ ticket: 42 }

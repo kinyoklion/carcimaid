@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1255 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1277 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). Seventeen types are implemented:
+ones). Eighteen types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -42,7 +42,8 @@ ones). Seventeen types are implemented:
 | quadrant  | 33  | 32  |
 | radar     | 27  | 27  |
 | pie       | 27  | 26  |
-| **total compared** | 1200 | **829** |
+| kanban    | 33  | 33  |
+| **total compared** | 1233 | **862** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -54,8 +55,8 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 mindmaps pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass.)
 
-The other 6 types (kanban 11, … down to zenuml 3) are harvested
-but not yet rendered.
+The other 5 types (journey, sankey and c4 10 each, … down to zenuml 3) are
+harvested but not yet rendered.
 
 ## Flowchart
 
@@ -590,9 +591,40 @@ Remaining:
   `textColor`, …) do not recompute the pie colours.
 - `fontFamily` overrides do not reach the stylesheet or the measurements.
 
+## Kanban
+
+Done: a port of the `kanban.jison` grammar, which shares the mindmap's
+lexer and statement grammar (the `kanban` keyword, node ids that stop at
+`@`, and `@{ … }` shape data with its quoted strings) and of `kanbanDb`
+(the first node's indentation is the section level, any other node is an
+item of the last section, items before their section rejected; `::icon()`)
+· the shape data read as YAML with js-yaml's JSON schema, on one line (a
+flow mapping) or several (a block mapping): `label`, `ticket`, `assigned`,
+`priority` and `icon`, duplicate keys and upper-case shapes rejected ·
+`kanbanRenderer.ts`: sections `sectionWidth` wide side by side, items
+stacked under the tallest section title, the sections grown to hold them,
+and the viewBox from the drawing's `getBBox` with the `mindmap` padding and
+`useMaxWidth` (which the renderer reads instead of the kanban's) · the
+`kanbanSection` cluster and the `kanbanItem` card: markdown labels wrapped
+10px inside the card, the ticket (linked through `ticketBaseUrl`) and the
+assignee under the title, the priority bar (none for `Medium` and unknown
+priorities), an icon's label background · the stylesheet of all five
+themes. Labels' heights are unioned row by row in single precision, as
+Chromium does. Every kanban case in the corpus matches the oracle
+structurally; most match it byte for byte, the rest differ only in the
+last bit of a float where a height falls halfway between two.
+
+Remaining:
+
+- `themeVariables` overrides are not applied to the stylesheet.
+- `look: handDrawn` draws the sections like the classic look (mermaid
+  sketches them with rough.js; its cards stay classic either way).
+- Icons are not drawn (mermaid only gives their label a background).
+
 ## Next diagram types
 
-By corpus size the highest-leverage next target is **kanban (11 cases)**.
+By corpus size the highest-leverage next targets are **journey, sankey and
+c4 (10 cases each)**.
 Each new type is a fresh renderer dispatched from the
 `Diagram` enum, following the sequence pattern (parser → IR → layout → render,
 verified structurally then visually across *all* corpus cases of that type).
