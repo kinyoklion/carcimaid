@@ -642,7 +642,7 @@ impl G {
                     cnt += 1;
                 }
             }
-            bary.push((cnt > 0).then(|| sum / cnt as f64));
+            bary.push((cnt > 0).then_some(sum / cnt as f64));
         }
         // Nodes without neighbours keep their place relative to the others.
         let filled: Vec<f64> = (0..layer.len())
