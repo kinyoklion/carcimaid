@@ -2954,7 +2954,8 @@ fn edge_id(edge: &PlacedEdge, _nodes: &[PlacedNode]) -> String {
 /// the arrowhead marker sits flush against the target node border.
 const ARROW_INSET: f64 = 4.0;
 
-fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+/// A flowchart edge's route, cut at its nodes' outlines.
+pub(crate) fn edge_route(edge: &PlacedEdge, nodes: &[PlacedNode]) -> Vec<(f64, f64)> {
     let mut points = edge.points.clone();
     // Clip the endpoints to the actual node shapes (dagre routes to the node's
     // bounding box; non-rect shapes are inset, so an unclipped edge detaches
@@ -2975,6 +2976,12 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
             }
         }
     }
+    points
+}
+
+/// The path data drawn for a flowchart edge along `points` (its
+/// [`edge_route`]).
+pub(crate) fn edge_path_data(edge: &PlacedEdge, mut points: Vec<(f64, f64)>) -> String {
     // Arrowheads shorten the path at each end so the marker sits flush.
     if edge.arrow_end != ArrowType::None {
         clip_end(&mut points, ARROW_INSET);
@@ -2984,7 +2991,11 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
         clip_end(&mut points, ARROW_INSET);
         points.reverse();
     }
-    let d = curve_basis(&points);
+    curve_basis(&points)
+}
+
+fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+    let d = edge_path_data(edge, edge_route(edge, nodes));
     let marker = format!(
         "{}{}",
         marker_ref("Start", edge.arrow_start, edge.stroke.as_deref()),
@@ -3284,13 +3295,7 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
             // centre > g.label[data-id] (offset up half a line) > g >
             //           (sized rect.background + text).
             let (lx, ly) = edge.label_pos.unwrap_or((0.0, 0.0));
-            let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, 16.0);
-            let bg_w = lines
-                .iter()
-                .map(|l| crate::text::line_width(l, 16.0))
-                .fold(0.0_f64, f64::max)
-                + 4.0;
-            let bg_h = 23.0 + (lines.len().max(1) as f64 - 1.0) * LINE_SPACING;
+            let (bg_w, bg_h) = crate::layout::edge_label_size(label);
             let _ = write!(
                 s,
                 r#"<g class="edgeLabel" transform="translate({}, {})"><g class="label" data-id="{eid}" transform="translate(0, {})"><g>"#,

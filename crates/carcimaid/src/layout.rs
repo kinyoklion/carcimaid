@@ -718,11 +718,8 @@ fn layout_scope(
                     width: lw,
                     height: lh,
                     minlen: e.min_len.max(1) as i32,
-                    labelpos: if opts.center_labels {
-                        dagre::layout::types::LabelPos::Center
-                    } else {
-                        dagre::layout::types::LabelPos::Right
-                    },
+                    // mermaid sets `labelpos: 'c'` on every edge.
+                    labelpos: dagre::layout::types::LabelPos::Center,
                     ..Default::default()
                 }),
                 Some(i.to_string().as_str()),
@@ -826,6 +823,21 @@ fn layout_scope(
     out
 }
 
+/// The box a flowchart edge label occupies: its background rect, i.e. the text
+/// plus 2px padding each side and one 23px line, growing by a line step per
+/// wrapped line. Layout reserves exactly this.
+pub(crate) fn edge_label_size(label: &str) -> (f64, f64) {
+    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, FONT_SIZE);
+    let w = lines
+        .iter()
+        .map(|l| crate::text::line_width(l, FONT_SIZE))
+        .fold(0.0_f64, f64::max);
+    (
+        w + 4.0,
+        23.0 + (lines.len().max(1) as f64 - 1.0) * LINE_SPACING,
+    )
+}
+
 fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     // Our node sizes (used both as dagre input and as the rendered box sizes).
     let sizes: Vec<(f64, f64)> = chart
@@ -833,24 +845,56 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .iter()
         .map(|n| node_size(&n.label, n.shape, chart.direction))
         .collect();
-    layout_flowchart_sized(
+    let mut laid = layout_flowchart_sized(
         chart,
         &sizes,
         &SizedLayout {
-            label_size: &|l: &str| {
-                (
-                    crate::text::measure_width(l, FONT_SIZE),
-                    crate::text::line_height(FONT_SIZE),
-                )
-            },
+            label_size: &edge_label_size,
             extracted_shift: &|_| (0.0, 0.0),
             extracted_size: &|_, w, h| (w, h),
-            center_labels: false,
             lead_nodes: 0,
             extracted: None,
             order: None,
         },
-    )
+    );
+    place_edge_labels(&mut laid);
+    laid
+}
+
+/// Put each edge label where mermaid does: at dagre's label point, unless the
+/// route's middle point is not on the drawn path (then at the route's midpoint
+/// by length). The labels' boxes count toward the diagram's bounds.
+fn place_edge_labels(laid: &mut LaidOutFlowchart) {
+    // The check compares rounded coordinates, so it has to see the ones that
+    // are drawn: relative to the edge's own scope.
+    let (nodes, edges, _) = crate::render::scope_relative(laid);
+    let (mut x0, mut y0) = (laid.origin_x + MARGIN, laid.origin_y + MARGIN);
+    let (mut x1, mut y1) = (
+        laid.origin_x + laid.width - MARGIN,
+        laid.origin_y + laid.height - MARGIN,
+    );
+    for (e, rel) in laid.edges.iter_mut().zip(&edges) {
+        let Some(label) = &e.label else { continue };
+        let route = crate::render::edge_route(rel, &nodes);
+        let mid = route[route.len() / 2];
+        let d = crate::render::edge_path_data(rel, route.clone());
+        let (rx, ry) = match rel.dagre_label_pos {
+            Some(p) if crate::render::class::label_coordinate_in_path(mid, &d) => p,
+            _ => midpoint_by_length(&route),
+        };
+        let (dx, dy) = e.home.map_or((0.0, 0.0), |s| laid.scope_offsets[s]);
+        let (x, y) = (rx + dx, ry + dy);
+        e.label_pos = Some((x, y));
+        let (w, h) = edge_label_size(label);
+        x0 = x0.min(x - w / 2.0);
+        y0 = y0.min(y - h / 2.0);
+        x1 = x1.max(x + w / 2.0);
+        y1 = y1.max(y + h / 2.0);
+    }
+    laid.origin_x = x0 - MARGIN;
+    laid.origin_y = y0 - MARGIN;
+    laid.width = x1 - x0 + 2.0 * MARGIN;
+    laid.height = y1 - y0 + 2.0 * MARGIN;
 }
 
 /// Diagram-specific knobs for [`layout_flowchart_sized`].
@@ -868,9 +912,6 @@ pub(crate) struct SizedLayout<'a> {
     /// given its index and its cluster box's size. mermaid sizes it by its
     /// rendered group's bounding box, which a title can grow.
     pub extracted_size: &'a dyn Fn(usize, f64, f64) -> (f64, f64),
-    /// Give dagre `labelpos: 'c'` edge labels (centred on the edge) instead of
-    /// its default right-of-edge placement.
-    pub center_labels: bool,
     /// How many leading `chart.nodes` dagre receives *before* the subgraph
     /// clusters (the rest follow them).
     pub lead_nodes: usize,
@@ -1214,6 +1255,46 @@ mod tests {
                 n.height
             );
         }
+    }
+
+    #[test]
+    fn labelled_edges_reserve_the_label_box() {
+        // Positions from mermaid's own render of corpus/flowchart/decision.mmd.
+        let f = flowchart(
+            "flowchart TD\n A[Start] --> B{Is it ready?}\n B -->|yes| C[Ship it]\n \
+             B -->|no| D[Keep working]\n D --> B",
+        );
+        let near =
+            |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1;
+        let node = |id: &str| {
+            f.nodes
+                .iter()
+                .find(|n| n.id == id)
+                .map(|n| (n.cx, n.cy))
+                .unwrap()
+        };
+        assert!(near(node("B"), (181.96, 175.48)), "{:?}", node("B"));
+        assert!(near(node("C"), (63.36, 341.45)), "{:?}", node("C"));
+        assert!(near((f.width, f.height), (344.81, 373.95)));
+        let label = |t: &str| {
+            let e = f.edges.iter().find(|e| e.label.as_deref() == Some(t));
+            e.unwrap().label_pos.unwrap()
+        };
+        assert!(near(label("yes"), (63.36, 280.45)), "{:?}", label("yes"));
+        assert!(near(label("no"), (181.96, 280.45)), "{:?}", label("no"));
+    }
+
+    #[test]
+    fn bounds_include_edge_labels() {
+        // The wrapped label is taller than the nodes on either side of it.
+        let f = flowchart(
+            "flowchart LR\n A -->|a label long enough that it has to wrap onto \
+             several lines, which makes it taller than the two nodes are| B",
+        );
+        let e = &f.edges[0];
+        let (_, h) = edge_label_size(e.label.as_deref().unwrap());
+        assert!(h > f.nodes[0].height);
+        assert!((f.height - (h + 2.0 * MARGIN)).abs() < 1e-6, "{}", f.height);
     }
 
     #[test]

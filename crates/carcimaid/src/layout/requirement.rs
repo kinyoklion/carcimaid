@@ -522,7 +522,6 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             label_size: &label_size,
             extracted_shift: &|_| (0.0, 0.0),
             extracted_size: &|_, w, h| (w, h),
-            center_labels: true,
             lead_nodes: 0,
             extracted: None,
             order: None,

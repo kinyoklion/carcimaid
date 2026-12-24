@@ -639,7 +639,6 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             label_size: &label_size,
             extracted_shift: &extracted_shift,
             extracted_size: &extracted_size,
-            center_labels: true,
             lead_nodes: 0,
             extracted: Some(ext),
             order: Some(&rank_of),

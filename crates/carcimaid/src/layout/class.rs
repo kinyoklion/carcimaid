@@ -466,7 +466,6 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
             label_size: &label_size,
             extracted_shift: &|_| (super::MARGIN - NAMESPACE_PADDING, 0.0),
             extracted_size: &|_, w, h| (w, h),
-            center_labels: true,
             // mermaid adds every namespace (empty ones are plain nodes) ahead
             // of the classes.
             lead_nodes: empty.len(),

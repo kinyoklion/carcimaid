@@ -259,7 +259,7 @@ impl<'a> Ctx<'a> {
                 .then(|| e.label.as_deref().filter(|l| !l.is_empty()))
                 .flatten()
                 .map(|l| {
-                    let (w, h) = label_size(l);
+                    let (w, h) = super::edge_label_size(l);
                     to_int(w, h)
                 });
             edges.push(InEdge {
@@ -438,20 +438,6 @@ fn bfs_clusters(chart: &Flowchart) -> Vec<usize> {
     rank
 }
 
-/// mermaid's edge-label box: text plus 2px padding each side; one 23px line,
-/// growing by a line step per wrapped line.
-fn label_size(label: &str) -> (f64, f64) {
-    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, super::FONT_SIZE);
-    let w = lines
-        .iter()
-        .map(|l| crate::text::line_width(l, super::FONT_SIZE))
-        .fold(0.0_f64, f64::max);
-    (
-        w + 4.0,
-        23.0 + (lines.len().max(1) as f64 - 1.0) * super::LINE_SPACING,
-    )
-}
-
 /// The height mermaid reports to ELK for a subgraph title (`bbox.height - 2`).
 fn title_height(title: &str) -> f64 {
     let lines = crate::text::wrap_label(title, crate::text::WRAP_WIDTH, super::FONT_SIZE);
@@ -571,7 +557,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         let points = cut_endpoints(bounds(e.from), bounds(e.to), route);
         let label_pos = match (&e.label, labels.get(&i)) {
             (Some(l), Some(&(lx, ly))) if !l.is_empty() => {
-                let (lw, lh) = label_size(l);
+                let (lw, lh) = super::edge_label_size(l);
                 let at = (lx + lw / 2.0, ly + lh / 2.0);
                 // mermaid moves the label to the path midpoint when the point
                 // halfway along the point list doesn't appear in the path data.
@@ -621,7 +607,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             bb.add(x, y);
         }
         if let (Some(l), Some((x, y))) = (&e.label, e.label_pos) {
-            let (lw, lh) = label_size(l);
+            let (lw, lh) = super::edge_label_size(l);
             bb.add(x - lw / 2.0, y - lh / 2.0);
             bb.add(x + lw / 2.0, y + lh / 2.0);
             any_label = true;
