@@ -6,10 +6,13 @@
 //! (`A --> B --> C`), the main edge operators, and `-->|label|` edge labels.
 //!
 //! Not yet handled (tracked for future work): subgraphs, `classDef`/`class`/
-//! `style`, `click`, `&` multi-node statements, and the `A -- text --> B`
+//! `style`, `&` multi-node statements, and the `A -- text --> B`
 //! inline-label form. These are recognised loosely and skipped rather than
 //! erroring, so partially-supported diagrams still produce output.
 
+use std::collections::HashMap;
+
+use super::class::quoted_args;
 use crate::ir::{ArrowType, Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, Subgraph};
 use crate::Result;
 
@@ -21,6 +24,9 @@ pub fn parse(source: &str) -> Result<Flowchart> {
     // subgraph that newly-defined nodes are assigned to.
     let mut stack: Vec<usize> = Vec::new();
     let mut header_seen = false;
+    // Tooltips by node id. mermaid looks these up when drawing, so (unlike the
+    // link) a tooltip applies even if the node is defined after its `click`.
+    let mut tooltips: HashMap<String, String> = HashMap::new();
 
     for stmt in split_statements(source) {
         let stmt = stmt.trim();
@@ -83,15 +89,19 @@ pub fn parse(source: &str) -> Result<Flowchart> {
             parse_style(rest, &mut chart);
         } else if let Some(rest) = strip_kw(stmt, "linkStyle") {
             parse_link_style(rest, &mut chart);
+        } else if let Some(rest) = strip_kw(stmt, "click") {
+            parse_click(rest, &mut chart, &mut tooltips);
         } else if is_directive_stmt(stmt) {
-            // Styling/interaction directives (`classDef`, `class`, `style`,
-            // `linkStyle`, `click`) and `direction` are not nodes/edges; skip
-            // them so they don't become phantom nodes.
+            // A directive keyword with nothing after it is not a node/edge;
+            // skip it so it doesn't become a phantom node.
         } else {
             parse_statement(stmt, &mut chart, stack.last().copied());
         }
     }
 
+    for node in &mut chart.nodes {
+        node.click.tooltip = tooltips.remove(&node.id);
+    }
     resolve_subgraph_refs(&mut chart);
     Ok(chart)
 }
@@ -103,7 +113,6 @@ pub fn parse(source: &str) -> Result<Flowchart> {
 /// edge attaches to the cluster — so we flag the node and let layout/render
 /// treat the endpoint as the subgraph. (A subgraph id shadows a node id.)
 fn resolve_subgraph_refs(chart: &mut Flowchart) {
-    use std::collections::HashMap;
     let sg_by_id: HashMap<String, usize> = chart
         .subgraphs
         .iter()
@@ -275,6 +284,56 @@ fn parse_link_style(rest: &str, chart: &mut Flowchart) {
             if let Some(e) = chart.edges.get_mut(idx) {
                 e.link_style = decls.clone();
             }
+        }
+    }
+}
+
+/// `click <ids> …` — attach a link or a callback to one or more nodes:
+///
+/// - `[href] "url" ["tooltip"] [_blank|_self|_parent|_top]`
+/// - `callback ["tooltip"]`
+/// - `call callback(args) ["tooltip"]`
+///
+/// Either form adds the `clickable` class. A static SVG has nothing to call, so
+/// a callback leaves only the class and the tooltip. URLs are kept as written,
+/// as mermaid does with `securityLevel: loose`.
+fn parse_click(rest: &str, chart: &mut Flowchart, tooltips: &mut HashMap<String, String>) {
+    let Some((ids, action)) = rest.split_once(char::is_whitespace) else {
+        return;
+    };
+    let action = action.trim();
+    let url_args = strip_kw(action, "href").or_else(|| action.starts_with('"').then_some(action));
+    let decode = |s: &String| crate::text::decode_entities(s);
+    let (link, tooltip) = if let Some(args) = url_args {
+        let strs = quoted_args(args);
+        let link = strs.first().map(|u| decode(u).trim().to_string());
+        // The target is the bare word after the last string.
+        let target = args
+            .rsplit('"')
+            .next()
+            .map(str::trim)
+            .filter(|t| matches!(*t, "_blank" | "_self" | "_parent" | "_top"))
+            .map(str::to_string);
+        let link = link.filter(|u| !u.is_empty());
+        (Some((link, target)), strs.get(1).map(decode))
+    } else {
+        // Skip a call's arguments, whose strings are not the tooltip.
+        let after = match strip_kw(action, "call") {
+            Some(call) => call.split_once(')').map_or("", |(_, after)| after),
+            None => action,
+        };
+        (None, quoted_args(after).first().map(decode))
+    };
+    for id in ids.split(',') {
+        if let Some(idx) = chart.node_index(id) {
+            if let Some((link, target)) = &link {
+                chart.nodes[idx].click.link = link.clone();
+                chart.nodes[idx].click.target = target.clone();
+            }
+        }
+        add_class(chart, id, "clickable");
+        if let Some(tip) = &tooltip {
+            tooltips.insert(id.to_string(), tip.clone());
         }
     }
 }
@@ -685,6 +744,7 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
             classes: Vec::new(),
             styles: Vec::new(),
             subgraph_ref: None,
+            click: Default::default(),
         });
         chart.nodes.len() - 1
     };
@@ -1037,6 +1097,53 @@ mod tests {
         // Only the two real nodes exist; no phantom `classDef`/`style`/`click`.
         let ids: Vec<_> = chart.nodes.iter().map(|n| n.id.as_str()).collect();
         assert_eq!(ids, ["hello", "default"]);
+    }
+
+    #[test]
+    fn click_links_and_callbacks() {
+        let chart = parse(concat!(
+            "graph TD\n A --> B --> C --> D --> E --> F --> G\n",
+            " click A \"http://x/?a=1;b\" \"open in _self tab\" _blank\n",
+            " click B href \"#here\" _self\n",
+            " click C cb \"tip c\"\n",
+            " click D call cb(\"arg\", 1) \"tip d\"\n",
+            " click E,F \"u\" \"both\"\n",
+            " click G \" \"\n",
+        ))
+        .unwrap();
+        let get = |id: &str| {
+            let n = &chart.nodes[chart.node_index(id).unwrap()];
+            assert_eq!(n.classes, ["clickable"], "{id}");
+            (
+                n.click.link.as_deref(),
+                n.click.target.as_deref(),
+                n.click.tooltip.as_deref(),
+            )
+        };
+        assert_eq!(chart.nodes.len(), 7);
+        assert_eq!(
+            get("A"),
+            (
+                Some("http://x/?a=1;b"),
+                Some("_blank"),
+                Some("open in _self tab")
+            )
+        );
+        assert_eq!(get("B"), (Some("#here"), Some("_self"), None));
+        assert_eq!(get("C"), (None, None, Some("tip c")));
+        assert_eq!(get("D"), (None, None, Some("tip d")));
+        assert_eq!(get("E"), (Some("u"), None, Some("both")));
+        assert_eq!(get("F"), get("E"));
+        assert_eq!(get("G"), (None, None, None));
+    }
+
+    #[test]
+    fn click_before_its_node_only_sets_the_tooltip() {
+        let chart = parse("graph TD\n click A \"u\" \"tip\"\n A --> B").unwrap();
+        let a = &chart.nodes[0];
+        assert_eq!(a.click.link, None);
+        assert_eq!(a.click.tooltip.as_deref(), Some("tip"));
+        assert!(a.classes.is_empty());
     }
 
     #[test]

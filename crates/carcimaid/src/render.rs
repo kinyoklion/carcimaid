@@ -367,6 +367,7 @@ fn style_block(pal: &Palette) -> String {
             // inline `style=` (classDef colours) still wins, so styled nodes keep
             // their fill.
             "SVGID .node rect,SVGID .node circle,SVGID .node ellipse,SVGID .node polygon,SVGID .node path{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
+            "SVGID .node.clickable{{cursor:pointer;}}",
             "SVGID .label-container{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
             "SVGID .cluster rect{{fill:{cbkg};stroke:{cborder};stroke-width:1px;}}",
             // Edge thickness / dash-pattern classes (see `edge_classes`): a thick
@@ -727,27 +728,52 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     // The hand-drawn look uses mermaid's rough-node group (`rough-node default`,
     // `data-look="handDrawn"`); the classic look uses the flat `node default`
     // group. mermaid emits a trailing space after `default` for rough nodes.
-    if roughness > 0.0 {
-        let _ = write!(
-            s,
-            r#"<g class="rough-node default {} " id="{}-flowchart-{}-0" data-look="handDrawn" transform="translate({}, {})">"#,
-            node.classes.join(" "),
-            ID,
-            escape(&node.id),
-            round(node.cx),
-            round(node.cy),
-        );
+    let (classes, look) = if roughness > 0.0 {
+        (
+            format!("rough-node default {} ", node.classes.join(" ")),
+            "handDrawn",
+        )
     } else {
-        let _ = write!(
-            s,
-            r#"<g class="node default{}" id="{}-flowchart-{}-0" data-look="classic" transform="translate({}, {})">"#,
-            class_suffix(&node.classes),
-            ID,
-            escape(&node.id),
-            round(node.cx),
-            round(node.cy),
-        );
+        (
+            format!("node default{}", class_suffix(&node.classes)),
+            "classic",
+        )
+    };
+    let place = format!(
+        r#" data-look="{look}" transform="translate({}, {})""#,
+        round(node.cx),
+        round(node.cy),
+    );
+    // A linked node is wrapped in `<a>`, which then takes the node's
+    // `data-look` and position.
+    if let Some(link) = &node.click.link {
+        let _ = write!(s, r#"<a xlink:href="{}""#, escape_attr(link));
+        if let Some(target) = &node.click.target {
+            let _ = write!(s, r#" target="{}""#, escape_attr(target));
+        }
+        let _ = write!(s, "{place}>");
     }
+    let _ = write!(
+        s,
+        r#"<g class="{classes}" id="{ID}-flowchart-{}-0""#,
+        escape(&node.id),
+    );
+    if let Some(tip) = &node.click.tooltip {
+        let _ = write!(s, r#" title="{}""#, escape_attr(tip));
+    }
+    if node.click.link.is_none() {
+        s.push_str(&place);
+    }
+    s.push('>');
+    render_node_body(s, node, roughness, pal);
+    s.push_str("</g>");
+    if node.click.link.is_some() {
+        s.push_str("</a>");
+    }
+}
+
+/// The contents of a node's group: its shape and label.
+fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette) {
     render_shape(s, node, roughness, pal);
     // Icon shapes (fork/join, the state start/stop/junction circles, the crossed
     // circle, hourglass, lightning bolt) are fixed-size glyphs that mermaid draws
@@ -755,7 +781,6 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     // `labelHelper`, so the node group has no `g.label` child at all. Emit the
     // shape and stop, matching the oracle DOM.
     if is_labelless(node.shape) {
-        s.push_str("</g>");
         return;
     }
     // g.label is offset up by half the label block height so the (possibly
@@ -777,7 +802,7 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     // SVG consumers (e.g. usvg) warn about width-less rects, so both are
     // omitted (the compliance diff drops them from the oracle side too).
     render_text(s, Some(&node.label), false, &node.label_style);
-    s.push_str("</g></g></g>");
+    s.push_str("</g></g>");
 }
 
 /// The ` style="…"` attribute for an inline style, or empty when unstyled.
@@ -3375,7 +3400,8 @@ fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style:
         );
     } else {
         for (i, words) in lines.iter().enumerate() {
-            let y = num(-0.1 + i as f64 * 1.1);
+            // Unrounded, as mermaid prints it (row 4 is `4.300000000000001em`).
+            let y = i as f64 * 1.1 - 0.1;
             let _ = write!(
                 s,
                 r#"<tspan class="text-outer-tspan row" x="0" y="{y}em" dy="1.1em"{ta}>"#,
@@ -3578,6 +3604,12 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// [`escape`] for an attribute value that may span lines: XML parsers turn a
+/// literal line break in an attribute into a space.
+fn escape_attr(s: &str) -> String {
+    escape(s).replace('\n', "&#xa;")
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{render_to_svg, render_to_svg_with, Background, RenderOptions, Theme};
@@ -3606,6 +3638,25 @@ mod tests {
         assert!(svg.contains("text-inner-tspan"));
         assert!(!svg.contains("foreignObject"));
         assert!(svg.ends_with("</svg>"));
+    }
+
+    #[test]
+    fn click_nodes_are_wrapped_in_links() {
+        let src = "flowchart TD\n A --> B\n click A \"x?a=1&b=2\" \"line 1\nline 2\" _blank\n click B cb \"tip\"";
+        let svg = render_to_svg(src).unwrap();
+        assert_eq!(svg.matches("<a ").count(), 1);
+        assert_eq!(svg.matches("</a>").count(), 1);
+        let a = &svg[svg.find("<a ").unwrap()..];
+        assert!(a.starts_with(
+            r#"<a xlink:href="x?a=1&amp;b=2" target="_blank" data-look="classic" transform="translate("#
+        ));
+        // The link carries the position; the group inside it does not.
+        assert!(a.contains(
+            r#"><g class="node default clickable" id="my-svg-flowchart-A-0" title="line 1&#xa;line 2"><"#
+        ));
+        assert!(svg.contains(
+            r#"<g class="node default clickable" id="my-svg-flowchart-B-0" title="tip" data-look="classic" transform="#
+        ));
     }
 
     #[test]

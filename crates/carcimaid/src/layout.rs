@@ -145,6 +145,8 @@ pub struct PlacedNode {
     pub label_style: String,
     /// Class names applied (added to the node group's `class` attribute).
     pub classes: Vec<String>,
+    /// Link and tooltip from `click` statements.
+    pub click: crate::ir::NodeClick,
 }
 
 /// An edge routed as a polyline through `points` (dagre's waypoints, from the
@@ -1113,6 +1115,7 @@ fn placed_node(
         shape_style: st.shape,
         label_style: st.label,
         classes: n.classes.clone(),
+        click: n.click.clone(),
     }
 }
 

@@ -894,6 +894,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: None,
+        click: Default::default(),
     };
     for (i, e) in d.entities.iter().enumerate() {
         let (node_style, label_style) = styles(d, e);

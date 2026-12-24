@@ -505,6 +505,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: sref,
+        click: Default::default(),
     };
     for n in &d.nodes {
         if sg_of.contains_key(n.id.as_str()) {

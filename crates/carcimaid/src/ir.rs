@@ -625,6 +625,19 @@ pub struct Node {
     /// endpoint (`X --> Y` where `X`/`Y` are subgraph names), the index of that
     /// subgraph. Such nodes are not rendered; the edge attaches to the cluster.
     pub subgraph_ref: Option<usize>,
+    /// What a `click` statement attached to the node.
+    pub click: NodeClick,
+}
+
+/// The parts of a node's `click` statements that are drawn.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NodeClick {
+    /// Link URL; the node is wrapped in an `<a>` when set.
+    pub link: Option<String>,
+    /// The link's target (`_blank`, `_self`, `_parent`, `_top`), if given.
+    pub target: Option<String>,
+    /// Tooltip, drawn as the node group's `title` (with or without a link).
+    pub tooltip: Option<String>,
 }
 
 /// The line style of an edge.

@@ -357,6 +357,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: None,
+        click: Default::default(),
     };
     for &i in &empty {
         let ns = &d.namespaces[i];

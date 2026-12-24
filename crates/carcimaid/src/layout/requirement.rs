@@ -455,6 +455,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             classes: Vec::new(),
             styles: Vec::new(),
             subgraph_ref: None,
+            click: Default::default(),
         })
         .collect();
     let sizes: Vec<(f64, f64)> = boxes.iter().map(|b| (b.width, b.height)).collect();

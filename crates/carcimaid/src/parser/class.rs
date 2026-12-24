@@ -685,7 +685,7 @@ fn parse_quoted(s: &str) -> Result<String> {
 }
 
 /// All `"…"` strings in `s`, in order.
-fn quoted_args(s: &str) -> Vec<String> {
+pub(super) fn quoted_args(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = s;
     while let Some(start) = rest.find('"') {

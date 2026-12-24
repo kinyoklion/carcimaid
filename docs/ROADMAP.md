@@ -25,7 +25,7 @@ ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 208 | 27 |
+| flowchart | 208 | 82 |
 | sequence  | 156 | 22 |
 | class     | 111 | 91 |
 | state     | 81  | 81 |
@@ -48,7 +48,7 @@ ones). All 23 types are implemented:
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
-| **total compared** | 1413 | **1038** |
+| **total compared** | 1413 | **1093** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
 94 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -73,7 +73,8 @@ edge routing, viewBox, clusters, and the calibrated node shapes match the oracle
 exactly. Text is measured with DejaVu Sans via `ttf-parser` (mermaid's headless
 Chromium resolves its font stack to DejaVu); labels wrap into per-word `tspan`
 rows; `classDef`/`class`/`style`/`linkStyle`/`click` directives and `:::class`
-suffixes are handled. `look: handDrawn` shapes render via the `roughr` crate
+suffixes are handled; a node with a `click` URL is wrapped in `<a>`, and its
+tooltip becomes the node's `title`. `look: handDrawn` shapes render via the `roughr` crate
 (rough.js port) — non-deterministic in mermaid, so `d` can't byte-match.
 
 The bottleneck is **structural coverage, not geometry**: once a diagram uses a
@@ -83,7 +84,6 @@ against the wrong element. Remaining flowchart gaps, by corpus frequency:
 - **Exotic node shapes** — polygon family (hexagon/trapezoid/parallelogram/
   subroutine) is calibratable like rhombus/circle; path family (stadium/cylinder)
   uses bezier/arc `d` (harder).
-- **`<a>` link wrapping** — `click`/`href` nodes get wrapped in `<a>`.
 - **Edge-label positioning** — `g.edgeLabel` groups need to sit at the edge
   midpoint with sized background rects.
 - **ELK layout** — `layout: elk` / `flowchart-elk` now run a from-scratch
