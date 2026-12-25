@@ -518,7 +518,7 @@ fn break_word(word: &str, max_width: f64, measure: &dyn Fn(&str) -> f64) -> Vec<
 
 /// Replace HTML line breaks (`<br>`, `<br/>`, `<br />`, any case) with `\n` so
 /// they act as forced line breaks, matching mermaid's label handling.
-fn replace_br(s: &str) -> String {
+pub(crate) fn replace_br(s: &str) -> String {
     let lower = s.to_ascii_lowercase();
     let mut out = String::new();
     let mut i = 0;

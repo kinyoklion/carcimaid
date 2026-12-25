@@ -22,6 +22,7 @@
 mod datetime;
 pub mod error;
 pub mod ir;
+mod label;
 pub mod layout;
 mod numfmt;
 pub mod parser;

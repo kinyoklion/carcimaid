@@ -59,10 +59,11 @@ pub fn parse(source: &str) -> Result<Flowchart> {
         }
         if let Some(rest) = subgraph_header(stmt) {
             let parent = stack.last().copied();
-            let (id, title) = parse_subgraph_header(rest, chart.subgraphs.len());
+            let (id, (title, markdown)) = parse_subgraph_header(rest, chart.subgraphs.len());
             chart.subgraphs.push(Subgraph {
                 id,
                 title,
+                markdown,
                 parent,
                 direction: None,
                 classes: Vec::new(),
@@ -361,28 +362,28 @@ fn add_class(chart: &mut Flowchart, id: &str, name: &str) {
 
 /// Parse a subgraph header body into (id, title). Forms: `` (anonymous),
 /// `Title`, `id[Title]`, `"Title"`. Anonymous subgraphs get a synthetic id.
-fn parse_subgraph_header(body: &str, index: usize) -> (String, String) {
+fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
     let body = body.trim();
     if body.is_empty() {
-        return (format!("subGraph{index}"), String::new());
+        return (format!("subGraph{index}"), Default::default());
     }
-    if let Some(open) = body.find('[') {
+    if let Some(open) = body.find('[').filter(|_| !body.starts_with('"')) {
         if let Some(inner) = body[open..]
             .strip_prefix('[')
             .and_then(|r| r.strip_suffix(']'))
         {
             let id = body[..open].trim().to_string();
-            return (id, unquote(inner).to_string());
+            return (id, label_text(inner));
         }
     }
-    let t = unquote(body).to_string();
+    let (t, markdown) = label_text(body);
     // No `id[Title]` split, so the parser hands `addSubGraph` the same token for
     // both. mermaid then treats a title containing whitespace as "no id given"
     // and synthesises one — a multi-word title is never usable as a node id.
     if t.contains(char::is_whitespace) {
-        return (format!("subGraph{index}"), t);
+        return (format!("subGraph{index}"), (t, markdown));
     }
-    (t.clone(), t)
+    (t.clone(), (t, markdown))
 }
 
 fn parse_direction(token: &str) -> Option<Direction> {
@@ -423,6 +424,7 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
                     from,
                     to,
                     label: op.label.clone(),
+                    markdown: op.markdown,
                     style: op.style,
                     arrow_start: op.start,
                     arrow_end: op.end,
@@ -476,6 +478,8 @@ struct EdgeOp {
     start: ArrowType,
     end: ArrowType,
     label: Option<String>,
+    /// Whether the label is a markdown string.
+    markdown: bool,
     /// Rank span (dagre `minlen`) from the dash/dot count; see [`Edge::min_len`].
     length: usize,
 }
@@ -539,7 +543,7 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                         let rest = stmt[i..].trim_start();
                         if let Some(after_bar) = rest.strip_prefix('|') {
                             let consumed = stmt.len() - rest.len();
-                            if let Some(bar) = after_bar.find('|') {
+                            if let Some(bar) = find_unquoted(after_bar, "|") {
                                 i = consumed + 1 + bar + 1;
                                 Some(after_bar[..bar].trim().to_string())
                             } else {
@@ -549,11 +553,13 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                             None
                         }
                     };
+                    let (label, markdown) = label.map(|l| label_text(&l)).unwrap_or_default();
                     ops.push(EdgeOp {
                         style,
                         start,
                         end,
-                        label,
+                        label: (!label.is_empty()).then_some(label),
+                        markdown,
                         length,
                     });
                 } else {
@@ -646,7 +652,7 @@ fn detect_link(
         }
         // Middle text: `-. text .-> ` / `. text .->` — text up to the closing
         // dot run, then a dash and optional arrow.
-        if let Some(rel) = s[i..].find(".-") {
+        if let Some(rel) = find_unquoted(&s[i..], ".-") {
             let text = s[i..i + rel].trim().to_string();
             let cd_start = i + rel;
             let mut j = cd_start;
@@ -697,7 +703,7 @@ fn detect_link(
     // Per mermaid, the edge length comes from this *closing* run (`--->`), not
     // the opening `--` of a `-- text -->` link.
     let close = if line == b'=' { "==" } else { "--" };
-    if let Some(rel) = s[i..].find(close) {
+    if let Some(rel) = find_unquoted(&s[i..], close) {
         let text = s[i..i + rel].trim().to_string();
         if !text.is_empty() {
             let close_start = i + rel;
@@ -728,8 +734,9 @@ fn detect_link(
 fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) -> usize {
     let (id, shape, label, class) = parse_endpoint(endpoint);
     let idx = if let Some(idx) = chart.node_index(&id) {
-        if let Some(label) = label {
+        if let Some((label, markdown)) = label {
             chart.nodes[idx].label = label;
+            chart.nodes[idx].markdown = markdown;
         }
         // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
         // retargets the shape without touching the label.
@@ -743,10 +750,11 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
         }
         idx
     } else {
-        let label = label.unwrap_or_else(|| id.clone());
+        let (label, markdown) = label.unwrap_or_else(|| (id.clone(), false));
         chart.nodes.push(Node {
             id,
             label,
+            markdown,
             shape: shape.unwrap_or(NodeShape::Rectangle),
             subgraph: current,
             classes: Vec::new(),
@@ -852,14 +860,23 @@ fn map_shape(name: &str) -> NodeShape {
 
 /// Parse the body of a v11 `@{ … }` node-metadata block, e.g.
 /// `shape: datastore, label: "Datastore"`, into (shape, optional label).
-fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<String>) {
+fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<LabelText>) {
     let mut shape = None;
     let mut label = None;
     let mut cur = String::new();
     let mut in_quote = false;
     let mut parts = Vec::new();
+    let mut escaped = false;
     for c in inner.chars() {
         match c {
+            _ if escaped => {
+                escaped = false;
+                cur.push(c);
+            }
+            '\\' if in_quote => {
+                escaped = true;
+                cur.push(c);
+            }
             '"' => {
                 in_quote = !in_quote;
                 cur.push(c);
@@ -871,10 +888,19 @@ fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<String>) {
     parts.push(cur);
     for part in parts {
         if let Some((k, v)) = part.split_once(':') {
-            let v = unquote(v.trim());
+            let raw = v.trim();
+            let v = unquote(raw);
             match k.trim() {
                 "shape" => shape = Some(map_shape(v)),
-                "label" | "title" => label = Some(v.to_string()),
+                "label" | "title" => {
+                    let text = if raw.starts_with('"') {
+                        yaml_unescape(v)
+                    } else {
+                        v.to_string()
+                    };
+                    // Labels given this way are always markdown.
+                    label = Some((text, true));
+                }
                 _ => {}
             }
         }
@@ -885,7 +911,9 @@ fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<String>) {
 /// Parse an endpoint token into (id, shape, optional label). The shape is
 /// `None` when the token carries no shape spec (a bare `A`, or an `@{…}` block
 /// without a `shape:` key) — a later mention must not reset an earlier shape.
-fn parse_endpoint(endpoint: &str) -> (String, Option<NodeShape>, Option<String>, Option<String>) {
+fn parse_endpoint(
+    endpoint: &str,
+) -> (String, Option<NodeShape>, Option<LabelText>, Option<String>) {
     let (endpoint, class) = split_class(endpoint.trim());
     // mermaid v11 `id@{ shape: …, label: "…" }` node-metadata syntax.
     if let Some(at) = endpoint.find("@{") {
@@ -903,12 +931,7 @@ fn parse_endpoint(endpoint: &str) -> (String, Option<NodeShape>, Option<String>,
         if endpoint.ends_with(']') && !endpoint[..gt].contains(['[', '(', '{']) {
             let id = endpoint[..gt].trim().to_string();
             let inner = &endpoint[gt + 1..endpoint.len() - 1];
-            return (
-                id,
-                Some(NodeShape::Odd),
-                Some(unquote(inner).to_string()),
-                class,
-            );
+            return (id, Some(NodeShape::Odd), Some(label_text(inner)), class);
         }
     }
     // Find where the shape bracket (if any) begins.
@@ -952,7 +975,60 @@ fn parse_endpoint(endpoint: &str) -> (String, Option<NodeShape>, Option<String>,
         return (endpoint.to_string(), None, None, class);
     };
 
-    (id, Some(shape), Some(unquote(inner).to_string()), class)
+    (id, Some(shape), Some(label_text(inner)), class)
+}
+
+/// A label's text, and whether it is a markdown string.
+type LabelText = (String, bool);
+
+/// A label as written: bare, quoted, or a markdown string (``"`…`"``).
+fn label_text(s: &str) -> LabelText {
+    let s = s.trim();
+    let markdown = s
+        .strip_prefix("\"`")
+        .and_then(|s| s.strip_suffix("`\""))
+        .filter(|s| !s.is_empty() && !s.contains(['`', '"']));
+    match markdown {
+        Some(text) => (text.trim().to_string(), true),
+        None => (unquote(s).trim().to_string(), false),
+    }
+}
+
+/// Resolve the backslash escapes of a double-quoted YAML string.
+fn yaml_unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match (c, c == '\\') {
+            (_, false) => out.push(c),
+            _ => match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('t') => out.push('\t'),
+                Some(c) if !c.is_alphanumeric() => out.push(c),
+                Some(c) => out.extend(['\\', c]),
+                None => out.push('\\'),
+            },
+        }
+    }
+    out
+}
+
+/// The offset of `pat` in `s`, looking past quoted strings.
+fn find_unquoted(s: &str, pat: &str) -> Option<usize> {
+    let mut in_quote = false;
+    for (i, c) in s.char_indices() {
+        if c == '"' {
+            in_quote = !in_quote;
+        } else if !in_quote && s[i..].starts_with(pat) {
+            return Some(i);
+        }
+    }
+    // An unbalanced quote does not hide the rest.
+    if in_quote {
+        s.find(pat)
+    } else {
+        None
+    }
 }
 
 /// Strip a single pair of surrounding double quotes from a label, if present.
@@ -1213,5 +1289,26 @@ mod tests {
         assert_eq!(chart.nodes.len(), 2);
         assert_eq!(chart.nodes[0].label, "a --> b");
         assert_eq!(chart.edges.len(), 1);
+    }
+
+    #[test]
+    fn reads_markdown_strings_and_quoted_labels() {
+        let f = parse(
+            "flowchart TD\n subgraph one [\"`**T** x`\"]\n a[\"`**b** [x]`\"] -- \"q -- r\" --> b[`c`]\n end\n \
+             b -->|\"`*i* | j`\"| c@{ label: \"x\\ny, \\\"z\\\"\" }\n c -. \"d\" .-> d == \"\" ==> e",
+        )
+        .unwrap();
+        let sg = &f.subgraphs[0];
+        assert_eq!((sg.title.as_str(), sg.markdown), ("**T** x", true));
+        let node = |i: usize| (f.nodes[i].label.as_str(), f.nodes[i].markdown);
+        assert_eq!(node(0), ("**b** [x]", true));
+        assert_eq!(node(1), ("`c`", false));
+        // `@{ label }` is always markdown, and its string is YAML.
+        assert_eq!(node(2), ("x\ny, \"z\"", true));
+        let edge = |i: usize| (f.edges[i].label.as_deref(), f.edges[i].markdown);
+        assert_eq!(edge(0), (Some("q -- r"), false));
+        assert_eq!(edge(1), (Some("*i* | j"), true));
+        assert_eq!(edge(2), (Some("d"), false));
+        assert_eq!(edge(3), (None, false));
     }
 }

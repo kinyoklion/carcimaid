@@ -65,6 +65,7 @@ mod xychart;
 mod zenuml;
 
 use crate::ir::{ArrowType, NodeShape, Palette};
+use crate::layout::er::{Label, Word, WordType};
 use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
 use crate::Background;
 use std::fmt::Write;
@@ -78,8 +79,6 @@ pub(crate) const ID: &str = "my-svg";
 
 /// Approximate single-line label height in px (mermaid ~19 at 16px font).
 const LABEL_HEIGHT: f64 = 19.0;
-/// Extra height per wrapped line (mermaid's 1.1em row step at 16px).
-const LINE_SPACING: f64 = 17.6;
 /// Vertical space reserved above the diagram for a visible title.
 const TITLE_SPACE: f64 = 50.0;
 /// Font size of the visible title (mermaid `.flowchartTitleText`).
@@ -442,7 +441,8 @@ struct FlowDraw<'a> {
 
 impl ScopeDraw for FlowDraw<'_> {
     fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
-        render_cluster(s, cluster, dom_id, self.roughness, self.pal, true);
+        let title = cluster_title(cluster, false);
+        render_cluster(s, cluster, dom_id, self.roughness, self.pal, &title);
     }
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
         render_edge_path(s, edge, nodes, self.roughness);
@@ -562,7 +562,14 @@ fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, p
         s.push_str(r#"<g class="subgraph">"#);
         // mermaid's ELK renderer passes the whole cluster *object* as the id,
         // so every ELK cluster group is literally `id="[object Object]"`.
-        render_cluster(s, c, "[object Object]", roughness, pal, true);
+        render_cluster(
+            s,
+            c,
+            "[object Object]",
+            roughness,
+            pal,
+            &cluster_title(c, true),
+        );
         s.push_str("</g>");
     }
     s.push_str("</g>");
@@ -616,15 +623,14 @@ fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode],
     );
 }
 
-/// `wrap_title`: wrap the title like a markdown label (flowchart subgraphs);
-/// otherwise it stays on one line (class namespaces).
+/// Draw a cluster's box and its `title`.
 fn render_cluster(
     s: &mut String,
     cluster: &PlacedCluster,
     dom_id: &str,
     roughness: f64,
     pal: &Palette,
-    wrap_title: bool,
+    title: &Label,
 ) {
     let x = cluster.cx - cluster.width / 2.0;
     let y = cluster.cy - cluster.height / 2.0;
@@ -678,7 +684,7 @@ fn render_cluster(
         "cluster-label"
     };
     // The label sits centred at the top of the cluster box.
-    let label_x = cluster.cx - crate::text::measure_width(&cluster.title, 16.0) / 2.0;
+    let label_x = cluster.cx - title.width / 2.0;
     let _ = write!(
         s,
         r#"<g class="{}" transform="translate({}, {})"><g>"#,
@@ -689,21 +695,19 @@ fn render_cluster(
     // mermaid also emits a dimensionless `<rect class="background">` here; it
     // draws nothing and SVG consumers warn about it, so we omit it (the
     // compliance diff drops such rects from the oracle side too).
-    if wrap_title {
-        render_text(s, Some(&cluster.title), false, "");
-    } else {
-        render_text_lines(s, &single_line(&cluster.title), false, "");
-    }
+    render_label(s, title, false, "");
     s.push_str("</g></g></g>");
 }
 
-/// `text` as one unwrapped row of words (none if it is empty).
-fn single_line(text: &str) -> Vec<Vec<String>> {
-    if text.is_empty() {
-        Vec::new()
-    } else {
-        vec![text.split(' ').map(str::to_string).collect()]
-    }
+/// A subgraph's title: a plain one stays on one row (but ELK's wrap as nodes'
+/// do), a markdown one wraps at the cluster's width.
+fn cluster_title(cluster: &PlacedCluster, elk: bool) -> Label {
+    let width = match (elk, cluster.markdown) {
+        (true, _) => crate::label::WRAP,
+        (_, true) => cluster.width,
+        (_, false) => f64::INFINITY,
+    };
+    crate::label::label(&cluster.title, cluster.markdown, width)
 }
 
 /// The declarations of a `;`-separated style that concern the stroke (mermaid's
@@ -797,8 +801,11 @@ fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Pal
     // SVG consumers (e.g. usvg) warn about width-less rects, so both are
     // omitted (the compliance diff drops them from the oracle side too).
     // An hourglass keeps its label group, but empty.
-    let label = (node.shape != NodeShape::Hourglass).then_some(node.label.as_str());
-    render_text(s, label, false, &node.label_style);
+    if node.shape == NodeShape::Hourglass {
+        render_no_label(s, false);
+    } else {
+        render_label(s, &node_label(node), false, &node.label_style);
+    }
     s.push_str("</g></g>");
     // A hand-drawn data store's top and bottom edges follow its label.
     if node.shape == NodeShape::DataStore && is_hand_drawn(roughness) {
@@ -1485,7 +1492,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             );
         }
         NodeShape::Bang | NodeShape::Cloud if hd => {
-            let (tw, th) = label_box(&node.label);
+            let (tw, th) = label_box(node);
             let (d, w, h) = if node.shape == NodeShape::Bang {
                 let (w, h) = (tw + 75.0, th + 60.0);
                 (crate::layout::mindmap::bang_path(w, w, h), w, h)
@@ -1924,17 +1931,14 @@ fn outline_group(node: &PlacedNode) -> String {
     )
 }
 
+fn node_label(node: &PlacedNode) -> Label {
+    crate::label::node(&node.label, node.markdown)
+}
+
 /// The size of a node label's text.
-fn label_box(label: &str) -> (f64, f64) {
-    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, 16.0);
-    let w = lines
-        .iter()
-        .map(|l| crate::text::line_width(l, 16.0))
-        .fold(0.0_f64, f64::max);
-    (
-        w,
-        LABEL_HEIGHT + (lines.len().max(1) as f64 - 1.0) * LINE_SPACING,
-    )
+fn label_box(node: &PlacedNode) -> (f64, f64) {
+    let l = node_label(node);
+    (l.width, l.height.max(LABEL_HEIGHT))
 }
 
 /// Where a node's label group goes. It is offset up by half the label block's
@@ -1942,7 +1946,7 @@ fn label_box(label: &str) -> (f64, f64) {
 /// text belongs off-centre place it themselves. The middle value separates the
 /// `translate`'s numbers, which mermaid does differently for some shapes.
 fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
-    let (tw, th) = label_box(&node.label);
+    let (tw, th) = label_box(node);
     let (w, h) = (node.width, node.height);
     let top = -th / 2.0;
     // Shapes that place the label also subtract where its box starts (1px down).
@@ -1979,7 +1983,7 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
         NodeShape::LinedProcess => (4.0, at),
         NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 14.0),
         NodeShape::Odd => (h / 8.0, at),
-        _ if node.label.trim().is_empty() => (0.0, 0.0),
+        _ if tw == 0.0 => (0.0, 0.0),
         _ => (0.0, top),
     };
     (x, sep, y)
@@ -2718,7 +2722,7 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
             // centre > g.label[data-id] (offset up half a line) > g >
             //           (sized rect.background + text).
             let (lx, ly) = edge.label_pos.unwrap_or((0.0, 0.0));
-            let (bg_w, bg_h) = crate::layout::edge_label_size(label);
+            let (bg_w, bg_h) = crate::layout::edge_label_size(label, edge.markdown);
             let _ = write!(
                 s,
                 r#"<g class="edgeLabel" transform="translate({}, {})"><g class="label" data-id="{eid}" transform="translate(0, {})"><g>"#,
@@ -2742,7 +2746,8 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
                 round(bg_w),
                 round(bg_h),
             );
-            render_text(s, Some(label), true, &label_style);
+            let label = crate::layout::edge_label(label, edge.markdown);
+            render_label(s, &label, true, &label_style);
             s.push_str("</g></g></g>");
         }
         None => {
@@ -2754,27 +2759,18 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
                 s,
                 r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
             );
-            render_text(s, None, true, "");
+            render_no_label(s, true);
             s.push_str("</g></g>");
         }
     }
 }
 
 /// Emit mermaid's nested label structure: a `<text>` containing one
-/// `<tspan.text-outer-tspan.row>` per wrapped line, each holding one
+/// `<tspan.text-outer-tspan.row>` per line, each holding one
 /// `<tspan.text-inner-tspan>` per word (the first word of a row has no leading
-/// space, the rest are ` word`). With `label = None` a single empty row is
-/// emitted (mermaid's shape for an unlabelled edge). `anchor` adds
-/// `text-anchor="middle"` (edge labels) on the `<text>` and each row.
-fn render_text(s: &mut String, label: Option<&str>, anchor: bool, style: &str) {
-    let lines = label
-        .map(|l| crate::text::wrap_label(l, crate::text::WRAP_WIDTH, 16.0))
-        .unwrap_or_default();
-    render_text_lines(s, &lines, anchor, style);
-}
-
-/// [`render_text`] for pre-split rows of words.
-fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style: &str) {
+/// space, the rest are ` word`). `anchor` adds `text-anchor="middle"` (edge
+/// labels) on the `<text>` and each row.
+fn render_label(s: &mut String, label: &Label, anchor: bool, style: &str) {
     let ta = if anchor {
         r#" text-anchor="middle""#
     } else {
@@ -2786,40 +2782,54 @@ fn render_text_lines(s: &mut String, lines: &[Vec<String>], anchor: bool, style:
         s,
         r#"<text y="{y}"{ta}{st}>"#,
         y = round(-LABEL_HEIGHT / 2.0 - 0.6),
-        ta = ta,
-        st = st
     );
-
-    if lines.is_empty() {
-        // Empty label: a single self-closed outer row (matches mermaid).
+    for (i, words) in label.lines.iter().enumerate() {
+        // Unrounded, as mermaid prints it (row 4 is `4.300000000000001em`).
+        let y = i as f64 * 1.1 - 0.1;
         let _ = write!(
             s,
-            r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"{ta}></tspan>"#,
+            r#"<tspan class="text-outer-tspan row" x="0" y="{y}em" dy="1.1em"{ta}>"#,
         );
-    } else {
-        for (i, words) in lines.iter().enumerate() {
-            // Unrounded, as mermaid prints it (row 4 is `4.300000000000001em`).
-            let y = i as f64 * 1.1 - 0.1;
-            let _ = write!(
-                s,
-                r#"<tspan class="text-outer-tspan row" x="0" y="{y}em" dy="1.1em"{ta}>"#,
-            );
-            for (j, word) in words.iter().enumerate() {
-                let text = if j == 0 {
-                    word.clone()
-                } else {
-                    format!(" {word}")
-                };
-                let _ = write!(
-                    s,
-                    r#"<tspan font-style="normal" class="text-inner-tspan" font-weight="normal">{}</tspan>"#,
-                    escape(&text),
-                );
-            }
-            s.push_str("</tspan>");
-        }
+        render_words(s, words, "normal", "");
+        s.push_str("</tspan>");
     }
     s.push_str("</text>");
+}
+
+/// A label row's words, each in a `tspan` with the extra attributes `attrs`.
+/// `weight` is the `font-weight` of words that are not bold.
+fn render_words(s: &mut String, words: &[Word], weight: &str, attrs: &str) {
+    for (j, w) in words.iter().enumerate() {
+        let _ = write!(
+            s,
+            r#"<tspan font-style="{}" class="text-inner-tspan" font-weight="{}"{attrs}>{}{}</tspan>"#,
+            if w.ty == WordType::Em {
+                "italic"
+            } else {
+                "normal"
+            },
+            // (A blank weight is mermaid's, for every word of a bold title.)
+            if w.ty == WordType::Strong && !weight.is_empty() {
+                "bold"
+            } else {
+                weight
+            },
+            if j == 0 { "" } else { " " },
+            escape(&w.text),
+        );
+    }
+}
+
+/// A `<text>` with a single empty row: mermaid's shape for an absent label.
+fn render_no_label(s: &mut String, anchor: bool) {
+    let empty = Label {
+        lines: vec![Vec::new()],
+        raw_first: false,
+        left: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+    render_label(s, &empty, anchor, "");
 }
 
 /// Port of mermaid's `getLineFunctionsWithOffset`: the x/y accessors d3's line

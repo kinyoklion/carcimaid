@@ -1,0 +1,11 @@
+flowchart LR
+    a -- "`**bold** edge`" --> b
+    b -- "quoted label" --> c
+    c -->|"piped label"| d
+    d -->|"`*em* piped
+    two`"| e
+    e == "thick\nquoted" ==> f
+    f -. "dotted <b>tag</b>" .-> g
+    g -- plain **text** --> h
+    h -->|"a | b"| i
+    i -- "x -- y" --> j

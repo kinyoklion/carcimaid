@@ -1,0 +1,8 @@
+flowchart TD
+    a["`**bold** and *italic* text`"] --> b("`Plain
+    second __line__
+    third _line_`")
+    b --> c{"`a **long bold label that wraps** over rows`"}
+    c --> d["`x<br/>y <b>tag</b> z`"]
+    d --> e(["`esc \* 5 > 3 & 2 < 4`"])
+    e --> f["`**a**b and it's \n here`"]

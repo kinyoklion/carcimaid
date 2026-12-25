@@ -33,6 +33,37 @@ pub mod xychart;
 pub mod zenuml;
 mod zenuml_chars;
 
+/// mermaid's `cleanupText`: the attributes of HTML tags take single quotes, so
+/// that they do not end a quoted label (`"<b class="x">…"`).
+fn single_quote_attributes(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..=at]);
+        rest = &rest[at + 1..];
+        let is_tag = rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        let Some(end) = rest.find('>').filter(|_| is_tag) else {
+            continue;
+        };
+        let mut tag = &rest[..end];
+        rest = &rest[end..];
+        while let Some(open) = tag.find("=\"") {
+            let value = &tag[open + 2..];
+            let Some(close) = value.find('"') else {
+                break;
+            };
+            out.push_str(&tag[..open]);
+            out.push_str("='");
+            out.push_str(&value[..close]);
+            out.push('\'');
+            tag = &value[close + 1..];
+        }
+        out.push_str(tag);
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Parse mermaid source into a [`Diagram`].
 pub fn parse(source: &str) -> Result<Diagram> {
     let title = frontmatter_title(source);
@@ -46,7 +77,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
         .and_then(|v| layout_from_str(&v));
     let elk = frontmatter_elk(source);
     let original = source.to_string();
-    let source = strip_frontmatter(source);
+    let source = &single_quote_attributes(strip_frontmatter(source));
     let header =
         first_keyword(source).ok_or_else(|| Error::Parse("empty diagram (no content)".into()))?;
 
@@ -546,6 +577,14 @@ mod tests {
         assert_eq!(
             strip_frontmatter("flowchart TD\n A --> B").lines().next(),
             Some("flowchart TD")
+        );
+    }
+
+    #[test]
+    fn tag_attributes_take_single_quotes() {
+        assert_eq!(
+            single_quote_attributes("n \"<a b=\"é\" c='d' e=\"\">x</a>\" <- \"y=\"z\""),
+            "n \"<a b='é' c='d' e=''>x</a>\" <- \"y=\"z\""
         );
     }
 }

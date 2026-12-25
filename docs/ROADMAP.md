@@ -72,7 +72,8 @@ Geometry is correct where element trees line up: dagre layout, `curveBasis`
 edge routing, viewBox, clusters, and the calibrated node shapes match the oracle
 exactly. Text is measured with DejaVu Sans via `ttf-parser` (mermaid's headless
 Chromium resolves its font stack to DejaVu); labels wrap into per-word `tspan`
-rows; `classDef`/`class`/`style`/`linkStyle`/`click` directives and `:::class`
+rows, with markdown strings, `\n` and `<br>` breaks and HTML tags treated as
+mermaid's SVG labels do; `classDef`/`class`/`style`/`linkStyle`/`click` directives and `:::class`
 suffixes are handled; a node with a `click` URL is wrapped in `<a>`, and its
 tooltip becomes the node's `title`. `look: handDrawn` nodes, clusters and edges
 are drawn by the `roughr` crate (rough.js port): with the oracle's

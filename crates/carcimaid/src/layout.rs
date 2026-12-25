@@ -105,6 +105,8 @@ pub struct LaidOutFlowchart {
 pub struct PlacedCluster {
     pub id: String,
     pub title: String,
+    /// Whether the title is a markdown string.
+    pub markdown: bool,
     /// Center of the cluster box.
     pub cx: f64,
     pub cy: f64,
@@ -131,6 +133,8 @@ pub struct PlacedCluster {
 pub struct PlacedNode {
     pub id: String,
     pub label: String,
+    /// Whether the label is a markdown string.
+    pub markdown: bool,
     pub shape: NodeShape,
     /// Center of the node box.
     pub cx: f64,
@@ -186,6 +190,8 @@ pub struct PlacedEdge {
     pub from_cluster: bool,
     pub to_cluster: bool,
     pub label: Option<String>,
+    /// Whether the label is a markdown string.
+    pub markdown: bool,
     pub points: Vec<(f64, f64)>,
     /// Arrowhead type at the `from`/`to` ends.
     pub arrow_start: crate::ir::ArrowType,
@@ -217,9 +223,6 @@ pub struct PlacedEdge {
 
 // --- mermaid layout parameters (its flowchart defaults). ---
 const NODE_HEIGHT: f64 = 49.0;
-const FONT_SIZE: f64 = 16.0;
-/// Extra height per wrapped line (mermaid's 1.1em row step at 16px).
-const LINE_SPACING: f64 = 17.6;
 /// Single-line box height for polygon shapes (bbox.height + padding).
 const POLY_H: f64 = 34.0;
 const NODE_SEP: f64 = 50.0;
@@ -263,19 +266,14 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
 /// Node box size from the label's measured text width plus shape-dependent
 /// padding, derived empirically from mermaid's output (plain rect +60, rounded
 /// +30). Other shapes are approximated pending dedicated shape sizing.
-fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
-    // Wrap the label the way mermaid does; the widest line drives node width and
-    // the line count drives extra height (1.1em ≈ 17.6px per additional line).
-    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, FONT_SIZE);
-    let line_count = lines.len().max(1) as f64;
-    let text_w = lines
-        .iter()
-        .map(|l| crate::text::line_width(l, FONT_SIZE))
-        .fold(0.0_f64, f64::max);
+fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) {
+    // The widest line drives node width and the line count drives extra height
+    // (1.1em ≈ 17.6px per additional line).
+    let text_w = label.width;
     // The label's height comes from `getBBox`, in single precision. Too small to
     // see, but a hachure's scan lines round it either way.
     let one_line = 19.0;
-    let extra = f64::from((one_line + (line_count - 1.0) * LINE_SPACING) as f32) - one_line;
+    let extra = f64::from(label.height.max(one_line) as f32) - one_line;
 
     match shape {
         // DataStore is a plain rectangle (dashed sides at render time), so it is
@@ -289,9 +287,10 @@ fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
             let s = text_w + 49.0 + extra;
             (s, s)
         }
-        // Circle: 2r = text width + padding(15); box is 2r × 2r.
+        // Circle: 2r = text width + padding(15); box is 2r × 2r. (Only the
+        // text's width counts, however many lines it has.)
         NodeShape::Circle => {
-            let s = text_w + 15.0 + extra;
+            let s = text_w + 15.0;
             (s, s)
         }
         // Polygon shapes: box height 34 (bbox.height + padding) for a single
@@ -744,7 +743,7 @@ fn layout_scope(
     for (i, e) in chart.edges.iter().enumerate() {
         if endpoint_home(chart, ext, e.from) == owner && endpoint_home(chart, ext, e.to) == owner {
             let (lw, lh) = match &e.label {
-                Some(l) => (opts.label_size)(l),
+                Some(l) => (opts.label_size)(l, e.markdown),
                 None => (0.0, 0.0),
             };
             g.set_edge(
@@ -859,19 +858,16 @@ fn layout_scope(
     out
 }
 
+/// A flowchart edge's label.
+pub(crate) fn edge_label(label: &str, markdown: bool) -> er::Label {
+    crate::label::centered(label, markdown, crate::label::WRAP)
+}
+
 /// The box a flowchart edge label occupies: its background rect, i.e. the text
-/// plus 2px padding each side and one 23px line, growing by a line step per
-/// wrapped line. Layout reserves exactly this.
-pub(crate) fn edge_label_size(label: &str) -> (f64, f64) {
-    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, FONT_SIZE);
-    let w = lines
-        .iter()
-        .map(|l| crate::text::line_width(l, FONT_SIZE))
-        .fold(0.0_f64, f64::max);
-    (
-        w + 4.0,
-        23.0 + (lines.len().max(1) as f64 - 1.0) * LINE_SPACING,
-    )
+/// plus 2px padding on each side. Layout reserves exactly this.
+pub(crate) fn edge_label_size(label: &str, markdown: bool) -> (f64, f64) {
+    let l = edge_label(label, markdown);
+    (l.width + 4.0, l.height.max(19.0) + 4.0)
 }
 
 fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
@@ -917,7 +913,13 @@ fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
     chart
         .nodes
         .iter()
-        .map(|n| node_size(&n.label, n.shape, chart.direction))
+        .map(|n| {
+            node_size(
+                &crate::label::node(&n.label, n.markdown),
+                n.shape,
+                chart.direction,
+            )
+        })
         .collect()
 }
 
@@ -976,7 +978,7 @@ fn place_edge_labels(laid: &mut LaidOutFlowchart) {
         };
         let (x, y) = (rx + dx, ry + dy);
         e.label_pos = Some((x, y));
-        let (w, h) = edge_label_size(label);
+        let (w, h) = edge_label_size(label, e.markdown);
         x0 = x0.min(x - w / 2.0);
         y0 = y0.min(y - h / 2.0);
         x1 = x1.max(x + w / 2.0);
@@ -990,8 +992,9 @@ fn place_edge_labels(laid: &mut LaidOutFlowchart) {
 
 /// Diagram-specific knobs for [`layout_flowchart_sized`].
 pub(crate) struct SizedLayout<'a> {
-    /// The (width, height) dagre reserves for an edge label.
-    pub label_size: &'a dyn Fn(&str) -> (f64, f64),
+    /// The (width, height) dagre reserves for an edge label (and whether that is
+    /// a markdown string).
+    pub label_size: &'a dyn Fn(&str, bool) -> (f64, f64),
     /// Extra offset of a separately laid-out subgraph's contents from where
     /// its cluster box centres on the collapsed node. mermaid positions one at
     /// `node.x + diff - width/2`, where `diff` is `-padding` of its cluster;
@@ -1223,6 +1226,7 @@ fn placed_node(
     PlacedNode {
         id: n.id.clone(),
         label: n.label.clone(),
+        markdown: n.markdown,
         shape: n.shape,
         cx,
         cy,
@@ -1254,6 +1258,7 @@ fn placed_cluster(
     PlacedCluster {
         id: sg.id.clone(),
         title: sg.title.clone(),
+        markdown: sg.markdown,
         cx,
         cy,
         width: w,
@@ -1314,6 +1319,7 @@ fn placed_edge(
         from_cluster: chart.nodes[e.from].subgraph_ref.is_some(),
         to_cluster: chart.nodes[e.to].subgraph_ref.is_some(),
         label: e.label.clone(),
+        markdown: e.markdown,
         points,
         arrow_start: e.arrow_start,
         arrow_end: e.arrow_end,
@@ -1414,7 +1420,7 @@ mod tests {
              several lines, which makes it taller than the two nodes are| B",
         );
         let e = &f.edges[0];
-        let (_, h) = edge_label_size(e.label.as_deref().unwrap());
+        let (_, h) = edge_label_size(e.label.as_deref().unwrap(), false);
         assert!(h > f.nodes[0].height);
         assert!((f.height - (h + 2.0 * MARGIN)).abs() < 1e-6, "{}", f.height);
     }

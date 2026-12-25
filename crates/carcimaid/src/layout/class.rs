@@ -76,7 +76,7 @@ pub enum EdgeKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassRow {
     /// Displayed text.
-    pub text: String,
+    pub text: super::er::Label,
     /// Inline style of the row's `g.label` (classifier style).
     pub style: String,
     /// The row's `translate(0, y)` inside its group.
@@ -114,23 +114,24 @@ impl ClassBox {
 pub fn class_box(c: &ClassNode) -> ClassBox {
     let pad = CLASS_PADDING;
     let gap = CLASS_PADDING;
-    let normal = |t: &str| crate::text::measure_width(t, 16.0);
     // A row's `g.label` sits at `-bbox.h / 2 + yOffset`; its text box spans
     // [y + 1, y + 1 + h] (the first baseline is 16px down, ascent 15).
-    let row_y = |offset: f64| -TEXT_HEIGHT / 2.0 + offset;
+    let row_y = |h: f64, offset: f64| -h / 2.0 + offset;
+    // A row is a pixel taller if it has a `_`, whose ink pokes out below.
+    let row_h = |text: &super::er::Label| text.height.max(TEXT_HEIGHT);
 
-    let annotation = c.annotations.first().map(|a| ClassRow {
-        text: format!("«{a}»"),
-        style: String::new(),
-        y: row_y(0.0),
+    let annotation = c.annotations.first().map(|a| {
+        let text = row_label(&format!("«{a}»"), false);
+        ClassRow {
+            y: row_y(row_h(&text), 0.0),
+            text,
+            style: String::new(),
+        }
     });
-    let ann_w = annotation.as_ref().map(|a| normal(&a.text)).unwrap_or(0.0);
-    let ann_h = if annotation.is_some() {
-        TEXT_HEIGHT
-    } else {
-        0.0
-    };
-    let label_w = crate::text::measure_width_bold(&c.text, 16.0);
+    let ann_w = annotation.as_ref().map(|a| a.text.width).unwrap_or(0.0);
+    let ann_h = annotation.as_ref().map_or(0.0, |a| row_h(&a.text));
+    let title = row_label(&c.text, true);
+    let label_w = title.width;
     let label_h = TEXT_HEIGHT;
 
     let rows = |list: &[crate::ir::ClassMember]| -> (Vec<ClassRow>, f64, f64) {
@@ -138,16 +139,15 @@ pub fn class_box(c: &ClassNode) -> ClassBox {
         let mut offset = 0.0;
         let mut width: f64 = 0.0;
         for m in list {
-            // Member text is set as HTML, so `&lt;`-style entities display
-            // (and measure) as the characters they stand for.
-            let text = crate::text::decode_html_entities(&m.text);
-            width = width.max(normal(&text));
+            let text = row_label(&m.text, false);
+            width = width.max(text.width);
+            let h = row_h(&text);
             out.push(ClassRow {
                 text,
                 style: m.css_style.clone(),
-                y: row_y(offset),
+                y: row_y(h, offset),
             });
-            offset += TEXT_HEIGHT + ROW_GAP;
+            offset += h + ROW_GAP;
         }
         let h = if list.is_empty() {
             0.0
@@ -251,9 +251,9 @@ pub fn class_box(c: &ClassNode) -> ClassBox {
         rect,
         annotation,
         label: Some(ClassRow {
-            text: c.text.clone(),
+            text: title,
             style: "font-weight: bolder".into(),
-            y: row_y(0.0),
+            y: row_y(TEXT_HEIGHT, 0.0),
         }),
         members,
         methods,
@@ -262,15 +262,26 @@ pub fn class_box(c: &ClassNode) -> ClassBox {
     }
 }
 
-/// Wrapped note lines and the label's (width, height).
-pub fn note_lines(text: &str) -> (Vec<Vec<String>>, f64, f64) {
-    let lines = crate::text::wrap_label(text, NOTE_WRAP, 16.0);
-    let w = lines
-        .iter()
-        .map(|l| crate::text::line_width(l, 16.0))
-        .fold(0.0_f64, f64::max);
-    let h = TEXT_HEIGHT + (lines.len().max(1) as f64 - 1.0) * LINE_STEP;
-    (lines, w, h)
+/// The text of a class box's row: markdown, in which angle brackets are plain
+/// text. It never wraps.
+fn row_label(text: &str, bold: bool) -> super::er::Label {
+    let font = super::er::Font {
+        bold,
+        ..Default::default()
+    };
+    let source = text.replace('<', "&lt;").replace('>', "&gt;");
+    let decode = |w: &str| crate::text::decode_html_entities(w);
+    let label = super::er::label_decoded(&source, f64::INFINITY, font, decode);
+    if label.lines.iter().all(Vec::is_empty) {
+        super::er::raw_label(&decode(text), font)
+    } else {
+        label
+    }
+}
+
+/// A note's label: markdown.
+pub fn note_label(text: &str) -> super::er::Label {
+    crate::label::label(text, true, NOTE_WRAP)
 }
 
 /// Lay out a class diagram.
@@ -333,6 +344,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
                 } else {
                     ns.id.clone()
                 },
+                markdown: false,
                 parent: if hier {
                     ns.parent.as_deref().and_then(sg_index)
                 } else {
@@ -352,6 +364,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
     let node = |id: &str, sg: Option<usize>| Node {
         id: id.to_string(),
         label: String::new(),
+        markdown: false,
         shape: NodeShape::Rectangle,
         subgraph: sg,
         classes: Vec::new(),
@@ -379,8 +392,8 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         kinds.insert(c.id.clone(), NodeKind::Class(i));
     }
     for (i, n) in d.notes.iter().enumerate() {
-        let (_, w, h) = note_lines(&n.text);
-        sizes.push((w + NOTE_PADDING * 2.0, h + NOTE_PADDING * 2.0));
+        let l = note_label(&n.text);
+        sizes.push((l.width + NOTE_PADDING * 2.0, l.height + NOTE_PADDING * 2.0));
         nodes.push(node(&n.id, resolve(n.parent.as_ref())));
         kinds.insert(n.id.clone(), NodeKind::Note(i));
     }
@@ -401,6 +414,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         from,
         to,
         label,
+        markdown: true,
         style: EdgeStyle::Solid,
         arrow_start: crate::ir::ArrowType::None,
         arrow_end: crate::ir::ArrowType::None,
@@ -447,24 +461,11 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
     for (sg, dir) in chart.subgraphs.iter_mut().zip(dirs) {
         sg.direction = dir;
     }
-    // An edge label's box is its background rect: the text plus 2px each side,
-    // 23px tall per line.
-    let label_size = |l: &str| {
-        let lines = crate::text::wrap_label(l, crate::text::WRAP_WIDTH, 16.0);
-        let w = lines
-            .iter()
-            .map(|l| crate::text::line_width(l, 16.0))
-            .fold(0.0_f64, f64::max);
-        (
-            w + 4.0,
-            23.0 + (lines.len().max(1) as f64 - 1.0) * LINE_STEP,
-        )
-    };
     let mut laid = super::layout_flowchart_sized(
         &chart,
         &sizes,
         &super::SizedLayout {
-            label_size: &label_size,
+            label_size: &super::edge_label_size,
             extracted_shift: &|_| (super::MARGIN - NAMESPACE_PADDING, 0.0),
             extracted_size: &|_, w, h| (w, h),
             // mermaid adds every namespace (empty ones are plain nodes) ahead
@@ -487,7 +488,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
     }
     for e in &laid.edges {
         if let (Some(l), Some((x, y))) = (&e.label, e.dagre_label_pos) {
-            let (w, h) = label_size(l);
+            let (w, h) = super::edge_label_size(l, true);
             extra.push((x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0));
         }
     }

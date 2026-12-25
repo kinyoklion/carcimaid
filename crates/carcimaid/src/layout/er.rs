@@ -182,8 +182,14 @@ pub fn markdown_lines(text: &str) -> Vec<Vec<Word>> {
         }
         src.push_str(l);
     }
-    let pieces = emphasis(&src);
     let mut lines: Vec<Vec<Word>> = vec![Vec::new()];
+    // Any block but a paragraph is one word: its source.
+    let (blocks, src) = leading_blocks(&src);
+    lines[0].extend(blocks.into_iter().map(|text| Word {
+        text,
+        ty: WordType::Normal,
+    }));
+    let pieces = emphasis(src);
     for (s, ty, html) in pieces {
         if html {
             lines.last_mut().unwrap().push(Word {
@@ -205,6 +211,110 @@ pub fn markdown_lines(text: &str) -> Vec<Vec<Word>> {
         }
     }
     lines
+}
+
+/// Split the headings, rules, lists and quotes at the start of `src` off the
+/// paragraph after them. (Lists and quotes run on to the end.)
+fn leading_blocks(mut src: &str) -> (Vec<String>, &str) {
+    let mut blocks = Vec::new();
+    while !src.is_empty() {
+        let line = src.split('\n').next().unwrap_or(src);
+        if is_heading(line) || is_rule(line) {
+            blocks.push(line.to_string());
+            src = src[line.len()..].trim_start_matches('\n');
+        } else if line.starts_with('>') || is_list_item(line) {
+            blocks.push(src.to_string());
+            src = "";
+        } else {
+            break;
+        }
+    }
+    (blocks, src)
+}
+
+fn is_heading(line: &str) -> bool {
+    let text = line.trim_start_matches('#');
+    (1..=6).contains(&(line.len() - text.len())) && (text.is_empty() || text.starts_with(' '))
+}
+
+fn is_rule(line: &str) -> bool {
+    ['-', '*', '_'].iter().any(|&c| {
+        line.chars().filter(|&x| x == c).count() >= 3 && line.chars().all(|x| x == c || x == ' ')
+    })
+}
+
+fn is_list_item(line: &str) -> bool {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    let marker = match digits {
+        0 => line.starts_with(['-', '*', '+']),
+        1..=9 => line[digits..].starts_with(['.', ')']),
+        _ => false,
+    };
+    marker && (line.len() == digits + 1 || line[digits + 1..].starts_with(' '))
+}
+
+/// The length of the inline element at the start of `chars` that mermaid leaves
+/// out of an SVG label altogether, if there is one: a code span, a link or
+/// image, or struck-out text. `prev` is the character before it.
+fn dropped_inline(chars: &[char], prev: Option<char>) -> Option<usize> {
+    let run = |at: usize, c: char| chars[at..].iter().take_while(|&&x| x == c).count();
+    let find = |from: usize, c: char| {
+        let at = chars[from..].iter().position(|&x| x == c)?;
+        Some(from + at)
+    };
+    match chars[0] {
+        '`' if prev != Some('`') => {
+            let n = run(0, '`');
+            let mut i = n;
+            while let Some(at) = find(i, '`') {
+                let m = run(at, '`');
+                if m == n {
+                    return Some(at + m);
+                }
+                i = at + m;
+            }
+            None
+        }
+        '~' if prev != Some('~') => {
+            let n = run(0, '~');
+            if n > 2 || chars.get(n).is_none_or(|c| c.is_whitespace()) {
+                return None;
+            }
+            let mut i = n;
+            while let Some(at) = find(i, '~') {
+                let m = run(at, '~');
+                if m == n && !chars[at - 1].is_whitespace() {
+                    return Some(at + m);
+                }
+                i = at + m;
+            }
+            None
+        }
+        '!' if chars.get(1) == Some(&'[') => dropped_inline(&chars[1..], None).map(|n| n + 1),
+        '[' => {
+            let close = find(1, ']')?;
+            if chars.get(close + 1) != Some(&'(') {
+                return None;
+            }
+            find(close + 2, ')').map(|end| end + 1)
+        }
+        'h' | 'w' if !prev.is_some_and(char::is_alphanumeric) => {
+            let word: String = chars
+                .iter()
+                .take_while(|c| !c.is_whitespace() && **c != '<')
+                .collect();
+            let host = ["https://", "http://", "www."]
+                .iter()
+                .find_map(|p| word.strip_prefix(p))?;
+            if !host.starts_with(char::is_alphanumeric) || !host.contains('.') {
+                return None;
+            }
+            // Closing punctuation is not part of a bare URL.
+            let url = word.trim_end_matches(|c: char| "?!.,:;*_'\"~)".contains(c));
+            Some(url.chars().count())
+        }
+        _ => None,
+    }
 }
 
 /// `<br>`, `<br/>`, `<br />` → newline.
@@ -245,8 +355,8 @@ struct Piece {
     delim: Option<Delim>,
     /// An inline HTML tag, which mermaid keeps as one plain word.
     html: bool,
-    /// A backslash escape (`\*`), which `marked` lexes as its own token and
-    /// mermaid drops.
+    /// A backslash escape (`\*`) or a [`dropped_inline`] element, which `marked`
+    /// lexes as its own token and mermaid drops.
     escape: bool,
 }
 
@@ -256,6 +366,9 @@ struct Delim {
     orig: usize,
     open: bool,
     close: bool,
+    /// Whether it opened / closed an emphasis.
+    opened: bool,
+    closed: bool,
 }
 
 /// CommonMark's emphasis algorithm: the text split into runs, each with the
@@ -295,11 +408,22 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
                     orig: j - i,
                     open,
                     close,
+                    opened: false,
+                    closed: false,
                 }),
                 html: false,
                 escape: false,
             });
             i = j;
+        } else if let Some(n) = dropped_inline(&chars[i..], i.checked_sub(1).map(|p| chars[p])) {
+            pieces.push(Piece {
+                text: String::new(),
+                ty: None,
+                delim: None,
+                html: false,
+                escape: true,
+            });
+            i += n;
         } else if c == '\\' && chars.get(i + 1).is_some_and(char::is_ascii_punctuation) {
             pieces.push(Piece {
                 text: String::new(),
@@ -323,6 +447,7 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
             while j < chars.len()
                 && chars[j] != '*'
                 && chars[j] != '_'
+                && dropped_inline(&chars[j..], Some(chars[j - 1])).is_none()
                 && !(chars[j] == '<' && html_tag(&chars[j..]).is_some())
                 && !(chars[j] == '\\' && chars.get(j + 1).is_some_and(char::is_ascii_punctuation))
             {
@@ -385,24 +510,37 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
                 p.ty = Some(ty);
             }
         }
-        pieces[o].delim.as_mut().unwrap().count -= used;
-        pieces[c].delim.as_mut().unwrap().count -= used;
+        let d = pieces[o].delim.as_mut().unwrap();
+        d.count -= used;
+        d.opened = true;
+        let d = pieces[c].delim.as_mut().unwrap();
+        d.count -= used;
+        d.closed = true;
         if pieces[c].delim.as_ref().unwrap().count == 0 {
             c += 1;
         }
     }
     let mut out: Vec<(String, WordType, bool)> = Vec::new();
+    // Where one element ends and the next begins, text tokens do not merge.
+    let boundary = || (String::new(), WordType::Normal, false);
     for p in pieces {
         if p.escape {
             // The escape token separates the text tokens around it.
-            out.push((String::new(), WordType::Normal, false));
+            out.push(boundary());
             continue;
         }
+        if p.delim.as_ref().is_some_and(|d| d.closed) {
+            out.push(boundary());
+        }
+        let opened = p.delim.as_ref().is_some_and(|d| d.opened);
         let text = match &p.delim {
             Some(d) => d.ch.to_string().repeat(d.count),
             None => p.text,
         };
         if text.is_empty() {
+            if opened {
+                out.push(boundary());
+            }
             continue;
         }
         if p.html {
@@ -413,6 +551,9 @@ fn emphasis(src: &str) -> Vec<(String, WordType, bool)> {
         match out.last_mut() {
             Some((t, last, false)) if *last == ty && !t.is_empty() => t.push_str(&text),
             _ => out.push((text, ty, false)),
+        }
+        if opened {
+            out.push(boundary());
         }
     }
     out
@@ -584,13 +725,13 @@ fn measure(lines: Vec<Vec<Word>>, raw_first: bool, font: Font) -> Label {
         hi = hi.max(b);
     }
     let (asc, desc) = crate::text::ascent_descent(font.size);
-    let last: String = lines
-        .last()
-        .map(|l| segments(l).map(|(t, _)| t).collect())
-        .unwrap_or_default();
+    // Blank rows count only between two others.
+    let first = lines.iter().position(|l| !l.is_empty()).unwrap_or(0);
+    let end = lines.iter().rposition(|l| !l.is_empty()).unwrap_or(0);
+    let last: String = segments(&lines[end]).map(|(t, _)| t).collect();
     let height = asc
         + desc
-        + (lines.len().max(1) as f64 - 1.0) * 1.1 * font.size
+        + (end - first) as f64 * 1.1 * font.size
         + crate::text::descent_overflow(&last, font.size);
     Label {
         lines,
@@ -619,7 +760,18 @@ pub fn label(text: &str, width: f64, font: Font) -> Label {
 /// markdown, so a decoded `&lt;br&gt;` stays text rather than becoming a
 /// line break) before it is wrapped and measured.
 pub fn label_decoded(text: &str, width: f64, font: Font, decode: impl Fn(&str) -> String) -> Label {
-    let lines = markdown_lines(text)
+    label_of(markdown_lines(text), width, font, decode)
+}
+
+/// `lines` as a label wrapped at `width`, their words rewritten by `decode`
+/// first.
+pub fn label_of(
+    lines: Vec<Vec<Word>>,
+    width: f64,
+    font: Font,
+    decode: impl Fn(&str) -> String,
+) -> Label {
+    let lines = lines
         .into_iter()
         .map(|l| {
             l.into_iter()
@@ -637,6 +789,16 @@ pub fn label_decoded(text: &str, width: f64, font: Font, decode: impl Fn(&str) -
         lines
     };
     measure(lines, false, font)
+}
+
+/// `text` as one row, unstyled and unsplit, which mermaid falls back to when
+/// markdown leaves nothing of it.
+pub fn raw_label(text: &str, font: Font) -> Label {
+    let word = Word {
+        text: text.to_string(),
+        ty: WordType::Normal,
+    };
+    measure(vec![vec![word]], true, font)
 }
 
 /// An `erBox` text (`addText`): `~generic~` types become `<generic>`, and
@@ -889,6 +1051,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
     let node = |id: &str| Node {
         id: id.to_string(),
         label: String::new(),
+        markdown: false,
         shape: NodeShape::Rectangle,
         subgraph: None,
         classes: Vec::new(),
@@ -928,6 +1091,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
             from,
             to,
             label: e.label.as_ref().map(|_| k.to_string()),
+            markdown: false,
             style: EdgeStyle::Solid,
             arrow_start: crate::ir::ArrowType::None,
             arrow_end: crate::ir::ArrowType::None,
@@ -1025,7 +1189,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
     };
     // Each labelled edge carries its index as its layout label, so dagre
     // gets that edge's label box.
-    let label_size = |key: &str| {
+    let label_size = |key: &str, _: bool| {
         key.parse::<usize>()
             .ok()
             .and_then(|i| er_edges[i].label.as_ref())
@@ -1206,5 +1370,39 @@ mod tests {
         assert_eq!(l.len(), 3);
         assert_eq!(l[0][1], ("99".to_string(), WordType::Strong));
         assert_eq!(l[2][0].0, "llowed");
+    }
+
+    #[test]
+    fn emphasis_ends_a_word() {
+        use WordType::*;
+        let w = |t: &str, ty| (t.to_string(), ty);
+        assert_eq!(
+            words("_+_swim_() : a_"),
+            [[
+                w("+", Em),
+                w("swim", Em),
+                w("()", Em),
+                w(":", Em),
+                w("a", Em)
+            ]]
+        );
+        // A leftover delimiter is text again.
+        assert_eq!(words("**a***b"), [[w("a", Strong), w("*b", Normal)]]);
+    }
+
+    #[test]
+    fn only_paragraphs_and_text_are_laid_out() {
+        let texts = |t: &str| -> Vec<Vec<String>> {
+            let row = |r: Vec<(String, WordType)>| r.into_iter().map(|w| w.0).collect();
+            words(t).into_iter().map(row).collect()
+        };
+        assert_eq!(texts("a [b](c) ~~d~~ `e` f"), [["a", "f"]]);
+        assert_eq!(texts("see https://x.org/a_b, ok"), [["see", ",", "ok"]]);
+        assert_eq!(texts("a ~b `c [d] é"), [["a", "~b", "`c", "[d]", "é"]]);
+        assert_eq!(texts("# a b"), [["# a b"]]);
+        assert_eq!(texts("- a b"), [["- a b"]]);
+        assert_eq!(texts("1. *a*"), [["1. *a*"]]);
+        assert_eq!(texts("-a b"), [["-a", "b"]]);
+        assert_eq!(texts("**a** b"), [["a", "b"]]);
     }
 }

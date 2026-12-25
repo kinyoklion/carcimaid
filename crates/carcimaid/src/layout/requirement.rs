@@ -450,6 +450,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
         .map(|b| Node {
             id: b.name.clone(),
             label: String::new(),
+            markdown: false,
             shape: NodeShape::Rectangle,
             subgraph: None,
             classes: Vec::new(),
@@ -477,6 +478,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             from,
             to,
             label: Some(k.to_string()),
+            markdown: false,
             style: EdgeStyle::Solid,
             arrow_start: crate::ir::ArrowType::None,
             arrow_end: crate::ir::ArrowType::None,
@@ -509,7 +511,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
         rank_spacing: Some(d.rank_spacing.unwrap_or(SPACING)),
         ..Default::default()
     };
-    let label_size = |key: &str| {
+    let label_size = |key: &str, _: bool| {
         key.parse::<usize>()
             .ok()
             .and_then(|i| req_edges.get(i))

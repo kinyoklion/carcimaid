@@ -5,7 +5,7 @@ Each `.mmd` file is one test case. Provenance:
 
 ## Hand-written seed cases (carcimaid, MIT)
 The seed cases currently in `corpus/flowchart/` (`simple-chain`, `decision`,
-`shapes`, `lr-edge-styles`) are original, written for this project and covered
+`shapes`, `lr-edge-styles`, `label-*`, `markdown-nodes`) are original, written for this project and covered
 by the repository's MIT license. They exist to exercise the parser/layout/render
 subset as it grows.
 

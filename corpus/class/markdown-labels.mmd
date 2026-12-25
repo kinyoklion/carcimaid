@@ -1,0 +1,13 @@
+classDiagram
+  class A["A **bold** _title_"] {
+    <<my_*note*>>
+    +**bold** attr
+    +int *em* x
+    -List~String~ names
+    __init__ field
+    +call(a_b, c_d) void
+    +tag <b>x</b>
+  }
+  class B
+  note for A "a **bold** note\nsecond <b>x</b> line"
+  A "1 **a**" --> "0..* b" B : rel **bold** *x* <b>t</b>

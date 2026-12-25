@@ -1,0 +1,10 @@
+flowchart TD
+    a["pre <b>bold</b>post"] --> b["List<String> x"]
+    b --> c["<script>alert(1)</script>ok"]
+    c --> d["<b>unclosed"]
+    d --> e["x <i class='foo' onclick='x'>y</i>"]
+    e --> f["<img src='a.png' width=5> z"]
+    f --> g["a < b > c"]
+    g --> h["</b>close"]
+    h --> i["<B>Up</B><hr/>"]
+    i --> j["2<3 and 4>1"]

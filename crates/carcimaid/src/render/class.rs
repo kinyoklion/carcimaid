@@ -11,11 +11,12 @@ use std::fmt::Write;
 
 use super::{
     class_markers, curve_basis, emit_drawable, escape, hand_drawn_colors, render_cluster,
-    render_scope, render_text, rough_options, round, scope_relative, ScopeDraw, ID,
+    render_label, render_no_label, render_scope, render_words, rough_options, round,
+    scope_relative, ScopeDraw, ID,
 };
 use crate::ir::{ClassArrow, Palette, Theme};
 use crate::layout::class::{
-    note_lines, ClassRow, EdgeKind, LaidOutClass, NodeKind, NOTE_PADDING, TEXT_HEIGHT,
+    note_label, ClassRow, EdgeKind, LaidOutClass, NodeKind, NOTE_PADDING, TEXT_HEIGHT,
 };
 use crate::layout::{PlacedCluster, PlacedEdge, PlacedNode};
 use crate::Background;
@@ -249,7 +250,8 @@ struct ClassDraw<'a> {
 
 impl ScopeDraw for ClassDraw<'_> {
     fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
-        render_cluster(s, cluster, dom_id, self.roughness, self.pal, false);
+        let title = crate::label::label(&cluster.title, false, f64::INFINITY);
+        render_cluster(s, cluster, dom_id, self.roughness, self.pal, &title);
     }
 
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
@@ -366,13 +368,8 @@ impl ClassDraw<'_> {
                     Some(p) if label_coordinate_in_path(mid, &d) => p,
                     _ => crate::layout::midpoint_by_length(&points),
                 };
-                let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, 16.0);
-                let bg_w = lines
-                    .iter()
-                    .map(|l| crate::text::line_width(l, 16.0))
-                    .fold(0.0_f64, f64::max)
-                    + 4.0;
-                let bg_h = 23.0 + (lines.len().max(1) as f64 - 1.0) * 17.6;
+                let label = crate::layout::edge_label(label, true);
+                let (bg_w, bg_h) = (label.width + 4.0, label.height.max(19.0) + 4.0);
                 let _ = write!(
                     s,
                     r#"<g class="edgeLabel" transform="translate({}, {})"><g class="label" data-id="{eid}" transform="translate(0, {})"><g>"#,
@@ -387,7 +384,7 @@ impl ClassDraw<'_> {
                     round(bg_w),
                     round(bg_h),
                 );
-                render_text(s, Some(label), true, "");
+                render_label(s, &label, true, "");
                 s.push_str("</g></g></g>");
             }
             None => {
@@ -395,7 +392,7 @@ impl ClassDraw<'_> {
                     s,
                     r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
                 );
-                render_text(s, None, true, "");
+                render_no_label(s, true);
                 s.push_str("</g></g>");
             }
         }
@@ -530,7 +527,8 @@ impl ClassDraw<'_> {
             round(node.cx),
             round(node.cy),
         );
-        let (_, tw, th) = note_lines(&note.text);
+        let label = note_label(&note.text);
+        let (tw, th) = (label.width, label.height);
         let (w, h) = (tw + NOTE_PADDING * 2.0, th + NOTE_PADDING * 2.0);
         let mut o = rough_options(self.roughness, self.pal);
         o.fill = Some(np.note_bkg.to_string());
@@ -557,10 +555,10 @@ impl ClassDraw<'_> {
         let _ = write!(
             s,
             r#"<g class="label noteLabel" style="{label_style}" transform="translate({}, {})"><g>"#,
-            round(-tw / 2.0),
+            round(-tw / 2.0 - label.left),
             round(-th / 2.0 - 1.0),
         );
-        render_text(s, Some(&note.text), false, label_style);
+        render_label(s, &label, false, label_style);
         s.push_str("</g></g></g>");
     }
 
@@ -598,7 +596,7 @@ impl ClassDraw<'_> {
             }
             _ => node.id.clone(),
         };
-        render_text(s, Some(&label), false, "");
+        render_label(s, &crate::label::node(&label, false), false, "");
         s.push_str("</g></g></g>");
     }
 
@@ -625,7 +623,7 @@ impl ClassDraw<'_> {
             r#"<g class="label" style="" transform="translate(0, {})"><g>"#,
             round(-TEXT_HEIGHT / 2.0)
         );
-        render_text(s, Some(&it.label), false, "");
+        render_label(s, &crate::label::node(&it.label, false), false, "");
         s.push_str("</g></g></g>");
     }
 }
@@ -657,17 +655,15 @@ fn render_row(s: &mut String, row: &ClassRow, bold: bool, color: Option<&str>) {
         s,
         r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"{weight_outer}{tstyle}>"#,
     );
-    for (j, word) in row.text.split(' ').enumerate() {
-        let text = if j == 0 {
-            word.to_string()
-        } else {
-            format!(" {word}")
-        };
-        let _ = write!(
-            s,
-            r#"<tspan font-style="normal" class="text-inner-tspan" font-weight="{weight_inner}"{tstyle}>{}</tspan>"#,
-            escape(&text),
-        );
+    match row.text.lines.first() {
+        // mermaid sets the row's text directly, losing the word `tspan`s.
+        Some(words) if row.text.raw_first => {
+            for w in words {
+                s.push_str(&escape(&w.text));
+            }
+        }
+        Some(words) => render_words(s, words, weight_inner, &tstyle),
+        None => {}
     }
     s.push_str("</tspan></text></g></g>");
 }
@@ -682,13 +678,14 @@ fn render_terminal(s: &mut String, start: bool, text: &str, x: f64, y: f64) {
         round(x),
         round(y)
     );
+    let label = crate::label::label(text, false, f64::INFINITY);
     if start {
         s.push_str(r#"<g class="inner" transform="translate(0, -7.5)"><g>"#);
-        render_text(s, Some(text), true, "");
+        render_label(s, &label, true, "");
         s.push_str("</g></g>");
     } else {
         s.push_str(r#"<g class="inner" transform="translate(0, -7.5)"/><g>"#);
-        render_text(s, Some(text), true, "");
+        render_label(s, &label, true, "");
         s.push_str("</g>");
     }
     s.push_str("</g>");

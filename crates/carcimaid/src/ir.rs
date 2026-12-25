@@ -488,6 +488,8 @@ pub struct Subgraph {
     pub id: String,
     /// Display title.
     pub title: String,
+    /// Whether the title is a markdown string (``"`**bold**`"``).
+    pub markdown: bool,
     /// Index into [`Flowchart::subgraphs`] of the enclosing subgraph, if nested.
     pub parent: Option<usize>,
     /// Explicit `direction` set inside the subgraph. `None` means mermaid picks
@@ -613,6 +615,8 @@ pub struct Node {
     pub id: String,
     /// Display text. Defaults to the id when no label is given.
     pub label: String,
+    /// Whether the label is a markdown string (``"`**bold**`"``).
+    pub markdown: bool,
     pub shape: NodeShape,
     /// Index into [`Flowchart::subgraphs`] of the subgraph this node belongs to,
     /// if any (the subgraph in whose block the node first appeared).
@@ -675,6 +679,8 @@ pub struct Edge {
     pub to: usize,
     /// Optional text label on the edge (`A -->|label| B` or `A -- label --> B`).
     pub label: Option<String>,
+    /// Whether the label is a markdown string (``"`**bold**`"``).
+    pub markdown: bool,
     pub style: EdgeStyle,
     /// Arrowhead at the `from` end (`<--`, `x--`, `o--`).
     pub arrow_start: ArrowType,

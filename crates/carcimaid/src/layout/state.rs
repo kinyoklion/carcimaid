@@ -486,6 +486,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
                 } else {
                     String::new()
                 },
+                markdown: false,
                 parent: parent_sg(c),
                 direction: Some(n.dir.unwrap_or_default()),
                 classes: Vec::new(),
@@ -500,6 +501,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
     let node = |id: &str, sg: Option<usize>, sref: Option<usize>| Node {
         id: id.to_string(),
         label: String::new(),
+        markdown: false,
         shape: NodeShape::Rectangle,
         subgraph: sg,
         classes: Vec::new(),
@@ -534,6 +536,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             from,
             to,
             label: (!e.label.is_empty()).then(|| e.label.clone()),
+            markdown: false,
             style: EdgeStyle::Solid,
             arrow_start: crate::ir::ArrowType::None,
             arrow_end: crate::ir::ArrowType::None,
@@ -606,7 +609,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             _ => (0.0, 0.0),
         })
         .collect();
-    let label_size = |l: &str| {
+    let label_size = |l: &str, _: bool| {
         let (w, h) = edge_label_box(l);
         (w + 4.0, h + 4.0)
     };
@@ -732,7 +735,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
     }
     for e in &laid.edges {
         if let (Some(l), Some((x, y))) = (&e.label, e.dagre_label_pos) {
-            let (w, h) = label_size(l);
+            let (w, h) = label_size(l, true);
             add(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0);
         }
     }
