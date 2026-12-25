@@ -18,7 +18,7 @@ use crate::ir::{ClassArrow, Palette, Theme};
 use crate::layout::class::{
     note_label, ClassRow, EdgeKind, LaidOutClass, NodeKind, NOTE_PADDING, TEXT_HEIGHT,
 };
-use crate::layout::{PlacedCluster, PlacedEdge, PlacedNode};
+use crate::layout::{LoopPart, PlacedCluster, PlacedEdge, PlacedNode};
 use crate::Background;
 
 /// The title's baseline (`-titleTopMargin`).
@@ -282,7 +282,7 @@ impl ScopeDraw for ClassDraw<'_> {
             Some(NodeKind::Note(i)) => self.render_note(s, node, *i),
             Some(NodeKind::Interface(i)) => self.render_interface(s, node, *i),
             Some(NodeKind::Namespace(_)) => self.render_empty_namespace(s, node),
-            None => {}
+            None => super::render_loop_point(s, &node.id, (node.cx, node.cy)),
         }
     }
 }
@@ -292,9 +292,17 @@ impl ClassDraw<'_> {
         self.lc.edge_kinds.get(edge.index).copied()
     }
 
+    /// Which part of a self-relation the edge is, if it is one.
+    fn loop_part(&self, edge: &PlacedEdge) -> Option<LoopPart> {
+        self.lc.loop_parts.get(edge.index).copied().flatten()
+    }
+
     /// mermaid's edge id: `id_<from>_<to>_<n>` (n counts relations from 1) or
     /// `edgeNote<n>` for a note's link.
     fn edge_id(&self, edge: &PlacedEdge) -> String {
+        if self.loop_part(edge).is_some() {
+            return edge.id.clone();
+        }
         match self.edge_kind(edge) {
             Some(EdgeKind::Note(i)) => format!("edgeNote{i}"),
             Some(EdgeKind::Relation(i)) => {
@@ -309,7 +317,12 @@ impl ClassDraw<'_> {
         match self.edge_kind(edge) {
             Some(EdgeKind::Relation(i)) => {
                 let r = &self.lc.diagram.relations[i];
-                (r.arrow_start, r.arrow_end)
+                match self.loop_part(edge) {
+                    None => (r.arrow_start, r.arrow_end),
+                    Some(LoopPart::First) => (r.arrow_start, ClassArrow::None),
+                    Some(LoopPart::Mid) => (ClassArrow::None, ClassArrow::None),
+                    Some(LoopPart::Last) => (ClassArrow::None, r.arrow_end),
+                }
             }
             _ => (ClassArrow::None, ClassArrow::None),
         }
@@ -410,14 +423,17 @@ impl ClassDraw<'_> {
         if edge.points.len() < 2 {
             return out;
         }
-        if !r.title1.is_empty() && r.title1 != "none" {
+        // A self-relation has them where it leaves and enters the class.
+        let part = self.loop_part(edge);
+        let (first, last) = (LoopPart::First, LoopPart::Last);
+        if part.is_none_or(|p| p == first) && !r.title1.is_empty() && r.title1 != "none" {
             out.push((
                 true,
                 r.title1.clone(),
                 terminal_position(&edge.points, false),
             ));
         }
-        if !r.title2.is_empty() && r.title2 != "none" {
+        if part.is_none_or(|p| p == last) && !r.title2.is_empty() && r.title2 != "none" {
             let mut rev = edge.points.clone();
             rev.reverse();
             out.push((false, r.title2.clone(), terminal_position(&rev, true)));

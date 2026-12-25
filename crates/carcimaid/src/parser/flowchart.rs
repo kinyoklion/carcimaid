@@ -23,6 +23,10 @@ pub fn parse(source: &str) -> Result<Flowchart> {
     // Stack of enclosing subgraph indices (for nesting). The top is the current
     // subgraph that newly-defined nodes are assigned to.
     let mut stack: Vec<usize> = Vec::new();
+    // The ids each open subgraph's statements mention, and the subgraphs that
+    // have been closed (see `close_subgraph`).
+    let mut mentions: Vec<Vec<String>> = Vec::new();
+    let mut closed = Closed::default();
     let mut header_seen = false;
     // Tooltips by node id. mermaid looks these up when drawing, so (unlike the
     // link) a tooltip applies even if the node is defined after its `click`.
@@ -58,20 +62,20 @@ pub fn parse(source: &str) -> Result<Flowchart> {
             continue;
         }
         if let Some(rest) = subgraph_header(stmt) {
-            let parent = stack.last().copied();
-            let (id, (title, markdown)) = parse_subgraph_header(rest, chart.subgraphs.len());
+            let (id, (title, markdown)) = parse_subgraph_header(rest);
             chart.subgraphs.push(Subgraph {
-                id,
+                id: id.unwrap_or_default(),
                 title,
                 markdown,
-                parent,
+                parent: None,
                 direction: None,
                 classes: Vec::new(),
                 styles: Vec::new(),
             });
             stack.push(chart.subgraphs.len() - 1);
+            mentions.push(Vec::new());
         } else if stmt == "end" {
-            stack.pop();
+            close_subgraph(&mut chart, &mut stack, &mut mentions, &mut closed);
         } else if let Some(dir) = stmt
             .strip_prefix("direction")
             .filter(|r| r.starts_with(char::is_whitespace))
@@ -96,15 +100,99 @@ pub fn parse(source: &str) -> Result<Flowchart> {
             // A directive keyword with nothing after it is not a node/edge;
             // skip it so it doesn't become a phantom node.
         } else {
-            parse_statement(stmt, &mut chart, stack.last().copied());
+            parse_statement(stmt, &mut chart, mentions.last_mut());
         }
     }
+    while !stack.is_empty() {
+        close_subgraph(&mut chart, &mut stack, &mut mentions, &mut closed);
+    }
+    closed.assign_members(&mut chart);
 
     for node in &mut chart.nodes {
         node.click.tooltip = tooltips.remove(&node.id);
     }
     resolve_subgraph_refs(&mut chart);
     Ok(chart)
+}
+
+/// The subgraphs closed so far, by index, and the one each member id is in.
+#[derive(Default)]
+struct Closed {
+    order: Vec<usize>,
+    owner: HashMap<String, usize>,
+}
+
+/// Close the innermost open subgraph. As in mermaid, this is when it gets its
+/// place among the subgraphs, its number if it needs one as an id, and its
+/// members: whatever its statements mention that no other closed one has.
+fn close_subgraph(
+    chart: &mut Flowchart,
+    stack: &mut Vec<usize>,
+    mentions: &mut Vec<Vec<String>>,
+    closed: &mut Closed,
+) {
+    let (Some(s), Some(members)) = (stack.pop(), mentions.pop()) else {
+        return;
+    };
+    let sg = &mut chart.subgraphs[s];
+    if sg.id.is_empty() {
+        sg.id = format!("subGraph{}", closed.order.len());
+    }
+    for id in members {
+        closed.owner.entry(id).or_insert(s);
+    }
+    if let Some(outer) = mentions.last_mut() {
+        outer.push(sg.id.clone());
+    }
+    closed.order.push(s);
+}
+
+impl Closed {
+    /// Put every node and subgraph in its subgraph, and the subgraphs in the
+    /// order they were closed. A subgraph's id among another's members nests it
+    /// there, wherever its own block is. Blocks with the same id are one
+    /// subgraph, titled by the first to close.
+    fn assign_members(self, chart: &mut Flowchart) {
+        let mut blocks: Vec<Option<Subgraph>> = std::mem::take(&mut chart.subgraphs)
+            .into_iter()
+            .map(Some)
+            .collect();
+        // Which subgraph each block became.
+        let mut at = vec![0; blocks.len()];
+        let mut by_id: HashMap<String, usize> = HashMap::new();
+        for &old in &self.order {
+            let Some(block) = blocks[old].take() else {
+                continue;
+            };
+            let next = chart.subgraphs.len();
+            at[old] = *by_id.entry(block.id.clone()).or_insert(next);
+            if at[old] == next {
+                chart.subgraphs.push(block);
+            } else {
+                let first = &mut chart.subgraphs[at[old]];
+                first.classes.extend(block.classes);
+                first.styles.extend(block.styles);
+            }
+        }
+        let owner = |id: &str| self.owner.get(id).map(|&s| at[s]);
+        for n in &mut chart.nodes {
+            n.subgraph = owner(&n.id);
+        }
+        for sg in &mut chart.subgraphs {
+            sg.parent = None;
+        }
+        for s in 0..chart.subgraphs.len() {
+            // Subgraphs cannot contain each other (mermaid reports an error).
+            let parent = owner(&chart.subgraphs[s].id);
+            let mut outer = parent;
+            while let Some(o) = outer.filter(|&o| o != s) {
+                outer = chart.subgraphs[o].parent;
+            }
+            if outer.is_none() {
+                chart.subgraphs[s].parent = parent;
+            }
+        }
+    }
 }
 
 /// Mark any node whose id matches a subgraph id as a subgraph reference. This
@@ -365,11 +453,11 @@ fn add_class(chart: &mut Flowchart, id: &str, name: &str) {
 }
 
 /// Parse a subgraph header body into (id, title). Forms: `` (anonymous),
-/// `Title`, `id[Title]`, `"Title"`. Anonymous subgraphs get a synthetic id.
-fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
+/// `Title`, `id[Title]`, `"Title"`. Anonymous subgraphs have no id (yet).
+fn parse_subgraph_header(body: &str) -> (Option<String>, LabelText) {
     let body = body.trim();
     if body.is_empty() {
-        return (format!("subGraph{index}"), Default::default());
+        return (None, Default::default());
     }
     if let Some(open) = body.find('[').filter(|_| !body.starts_with('"')) {
         if let Some(inner) = body[open..]
@@ -377,7 +465,7 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
             .and_then(|r| r.strip_suffix(']'))
         {
             let id = body[..open].trim().to_string();
-            return (id, label_text(inner));
+            return (Some(id), label_text(inner));
         }
     }
     let (t, markdown) = label_text(body);
@@ -385,9 +473,9 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
     // both. mermaid then treats a title containing whitespace as "no id given"
     // and synthesises one — a multi-word title is never usable as a node id.
     if t.contains(char::is_whitespace) {
-        return (format!("subGraph{index}"), (t, markdown));
+        return (None, (t, markdown));
     }
-    (t.clone(), (t, markdown))
+    (Some(t.clone()), (t, markdown))
 }
 
 fn parse_direction(token: &str) -> Option<Direction> {
@@ -404,17 +492,23 @@ fn parse_direction(token: &str) -> Option<Direction> {
 ///
 /// Each endpoint may be an `&`-separated group (`A & B --> C & D`), which
 /// expands to the cross-product of edges between adjacent groups.
-fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
+///
+/// The ids of the nodes are added to `mentions`, if in a subgraph.
+fn parse_statement(stmt: &str, chart: &mut Flowchart, mentions: Option<&mut Vec<String>>) {
     let (endpoints, ops) = split_chain(stmt);
     let groups: Vec<Vec<usize>> = endpoints
         .iter()
         .map(|ep| {
             split_group(ep)
                 .iter()
-                .map(|n| ensure_node(chart, n, current))
+                .map(|n| ensure_node(chart, n))
                 .collect()
         })
         .collect();
+
+    if let Some(mentions) = mentions {
+        mentions.extend(groups.iter().flatten().map(|&n| chart.nodes[n].id.clone()));
+    }
 
     if ops.is_empty() {
         // Bare node definition(s), e.g. `A[Start]` or `A & B`.
@@ -434,6 +528,7 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
                     arrow_end: op.end,
                     link_style: Vec::new(),
                     min_len: op.length,
+                    id: None,
                 });
             }
         }
@@ -734,8 +829,7 @@ fn detect_link(
 
 /// Ensure a node parsed from `endpoint` exists in the chart, returning its
 /// index. If the endpoint carries a shape/label, it updates the existing node.
-/// A newly-created node is assigned to `current` (the enclosing subgraph).
-fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) -> usize {
+fn ensure_node(chart: &mut Flowchart, endpoint: &str) -> usize {
     let (id, shape, label, class) = parse_endpoint(endpoint);
     let idx = if let Some(idx) = chart.node_index(&id) {
         if let Some((label, markdown)) = label {
@@ -747,11 +841,6 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
         if let Some(shape) = shape {
             chart.nodes[idx].shape = shape;
         }
-        // A node belongs to the first subgraph whose block references it, even
-        // if it was defined earlier (e.g. by an edge before the block).
-        if current.is_some() && chart.nodes[idx].subgraph.is_none() {
-            chart.nodes[idx].subgraph = current;
-        }
         idx
     } else {
         let (label, markdown) = label.unwrap_or_else(|| (id.clone(), false));
@@ -760,7 +849,7 @@ fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) ->
             label,
             markdown,
             shape: shape.unwrap_or(NodeShape::Rectangle),
-            subgraph: current,
+            subgraph: None,
             classes: Vec::new(),
             styles: Vec::new(),
             subgraph_ref: None,
@@ -1265,6 +1354,45 @@ mod tests {
             .map(|i| chart.nodes[i].subgraph)
             .unwrap();
         assert_eq!(b1, None);
+    }
+
+    #[test]
+    fn subgraphs_claim_members_as_they_close() {
+        let chart = parse(
+            "flowchart TB\n subgraph Two words\n a\n subgraph in\n a --> b\n end\n end\n \
+             subgraph out\n late\n end\n subgraph late\n c\n end",
+        )
+        .unwrap();
+        let sg = |id: &str| chart.subgraphs.iter().position(|s| s.id == id);
+        // Listed, and numbered, in the order they close.
+        assert_eq!(
+            [sg("in"), sg("subGraph1"), sg("out"), sg("late")],
+            [Some(0), Some(1), Some(2), Some(3)]
+        );
+        // The inner one closes first, so `a` is its.
+        let a = chart.node_index("a").unwrap();
+        assert_eq!(chart.nodes[a].subgraph, sg("in"));
+        // Nested by its block, and by its id alone.
+        assert_eq!(chart.subgraphs[0].parent, sg("subGraph1"));
+        assert_eq!(chart.subgraphs[3].parent, sg("out"));
+    }
+
+    #[test]
+    fn subgraphs_with_one_id_are_one() {
+        let chart = parse(
+            "flowchart TB\n subgraph A[One]\n x\n subgraph A[Two]\n y\n end\n end\n \
+             subgraph B\n A\n end\n subgraph A\n B\n end",
+        )
+        .unwrap();
+        let ids: Vec<&str> = chart.subgraphs.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B"]);
+        assert_eq!(chart.subgraphs[0].title, "Two");
+        for id in ["x", "y"] {
+            assert_eq!(chart.nodes[chart.node_index(id).unwrap()].subgraph, Some(0));
+        }
+        // They contain each other, so only one of them can be nested.
+        let parents = chart.subgraphs.iter().filter(|s| s.parent.is_some());
+        assert_eq!(parents.count(), 1);
     }
 
     #[test]

@@ -1102,6 +1102,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
+            id: None,
         };
         if k == er_edges.len() {
             edges.push(edge);
