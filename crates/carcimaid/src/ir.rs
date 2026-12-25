@@ -181,8 +181,27 @@ pub enum ElkCycleBreaking {
     /// ELK's default: Eades' greedy heuristic, ties broken by a seeded RNG.
     #[default]
     Greedy,
+    /// Reverse the edges a depth-first search finds leading back.
+    DepthFirst,
     /// Reverse every edge that points against the model (definition) order.
     ModelOrder,
+    /// Like greedy, with ties broken by model order.
+    GreedyModelOrder,
+}
+
+/// How much ELK respects the order nodes and edges are declared in
+/// (`config.elk.considerModelOrder`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ElkModelOrder {
+    /// Order freely.
+    None,
+    /// Start from the declared order of nodes and edges, mermaid's default.
+    #[default]
+    NodesAndEdges,
+    /// Prefer the declared order of edges where the two conflict.
+    PreferEdges,
+    /// Prefer the declared order of nodes where the two conflict.
+    PreferNodes,
 }
 
 /// The `config.elk` options mermaid forwards to ELK.
@@ -192,6 +211,10 @@ pub struct ElkOptions {
     pub merge_edges: bool,
     /// `cycleBreakingStrategy`.
     pub cycle_breaking: ElkCycleBreaking,
+    /// `considerModelOrder`.
+    pub model_order: ElkModelOrder,
+    /// `forceNodeModelOrder`: never reorder nodes within a layer.
+    pub force_node_model_order: bool,
 }
 
 /// The colour theme of a diagram (mermaid frontmatter `config.theme`). Selects

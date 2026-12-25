@@ -1,0 +1,22 @@
+---
+config:
+  layout: elk
+---
+flowchart TB
+    start([Start]) --> auth
+    subgraph backend [Backend]
+        subgraph auth [Authentication]
+            login[Log in] -->|valid| token[Issue token]
+            login -->|invalid| login
+        end
+        subgraph store [Storage]
+            cache[(Cache)] --> db[(Database)]
+            db -.-> cache
+        end
+        token --> cache
+        api{API} --> cache & db
+    end
+    token --> api
+    api -->|response| done([Done])
+    db --> audit[Audit log]
+    audit --> start

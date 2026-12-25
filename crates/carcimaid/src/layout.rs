@@ -881,14 +881,13 @@ fn layout_scope(
     out
 }
 
-/// The width a subgraph's title wraps at, given the width its contents need. A
-/// plain title stays on one row and a markdown one wraps at that width, but
-/// with ELK they wrap as nodes' labels do.
+/// The width a subgraph's title wraps at, given the width its contents need: a
+/// plain title stays on one row and a markdown one wraps at that width.
 fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
-    match (chart.layout, chart.subgraphs[s].markdown) {
-        (LayoutEngine::Elk, _) => crate::label::WRAP,
-        (_, true) => width,
-        (_, false) => f64::INFINITY,
+    if chart.subgraphs[s].markdown {
+        width
+    } else {
+        f64::INFINITY
     }
 }
 

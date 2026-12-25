@@ -243,10 +243,10 @@ pub(super) fn data_store_edges(s: &mut String, node: &PlacedNode, roughness: f64
     }
 }
 
-/// mermaid's `node.intersect`: where the line from a sketched node's centre to
+/// mermaid's `node.intersect`: where the line from a node's centre to
 /// `p` crosses its outline. The outline is the shape's own, placed in the corner
 /// of the sketch's box.
-pub(super) fn intersect(node: &PlacedNode, p: (f64, f64)) -> (f64, f64) {
+pub(crate) fn intersect(node: &PlacedNode, p: (f64, f64)) -> (f64, f64) {
     if let Some(a) = &node.asset {
         return asset::intersect(node, a, p);
     }

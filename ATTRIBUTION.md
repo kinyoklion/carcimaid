@@ -3,7 +3,8 @@
 carcimaid is developed for behavioural compliance with [mermaid][mermaid] and
 derives from several open-source projects. This file records every external
 work we reference, reuse, or compare against, and the license under which we do
-so. carcimaid itself is MIT-licensed (see `LICENSE`).
+so. carcimaid itself is MIT-licensed (see `LICENSE`), except for its port of ELK
+(`crates/carcimaid/src/layout/elk/alg/`), which is under the EPL-2.0.
 
 ## Reference & comparison
 
@@ -219,17 +220,22 @@ SOFTWARE.
 - Alternatives evaluated: `rust-sugiyama` (MIT) as a fallback core;
   `layout-rs` (MIT) for SVG-emission patterns.
 
-### Eclipse Layout Kernel (ELK) — EPL-2.0 — **algorithm reference**
-- Repository: <https://github.com/eclipse/elk> — Eclipse Public License 2.0.
-- `crates/carcimaid/src/layout/elk/` is an independent Rust reimplementation of
-  the published *ELK layered* algorithm as configured by mermaid (greedy cycle
-  breaking, network-simplex layering, layer-sweep crossing minimisation,
-  Brandes & Köpf node placement with ELK's straightening threshold, orthogonal
-  edge routing, hierarchical `INCLUDE_CHILDREN` layout). It was written from the
-  algorithm descriptions and ELK's documented option defaults, matching ELK's
-  observable output; no ELK source code is copied, and nothing from ELK is
-  bundled or linked. The deterministic tie-breaking reproduces the
-  `java.util.Random` LCG (a published JDK algorithm) seeded as ELK does.
+### Eclipse Layout Kernel (ELK) — EPL-2.0 — **ported (derivative work)**
+- Repository: <https://github.com/eclipse/elk> — © Kiel University and others,
+  Eclipse Public License 2.0.
+- `crates/carcimaid/src/layout/elk/alg/` is a Rust port of the parts of ELK
+  0.9.1's *layered* algorithm (`org.eclipse.elk.alg.layered` and
+  `org.eclipse.elk.alg.common`) that mermaid uses through `elkjs`, checked
+  against `elkjs` 0.9.3 (EPL-2.0). Its output depends on ELK's order of visiting
+  things, so it follows ELK's structure closely.
+- **These files are not MIT-licensed.** As a derivative work of ELK they are
+  available under the EPL-2.0, as their headers say; the license text is in
+  `crates/carcimaid/src/layout/elk/alg/LICENSE-EPL-2.0.md`. Their source is
+  available in this repository, <https://github.com/kinyoklion/carcimaid>. The
+  rest of carcimaid stays under the MIT license.
+- `alg/random.rs` (MIT) reproduces the `java.util.Random` generator, a published
+  JDK algorithm, and the order in which GWT's `Collections.sort`
+  (<https://github.com/gwtproject/gwt>, Apache-2.0) compares elements.
 - Mermaid's `@mermaid-js/layout-elk` (MIT, see the mermaid entry above) is the
   reference for the post-processing applied around ELK: ELK option values,
   edge cutting at node shapes, label placement, and the rendered SVG DOM.

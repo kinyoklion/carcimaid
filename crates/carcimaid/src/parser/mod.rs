@@ -4,7 +4,7 @@
 //! line and dispatches to a per-type parser; types without one return
 //! [`Error::Unsupported`].
 
-use crate::ir::{Diagram, ElkCycleBreaking, ElkOptions, LayoutEngine, Look, Theme};
+use crate::ir::{Diagram, ElkModelOrder, ElkOptions, LayoutEngine, Look, Theme};
 use crate::{Error, Result};
 
 pub mod architecture;
@@ -351,16 +351,23 @@ fn layout_from_str(v: &str) -> Option<LayoutEngine> {
 }
 
 /// Read the `config.elk` options mermaid forwards to ELK from the frontmatter.
+/// It drops `cycleBreakingStrategy`, which has no default value, as an unknown
+/// key, so only a site-wide configuration can set that one.
 fn frontmatter_elk(source: &str) -> ElkOptions {
     let mut opts = ElkOptions::default();
     if let Some(v) = frontmatter_value(source, "mergeEdges") {
         opts.merge_edges = v == "true";
     }
-    if let Some(v) = frontmatter_value(source, "cycleBreakingStrategy") {
-        opts.cycle_breaking = match v.as_str() {
-            "MODEL_ORDER" | "GREEDY_MODEL_ORDER" => ElkCycleBreaking::ModelOrder,
-            _ => ElkCycleBreaking::Greedy,
+    if let Some(v) = frontmatter_value(source, "considerModelOrder") {
+        opts.model_order = match v.as_str() {
+            "NONE" => ElkModelOrder::None,
+            "PREFER_EDGES" => ElkModelOrder::PreferEdges,
+            "PREFER_NODES" => ElkModelOrder::PreferNodes,
+            _ => ElkModelOrder::NodesAndEdges,
         };
+    }
+    if let Some(v) = frontmatter_value(source, "forceNodeModelOrder") {
+        opts.force_node_model_order = v == "true";
     }
     opts
 }
@@ -564,12 +571,26 @@ mod tests {
 
     #[test]
     fn parses_elk_options() {
-        let src = "---\nconfig:\n  layout: elk\n  elk:\n    mergeEdges: true\n    cycleBreakingStrategy: MODEL_ORDER\n---\nflowchart TD\n A --> B";
-        let Diagram::Flowchart(f) = parse(src).unwrap() else {
-            unreachable!()
+        let elk = |options: &str| {
+            let src = format!(
+                "---\nconfig:\n  layout: elk\n  elk:\n{options}---\nflowchart TD\n A --> B"
+            );
+            match parse(&src).unwrap() {
+                Diagram::Flowchart(f) => f.elk,
+                _ => unreachable!(),
+            }
         };
-        assert!(f.elk.merge_edges);
-        assert_eq!(f.elk.cycle_breaking, ElkCycleBreaking::ModelOrder);
+        let opts = elk("    mergeEdges: true\n");
+        assert!(opts.merge_edges);
+        assert_eq!(opts.model_order, ElkModelOrder::NodesAndEdges);
+
+        let opts = elk("    considerModelOrder: PREFER_NODES\n    forceNodeModelOrder: true\n");
+        assert_eq!(opts.model_order, ElkModelOrder::PreferNodes);
+        assert!(opts.force_node_model_order);
+
+        // mermaid's sanitizer removes this one.
+        let opts = elk("    cycleBreakingStrategy: MODEL_ORDER\n");
+        assert_eq!(opts.cycle_breaking, crate::ir::ElkCycleBreaking::Greedy);
     }
 
     #[test]
