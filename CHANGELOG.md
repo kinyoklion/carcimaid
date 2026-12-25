@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.9](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.8...carcimaid-v0.1.9) (2026-12-25)
+
+### Features
+
+* **flowchart:** size nodes for styled text and colour markers like mermaid (#92) ([#92](https://github.com/kinyoklion/carcimaid/issues/92)) ([#68](https://github.com/kinyoklion/carcimaid/issues/68))
+* **flowchart:** support invisible links, edge ids, double circles and icon/image nodes (#91) ([#91](https://github.com/kinyoklion/carcimaid/issues/91)) ([#67](https://github.com/kinyoklion/carcimaid/issues/67))
+* **flowchart:** draw self-loops and edges to subgraphs like mermaid (#89) ([#89](https://github.com/kinyoklion/carcimaid/issues/89)) ([#66](https://github.com/kinyoklion/carcimaid/issues/66))
+* render label markdown, line breaks and HTML tags like mermaid (#87) ([#87](https://github.com/kinyoklion/carcimaid/issues/87))
+
 ## [0.1.8](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.7...carcimaid-v0.1.8) (2026-12-25)
 
 ### Features
