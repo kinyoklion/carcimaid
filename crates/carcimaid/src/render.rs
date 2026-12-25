@@ -434,7 +434,9 @@ fn style_block(chart: &LaidOutFlowchart, pal: &Palette) -> String {
             "SVGID .edgeLabel{{background-color:{elbg};}}",
             "SVGID .edgeLabel rect{{opacity:0.5;fill:{elbg};}}",
             "SVGID .marker{{fill:{line};stroke:{line};}}",
-            "SVGID .arrowMarkerPath{{fill:{line};stroke:{line};}}",
+            // Nothing for `.arrowMarkerPath`: a rule would beat the attributes that
+            // colour an edge's own markers (see `markers::colored`).
+            "SVGID .marker.cross{{stroke:{line};}}",
         ),
         text = pal.text_color,
         nbkg = pal.node_bkg,
@@ -3179,6 +3181,10 @@ mod tests {
             let def = &def[..def.find("</marker>").unwrap()];
             assert!(def.ends_with(paint), "{def}");
         }
+        // A rule for these would beat the attributes, and compliance ignores CSS.
+        let css = &svg[svg.find("<style>").unwrap()..svg.find("</style>").unwrap()];
+        assert!(css.contains(".marker{fill:"));
+        assert!(!css.contains("arrowMarkerPath"), "{css}");
     }
 
     fn with_bg(src: &str, background: Background) -> String {
