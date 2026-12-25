@@ -12,12 +12,12 @@ mod alg;
 use std::collections::HashMap;
 
 use super::{LaidOutFlowchart, PlacedCluster, PlacedNode};
-use crate::ir::{ArrowType, Direction, ElkCycleBreaking, ElkModelOrder, Flowchart, LayoutEngine};
+use crate::ir::{
+    ArrowType, Direction, ElkCycleBreaking, ElkModelOrder, Flowchart, LayoutEngine, Look,
+};
 
 /// `spacing.baseValue` mermaid sets on the root graph.
 const ROOT_BASE: f64 = 40.0;
-/// The size of a subgraph with nothing in it, around its title.
-const EMPTY_SUBGRAPH: f64 = 24.0;
 /// mermaid's viewBox padding around the diagram's bounding box.
 const VIEW_PADDING: f64 = 8.0;
 /// Corner radius of mermaid's `rounded` edge curve.
@@ -72,12 +72,14 @@ fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)]) -> ElkInput {
                     Item::Node(n) => node.size = sizes[n],
                     Item::Cluster(s) => {
                         let sg = &chart.subgraphs[s];
-                        if !sg.title.is_empty() {
-                            node.title = Some((title_width(sg), title_height(sg)));
+                        // mermaid gives ELK neither a title nor any options
+                        // for a subgraph with nothing in it, so it has no size.
+                        if !items_of(chart, Some(s)).is_empty() {
+                            if !sg.title.is_empty() {
+                                node.title = Some((title_width(sg), title_height(sg)));
+                            }
+                            node.dir = sg.direction.map(elk_direction);
                         }
-                        let title = node.title.map_or(0.0, |t| t.1 + 5.0);
-                        node.size = (EMPTY_SUBGRAPH, EMPTY_SUBGRAPH + title);
-                        node.dir = sg.direction.map(elk_direction);
                         deeper.push((Some(s), Some(nodes.len())));
                     }
                 }
@@ -271,11 +273,12 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             let (alg::V { x, y }, alg::V { x: w, y: h }) = laid_out(Item::Cluster(s));
             cluster_box.insert(s, (x, y, w, h));
             // mermaid widens the drawn rect (about its ELK centre) to fit the title.
-            let drawn = super::titled_width(chart, s, w);
+            // The title wraps at the box, or at its measured width if wider.
+            let inner = w.max(title_width(&chart.subgraphs[s]));
+            let drawn = super::titled_width(chart, s, inner);
             let mut c =
                 super::placed_cluster(chart, s, x + w / 2.0, y + h / 2.0, drawn, h, order[s]);
-            c.extracted = false;
-            c.home = None;
+            c.title_wrap = super::title_wrap(chart, s, inner);
             c
         })
         .collect();
@@ -356,8 +359,23 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         }
     }
     for c in &clusters {
-        bb.add(c.cx - c.width / 2.0, c.cy - c.height / 2.0);
-        bb.add(c.cx + c.width / 2.0, c.cy + c.height / 2.0);
+        let (x0, y0, x1, y1) = if chart.look == Look::HandDrawn {
+            let palette = chart.theme.palette();
+            let centre = (c.cx, c.cy);
+            crate::render::sketch::cluster_bounds(centre, c.width, c.height, chart.look, &palette)
+        } else {
+            let (w, h) = (c.width / 2.0, c.height / 2.0);
+            (c.cx - w, c.cy - h, c.cx + w, c.cy + h)
+        };
+        // Browsers leave a rect without a height out of the bounding box.
+        if c.height > 0.0 || chart.look == Look::HandDrawn {
+            bb.add(x0, y0);
+            bb.add(x1, y1);
+        }
+        if let Some((x0, y0, x1, y1)) = crate::render::title_bounds(c) {
+            bb.add(x0, y0);
+            bb.add(x1, y1);
+        }
     }
     let mut any_label = false;
     for e in &edges {

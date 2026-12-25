@@ -896,7 +896,7 @@ fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
 fn titled_width(chart: &Flowchart, s: usize, width: f64) -> f64 {
     let sg = &chart.subgraphs[s];
     if sg.title.is_empty() {
-        return width;
+        return width.max(CLUSTER_PADDING);
     }
     let title = crate::label::label(&sg.title, sg.markdown, title_wrap(chart, s, width));
     width.max(title.width + CLUSTER_PADDING)

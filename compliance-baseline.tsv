@@ -311,10 +311,15 @@ flowchart/edge-ids	0
 flowchart/edge-invisible	0
 flowchart/edge-marker-colors	0
 flowchart/edge-marker-colors-handdrawn	0
+flowchart/elk-empty-subgraph	0
+flowchart/elk-empty-subgraph-blank	0
+flowchart/elk-empty-subgraph-nested	0
+flowchart/elk-empty-subgraph-titles	0
 flowchart/elk-nested-subgraphs	0
 flowchart/elk-options	0
 flowchart/elk-self-loops	0
 flowchart/elk-subgraph-directions	0
+flowchart/elk-subgraphs-handdrawn	0
 flowchart/icon-shapes	0
 flowchart/icon-shapes-handdrawn	0
 flowchart/image-shapes	0

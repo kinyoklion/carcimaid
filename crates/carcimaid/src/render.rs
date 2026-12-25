@@ -2049,6 +2049,21 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
     Some((x, y, x + label.width, y + label.height))
 }
 
+/// The box of a subgraph's title as drawn. It can be larger than the subgraph's
+/// box if that is empty.
+pub(crate) fn title_bounds(cluster: &PlacedCluster) -> Option<(f64, f64, f64, f64)> {
+    let title = cluster.title_label();
+    if title.width == 0.0 {
+        return None;
+    }
+    let (x, y) = (
+        cluster.cx - title.width / 2.0,
+        cluster.cy - cluster.height / 2.0
+            + crate::label::text_top(crate::label::node_font_size("")),
+    );
+    Some((x, y, x + title.width, y + title.height))
+}
+
 fn node_label(node: &PlacedNode) -> Label {
     crate::label::node(&node.label, node.markdown, &node.label_style)
 }
