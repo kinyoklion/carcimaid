@@ -1,0 +1,16 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+    a -->|again| a
+    a --> a
+    a --> b
+    b --> b
+    b --> c
+    c -->|retry| c
+    subgraph s
+        d --> d
+        d -->|x| e
+    end
+    c --> e

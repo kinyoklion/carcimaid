@@ -40,9 +40,13 @@ jobs:
 
       - name: Package binary
         run: |
-          mkdir -p dist
+          # The binary contains code under the EPL-2.0, so it ships with the
+          # licenses and ATTRIBUTION.md, which says where the source is.
+          mkdir -p dist package
+          cp target/release/carcimaid LICENSE ATTRIBUTION.md \
+            crates/carcimaid/src/layout/elk/alg/LICENSE-EPL-2.0.md package/
           tar -czf "dist/carcimaid-${{ needs.release.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz" \
-            -C target/release carcimaid
+            -C package carcimaid LICENSE LICENSE-EPL-2.0.md ATTRIBUTION.md
 
       - name: Upload artifact to draft release
         env:

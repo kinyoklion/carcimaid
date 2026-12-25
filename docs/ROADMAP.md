@@ -104,15 +104,13 @@ against the wrong element. Remaining flowchart gaps, by corpus frequency:
   uses bezier/arc `d` (harder).
 - **Edge-label positioning** — `g.edgeLabel` groups need to sit at the edge
   midpoint with sized background rects.
-- **ELK layout** — `layout: elk` / `flowchart-elk` now run a from-scratch
-  Rust implementation of ELK layered (`layout/elk/`): greedy cycle breaking
-  with ELK's seeded Java RNG, network-simplex layering, label dummies,
-  barycenter crossing minimisation, Brandes & Köpf placement with edge
-  straightening, orthogonal routing, and `INCLUDE_CHILDREN` hierarchy for
-  subgraphs, followed by mermaid's `layout-elk` post-processing. Flat graphs
-  match the oracle (4 of 13 ELK cases pass outright); remaining gaps: ELK's
-  randomised crossing-minimisation tie-breaks, and port/routing details in
-  nested subgraphs.
+- **ELK layout** — `layout: elk` / `flowchart-elk` run a port of ELK layered
+  (`layout/elk/alg/`), followed by mermaid's `layout-elk` post-processing. The
+  port was compared with elkjs on thousands of random graphs (nested subgraphs
+  with and without their own direction, self-loops, labels, merged edges, all
+  model-order options) and some of them are kept as tests. Not supported: node
+  placement strategies other than Brandes & Köpf, and ELK algorithms other than
+  layered.
 - **~1px width drift** — advance-width sum runs ~0.04px/char under mermaid's
   browser `getBBox`; a fundamental metric limit that caps some long-label passes.
 

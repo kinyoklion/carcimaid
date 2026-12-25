@@ -149,8 +149,10 @@ Early but real: all 23 diagram types render.
   features. The renderer emits mermaid's `htmlLabels:false` SVG DOM
   element-for-element.
   `layout: elk` (and `flowchart-elk`) switch to a built-in, dependency-free
-  implementation of the ELK layered algorithm with orthogonal edge routing;
-  simple graphs match mermaid's ELK output, nested subgraphs approximate it.
+  port of the ELK layered algorithm with orthogonal edge routing. It lays out
+  nested subgraphs, self-loops and labels as mermaid's ELK does and takes the
+  `config.elk` options `mergeEdges`, `considerModelOrder` and
+  `forceNodeModelOrder`.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
   create/destroy), all message arrow types, activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels.
@@ -334,6 +336,9 @@ Not production-ready.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Bundled third-party material (mermaid-derived
+MIT — see [`LICENSE`](LICENSE) — except for the port of the Eclipse Layout Kernel
+in [`crates/carcimaid/src/layout/elk/alg`](crates/carcimaid/src/layout/elk/alg),
+which is under the
+[EPL-2.0](crates/carcimaid/src/layout/elk/alg/LICENSE-EPL-2.0.md). Bundled third-party material (mermaid-derived
 corpus and SVG fragments, the rough.js port, the DejaVu Sans font) is
 inventoried with full license texts in [`ATTRIBUTION.md`](ATTRIBUTION.md).

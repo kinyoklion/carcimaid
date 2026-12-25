@@ -1,42 +1,23 @@
 //! ELK layout for flowcharts (`layout: elk`).
 //!
 //! mermaid's `@mermaid-js/layout-elk` hands the flowchart to ELK's *layered*
-//! algorithm as a compound graph: subgraphs are ELK nodes with children
-//! (`hierarchyHandling: INCLUDE_CHILDREN`), every edge carries a centred inline
-//! label, and the result is post-processed by mermaid (edge endpoints are cut
-//! at the node shapes, corners are rounded). This module reproduces that:
-//!
-//! - [`layered`] is a from-scratch Rust implementation of the ELK layered
-//!   algorithm for one flat graph.
-//! - This module drives it over the subgraph hierarchy bottom-up: each
-//!   subgraph is laid out first, then placed in its parent as a fixed-size
-//!   node whose border carries a port for every edge crossing it (inside the
-//!   subgraph, that edge ends at an *external port* dummy, as in ELK).
-//! - Finally the per-level edge pieces are stitched together and mermaid's
-//!   `cutter2` endpoint clipping is applied.
-//!
-//! The parameters (spacing base values 40/30, padding 12, …) are those mermaid
-//! 11 passes to ELK; see `ATTRIBUTION.md`.
+//! algorithm as a compound graph, and post-processes the result (edge
+//! endpoints are cut at the node shapes, corners are rounded). This module
+//! does the same around [`alg`], a port of that algorithm: it translates the
+//! chart, with the options mermaid sets, and applies mermaid's `cutter2`
+//! endpoint clipping to the routes. See `ATTRIBUTION.md`.
 
-pub mod layered;
+mod alg;
 
 use std::collections::HashMap;
 
 use super::{LaidOutFlowchart, PlacedCluster, PlacedNode};
-use crate::ir::{ArrowType, Direction, Flowchart, LayoutEngine};
-use layered::{CycleBreaking, FixedPort, InEdge, InNode, NodeKind, Side, Spacing};
+use crate::ir::{
+    ArrowType, Direction, ElkCycleBreaking, ElkModelOrder, Flowchart, LayoutEngine, Look,
+};
 
 /// `spacing.baseValue` mermaid sets on the root graph.
 const ROOT_BASE: f64 = 40.0;
-/// `spacing.baseValue` mermaid sets on every subgraph.
-const SUBGRAPH_BASE: f64 = 30.0;
-/// ELK's default graph padding.
-const PADDING: f64 = 12.0;
-/// Space ELK reserves between a subgraph title and its content
-/// (`spacing.labelNode`).
-const TITLE_GAP: f64 = 5.0;
-/// How far outside a subgraph border ELK puts the port of an edge crossing it.
-const EXT_PORT_OFFSET: f64 = 7.5;
 /// mermaid's viewBox padding around the diagram's bounding box.
 const VIEW_PADDING: f64 = 8.0;
 /// Corner radius of mermaid's `rounded` edge curve.
@@ -49,341 +30,143 @@ enum Item {
     Cluster(usize),
 }
 
-/// A polyline.
-type Points = Vec<(f64, f64)>;
-
-/// One level of the hierarchy, laid out; all coordinates are absolute
-/// (final orientation) relative to the level's own box.
-#[derive(Default)]
-struct Level {
-    w: f64,
-    h: f64,
-    nodes: Vec<(usize, f64, f64)>,
-    clusters: Vec<(usize, f64, f64, f64, f64)>,
-    /// `(edge, ordering key, points)` — the pieces of each edge.
-    pieces: Vec<(usize, i64, Points)>,
-    /// Label top-left per edge.
-    labels: Vec<(usize, (f64, f64))>,
-    /// Where each boundary-crossing edge meets this level's border.
-    ports: HashMap<usize, (f64, f64)>,
-}
-
-struct Ctx<'a> {
-    chart: &'a Flowchart,
-    sizes: &'a [(f64, f64)],
-    /// Containers of each edge's source/target, innermost first, root = None.
-    src_chain: Vec<Vec<Option<usize>>>,
-    tgt_chain: Vec<Vec<Option<usize>>>,
-    /// The graph each edge belongs to (lowest common container).
-    lca: Vec<Option<usize>>,
-    dirs: Vec<Direction>,
-}
-
-fn chain_from(chart: &Flowchart, mut cur: Option<usize>) -> Vec<Option<usize>> {
-    let mut v = vec![cur];
-    while let Some(s) = cur {
-        cur = chart.subgraphs[s].parent;
-        v.push(cur);
-    }
-    v
-}
-
-/// The item an edge endpoint attaches to, and the container it sits in.
-fn endpoint(chart: &Flowchart, n: usize) -> (Item, Option<usize>) {
+/// The item an edge endpoint attaches to.
+fn endpoint(chart: &Flowchart, n: usize) -> Item {
     match chart.nodes[n].subgraph_ref {
-        Some(s) => (Item::Cluster(s), chart.subgraphs[s].parent),
-        None => (Item::Node(n), chart.nodes[n].subgraph),
+        Some(s) => Item::Cluster(s),
+        None => Item::Node(n),
     }
 }
 
-impl<'a> Ctx<'a> {
-    fn new(chart: &'a Flowchart, sizes: &'a [(f64, f64)]) -> Ctx<'a> {
-        let mut src_chain = Vec::new();
-        let mut tgt_chain = Vec::new();
-        let mut lca = Vec::new();
-        for e in &chart.edges {
-            let s = chain_from(chart, endpoint(chart, e.from).1);
-            let t = chain_from(chart, endpoint(chart, e.to).1);
-            lca.push(*s.iter().find(|x| t.contains(x)).unwrap_or(&None));
-            src_chain.push(s);
-            tgt_chain.push(t);
-        }
-        // A subgraph keeps its own `direction` only when no edge crosses its
-        // border; otherwise it is laid out in its parent's direction.
-        let crossing: Vec<bool> = (0..chart.subgraphs.len())
-            .map(|s| {
-                (0..chart.edges.len())
-                    .any(|i| src_chain[i].contains(&Some(s)) != tgt_chain[i].contains(&Some(s)))
-            })
-            .collect();
-        let mut dirs = vec![chart.direction; chart.subgraphs.len()];
-        // Parents are defined before their children, so one pass suffices.
-        for s in 0..chart.subgraphs.len() {
-            let parent = chart.subgraphs[s]
-                .parent
-                .map(|p| dirs[p])
-                .unwrap_or(chart.direction);
-            dirs[s] = match chart.subgraphs[s].direction {
-                Some(d) if !crossing[s] => d,
-                _ => parent,
-            };
-        }
-        Ctx {
-            chart,
-            sizes,
-            src_chain,
-            tgt_chain,
-            lca,
-            dirs,
-        }
-    }
+/// How ELK should lay out a subgraph relative to its parent
+/// (`elk.hierarchyHandling`). mermaid separates subgraphs that set a
+/// `direction`, unless an edge leads in or out of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hierarchy {
+    Inherit,
+    Separate,
+    Include,
+}
 
-    fn dir(&self, g: Option<usize>) -> Direction {
-        g.map(|s| self.dirs[s]).unwrap_or(self.chart.direction)
-    }
+/// The chart as mermaid describes it to ELK.
+struct ElkInput {
+    input: alg::Input,
+    items: Vec<Item>,
+    index: HashMap<Item, usize>,
+}
 
-    /// The item representing endpoint `n` of edge `e` inside graph `g`.
-    fn rep(&self, n: usize, g: Option<usize>, chain: &[Option<usize>]) -> Item {
-        let (item, own) = endpoint(self.chart, n);
-        if own == g {
-            return item;
-        }
-        let at = chain.iter().position(|&c| c == g).unwrap();
-        Item::Cluster(chain[at - 1].unwrap())
-    }
-
-    /// Lay out graph `g` (the root when `None`) and, recursively, its
-    /// subgraphs.
-    fn level(&self, g: Option<usize>) -> Level {
-        let chart = self.chart;
-        let dir = self.dir(g);
-        let horizontal = matches!(dir, Direction::LeftRight | Direction::RightLeft);
-        let to_int = |w: f64, h: f64| if horizontal { (w, h) } else { (h, w) };
-
-        // Children first.
-        let mut subs: HashMap<usize, Level> = HashMap::new();
-        for (s, sub) in chart.subgraphs.iter().enumerate() {
-            if sub.parent == g {
-                subs.insert(s, self.level(Some(s)));
-            }
-        }
-
-        // Nodes in mermaid's model order, then external-port dummies.
-        let items = items_of(chart, g);
-        let index_of: HashMap<Item, usize> =
-            items.iter().enumerate().map(|(i, &t)| (t, i)).collect();
-        let mut nodes: Vec<InNode> = items
-            .iter()
-            .map(|&it| {
-                let (w, h) = match it {
-                    Item::Node(n) => self.sizes[n],
-                    Item::Cluster(s) => (subs[&s].w, subs[&s].h),
+fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)]) -> ElkInput {
+    // Subgraphs come before what they contain, siblings in model order.
+    let mut items = vec![];
+    let mut nodes: Vec<alg::InNode> = vec![];
+    let mut level = vec![(None, None)];
+    while !level.is_empty() {
+        let mut deeper = vec![];
+        for (g, parent) in level {
+            for it in items_of(chart, g) {
+                let mut node = alg::InNode {
+                    parent,
+                    ..Default::default()
                 };
-                let (w, h) = to_int(w, h);
-                InNode {
-                    w,
-                    h,
-                    kind: NodeKind::Normal,
-                    ports: Vec::new(),
-                }
-            })
-            .collect();
-
-        // A fixed port on a child cluster where edge `e` crosses its border.
-        let cluster_port = |nodes: &mut Vec<InNode>, s: usize, e: usize, side: Side| -> usize {
-            let sub = &subs[&s];
-            let (px, py) = sub.ports[&e];
-            let (_, pos) = abs_to_int(dir, (px, py), (sub.w, sub.h));
-            let ports = &mut nodes[index_of[&Item::Cluster(s)]].ports;
-            ports.push(FixedPort {
-                side,
-                pos,
-                offset: EXT_PORT_OFFSET,
-            });
-            ports.len() - 1
-        };
-
-        let mut edges: Vec<InEdge> = Vec::new();
-        let mut edge_meta: Vec<(usize, i64)> = Vec::new();
-        let mut ext_nodes: Vec<(usize, usize)> = Vec::new(); // (in-node, edge)
-        for (i, e) in chart.edges.iter().enumerate() {
-            let (cs, ct) = (&self.src_chain[i], &self.tgt_chain[i]);
-            let lca = self.lca[i];
-            let si = cs.iter().position(|&c| c == g);
-            let ti = ct.iter().position(|&c| c == g);
-            let li = cs.iter().position(|&c| c == lca).unwrap();
-            let lti = ct.iter().position(|&c| c == lca).unwrap();
-            // Which piece of edge i (if any) lives in this graph.
-            let (src, tgt, key) = if g == lca {
-                (Some(cs), Some(ct), 0)
-            } else if let Some(k) = si.filter(|&k| k < li) {
-                (Some(cs), None, k as i64 - 1000)
-            } else if let Some(k) = ti.filter(|&k| k < lti) {
-                (None, Some(ct), 1000 - k as i64)
-            } else {
-                continue;
-            };
-            let mut end = |nodes: &mut Vec<InNode>,
-                           n: Option<(usize, &Vec<Option<usize>>)>,
-                           west: bool| match n {
-                Some((n, chain)) => match self.rep(n, g, chain) {
-                    Item::Cluster(s) if endpoint(chart, n).0 != Item::Cluster(s) => {
-                        let side = if west { Side::East } else { Side::West };
-                        (
-                            index_of[&Item::Cluster(s)],
-                            Some(cluster_port(nodes, s, i, side)),
-                        )
+                match it {
+                    Item::Node(n) => node.size = sizes[n],
+                    Item::Cluster(s) => {
+                        let sg = &chart.subgraphs[s];
+                        // mermaid gives ELK neither a title nor any options
+                        // for a subgraph with nothing in it, so it has no size.
+                        if !items_of(chart, Some(s)).is_empty() {
+                            if !sg.title.is_empty() {
+                                node.title = Some((title_width(sg), title_height(sg)));
+                            }
+                            node.dir = sg.direction.map(elk_direction);
+                        }
+                        deeper.push((Some(s), Some(nodes.len())));
                     }
-                    it => (index_of[&it], None),
-                },
-                None => {
-                    nodes.push(InNode {
-                        w: 0.0,
-                        h: 0.0,
-                        kind: if west {
-                            NodeKind::ExternalWest
-                        } else {
-                            NodeKind::ExternalEast
-                        },
-                        ports: Vec::new(),
-                    });
-                    ext_nodes.push((nodes.len() - 1, i));
-                    (nodes.len() - 1, None)
                 }
-            };
-            let (s_node, s_port) = end(&mut nodes, src.map(|c| (e.from, c)), true);
-            let (t_node, t_port) = end(&mut nodes, tgt.map(|c| (e.to, c)), false);
-            let label = (key == 0)
-                .then(|| e.label.as_deref().filter(|l| !l.is_empty()))
-                .flatten()
-                .map(|l| {
-                    let (w, h) = super::edge_label_size(l, e.markdown);
-                    to_int(w, h)
-                });
-            edges.push(InEdge {
-                src: s_node,
-                tgt: t_node,
-                src_port: s_port,
-                tgt_port: t_port,
-                label,
-            });
-            edge_meta.push((i, key));
+                items.push(it);
+                nodes.push(node);
+            }
         }
+        level = deeper;
+    }
+    let index: HashMap<Item, usize> = items.iter().enumerate().map(|(i, &it)| (it, i)).collect();
 
-        let input = layered::Input {
-            nodes,
-            edges,
-            spacing: Spacing::from_base(if g.is_none() {
-                ROOT_BASE
+    let mut hierarchy: Vec<Hierarchy> = nodes
+        .iter()
+        .map(|n| {
+            if n.dir.is_some() {
+                Hierarchy::Separate
             } else {
-                SUBGRAPH_BASE
-            }),
-            merge_edges: g.is_none() && chart.elk.merge_edges,
-            cycle_breaking: match chart.elk.cycle_breaking {
-                crate::ir::ElkCycleBreaking::Greedy => CycleBreaking::Greedy,
-                crate::ir::ElkCycleBreaking::ModelOrder => CycleBreaking::ModelOrder,
-            },
-        };
-        let out = layered::layout(&input);
-
-        // Padding (absolute sides) mapped onto the internal frame.
-        let top = match g {
-            Some(s) => {
-                let sg = &chart.subgraphs[s];
-                if sg.title.is_empty() {
-                    PADDING
-                } else {
-                    PADDING + title_height(sg) + TITLE_GAP
-                }
+                Hierarchy::Inherit
             }
-            None => PADDING,
-        };
-        let (pl, pr, pt, pb) = match dir {
-            Direction::LeftRight => (PADDING, PADDING, top, PADDING),
-            Direction::RightLeft => (PADDING, PADDING, top, PADDING),
-            Direction::TopBottom => (top, PADDING, PADDING, PADDING),
-            Direction::BottomTop => (PADDING, top, PADDING, PADDING),
-        };
-        let bw = out.width + pl + pr;
-        let bh = out.height + pt + pb;
-        let box_int = (bw, bh);
-        let (aw, ah) = if horizontal { (bw, bh) } else { (bh, bw) };
-        let conv = |p: (f64, f64)| int_to_abs(dir, (p.0 + pl, p.1 + pt), box_int);
-        // A node box (internal top-left + internal size) -> absolute top-left.
-        let conv_box = |x: f64, y: f64, w: f64, h: f64| {
-            let (a, b) = conv((x, y));
-            let (c, d) = conv((x + w, y + h));
-            (a.min(c), b.min(d))
-        };
-
-        let mut lv = Level {
-            w: aw,
-            h: ah,
-            ..Level::default()
-        };
-        if let Some(s) = g {
-            lv.clusters.push((s, 0.0, 0.0, aw, ah));
-        }
-        for (k, &it) in items.iter().enumerate() {
-            let (x, y) = out.nodes[k];
-            let (iw, ih) = (input.nodes[k].w, input.nodes[k].h);
-            let (ax, ay) = conv_box(x, y, iw, ih);
-            match it {
-                Item::Node(n) => lv.nodes.push((n, ax, ay)),
-                Item::Cluster(s) => {
-                    let sub = subs.remove(&s).unwrap();
-                    lv.nodes
-                        .extend(sub.nodes.iter().map(|&(n, x, y)| (n, x + ax, y + ay)));
-                    lv.clusters.extend(
-                        sub.clusters
-                            .iter()
-                            .map(|&(c, x, y, w, h)| (c, x + ax, y + ay, w, h)),
-                    );
-                    lv.pieces
-                        .extend(sub.pieces.into_iter().map(|(e, key, pts)| {
-                            (
-                                e,
-                                key,
-                                pts.into_iter().map(|(x, y)| (x + ax, y + ay)).collect(),
-                            )
-                        }));
-                    lv.labels.extend(
-                        sub.labels
-                            .into_iter()
-                            .map(|(e, (x, y))| (e, (x + ax, y + ay))),
-                    );
+        })
+        .collect();
+    let mut edges = vec![];
+    for e in &chart.edges {
+        let (source, target) = (
+            index[&endpoint(chart, e.from)],
+            index[&endpoint(chart, e.to)],
+        );
+        if nodes[source].parent != nodes[target].parent {
+            // Everything up to the common subgraph is laid out together.
+            let chain = |n: usize| std::iter::successors(Some(n), |&n| nodes[n].parent);
+            let common = chain(source).find(|&s| chain(target).any(|t| t == s));
+            for end in [source, target] {
+                for n in chain(end) {
+                    hierarchy[n] = Hierarchy::Include;
+                    if Some(n) == common {
+                        break;
+                    }
                 }
             }
         }
-        // External ports sit just outside this graph's border.
-        let mut ext_pos: HashMap<usize, (f64, f64)> = HashMap::new();
-        for &(k, e) in &ext_nodes {
-            let iy = out.nodes[k].1 + pt;
-            let ix = match input.nodes[k].kind {
-                NodeKind::ExternalWest => -EXT_PORT_OFFSET,
-                _ => bw + EXT_PORT_OFFSET,
-            };
-            let p = int_to_abs(dir, (ix, iy), box_int);
-            ext_pos.insert(k, p);
-            lv.ports.insert(e, p);
-        }
-        for (j, route) in out.edges.iter().enumerate() {
-            let (e, key) = edge_meta[j];
-            let mut pts: Vec<(f64, f64)> = route.points.iter().map(|&p| conv(p)).collect();
-            let ie = &input.edges[j];
-            if let (Some(p), Some(first)) = (ext_pos.get(&ie.src), pts.first_mut()) {
-                *first = *p;
-            }
-            if let (Some(p), Some(last)) = (ext_pos.get(&ie.tgt), pts.last_mut()) {
-                *last = *p;
-            }
-            lv.pieces.push((e, key, pts));
-            if let (Some((lx, ly)), Some((lw, lh))) = (route.label, ie.label) {
-                // The label's internal box -> absolute top-left.
-                lv.labels.push((e, conv_box(lx, ly, lw, lh)));
-            }
-        }
-        lv
+        let label = e.label.as_deref().filter(|l| !l.is_empty());
+        let label = label.map(|l| super::edge_label_size(l, e.markdown));
+        edges.push(alg::InEdge {
+            source,
+            target,
+            label,
+        });
+    }
+    for i in 0..nodes.len() {
+        nodes[i].include = match hierarchy[i] {
+            Hierarchy::Include => true,
+            Hierarchy::Separate => false,
+            Hierarchy::Inherit => nodes[i].parent.is_none_or(|p| nodes[p].include),
+        };
+    }
+    let options = alg::Options {
+        base: ROOT_BASE,
+        cycle_breaking: match chart.elk.cycle_breaking {
+            ElkCycleBreaking::Greedy => alg::CycleBreaking::Greedy,
+            ElkCycleBreaking::DepthFirst => alg::CycleBreaking::DepthFirst,
+            ElkCycleBreaking::ModelOrder => alg::CycleBreaking::ModelOrder,
+            ElkCycleBreaking::GreedyModelOrder => alg::CycleBreaking::GreedyModelOrder,
+        },
+        model_order: match chart.elk.model_order {
+            ElkModelOrder::None => alg::ModelOrder::None,
+            ElkModelOrder::NodesAndEdges => alg::ModelOrder::NodesAndEdges,
+            ElkModelOrder::PreferEdges => alg::ModelOrder::PreferEdges,
+            ElkModelOrder::PreferNodes => alg::ModelOrder::PreferNodes,
+        },
+        force_node_model_order: chart.elk.force_node_model_order,
+        merge_edges: chart.elk.merge_edges,
+        unnecessary_bends: true,
+        vertical: false,
+    };
+    ElkInput {
+        input: alg::Input::new(nodes, edges, options),
+        items,
+        index,
+    }
+}
+
+fn elk_direction(d: Direction) -> alg::Direction {
+    match d {
+        Direction::LeftRight => alg::Direction::Right,
+        Direction::RightLeft => alg::Direction::Left,
+        Direction::TopBottom => alg::Direction::Down,
+        Direction::BottomTop => alg::Direction::Up,
     }
 }
 
@@ -449,27 +232,6 @@ fn title_label(sg: &crate::ir::Subgraph) -> super::er::Label {
     crate::label::label(&sg.title, sg.markdown, crate::label::WRAP)
 }
 
-/// Internal (left-to-right) point inside a box of internal size `bx` to the
-/// absolute orientation of `dir`.
-fn int_to_abs(dir: Direction, (x, y): (f64, f64), (bw, _bh): (f64, f64)) -> (f64, f64) {
-    match dir {
-        Direction::LeftRight => (x, y),
-        Direction::RightLeft => (bw - x, y),
-        Direction::TopBottom => (y, x),
-        Direction::BottomTop => (y, bw - x),
-    }
-}
-
-/// Inverse of [`int_to_abs`] for a box of *absolute* size `(aw, ah)`.
-fn abs_to_int(dir: Direction, (x, y): (f64, f64), (aw, ah): (f64, f64)) -> (f64, f64) {
-    match dir {
-        Direction::LeftRight => (x, y),
-        Direction::RightLeft => (aw - x, y),
-        Direction::TopBottom => (y, x),
-        Direction::BottomTop => (ah - y, x),
-    }
-}
-
 /// Lay out a flowchart with ELK.
 pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     let nominal = super::node_sizes(chart);
@@ -478,22 +240,18 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         Some(sketches) => sketches.iter().map(|s| s.size).collect(),
         None => nominal.clone(),
     };
-    let ctx = Ctx::new(chart, &sizes);
-    let root = ctx.level(None);
+    let elk = elk_input(chart, &sizes);
+    let out = elk.input.layout(elk_direction(chart.direction));
+    let laid_out = |it: Item| out.boxes[elk.index[&it]];
 
     let mut dfs = Vec::new();
     dfs_nodes(chart, None, &mut dfs);
-    let mut dfs_rank = vec![0; chart.nodes.len()];
-    for (k, &n) in dfs.iter().enumerate() {
-        dfs_rank[n] = k;
-    }
-    let mut placed = root.nodes.clone();
-    placed.sort_by_key(|&(n, ..)| dfs_rank[n]);
     let mut node_at = vec![usize::MAX; chart.nodes.len()];
-    let nodes: Vec<PlacedNode> = placed
+    let nodes: Vec<PlacedNode> = dfs
         .iter()
         .enumerate()
-        .map(|(k, &(i, x, y))| {
+        .map(|(k, &i)| {
+            let alg::V { x, y } = laid_out(Item::Node(i)).0;
             node_at[i] = k;
             let (w, h) = sizes[i];
             let (nw, nh) = nominal[i];
@@ -504,48 +262,40 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .collect();
     let mut cluster_box: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
     let order = bfs_clusters(chart);
-    let clusters: Vec<PlacedCluster> = root
-        .clusters
+    let clusters: Vec<PlacedCluster> = elk
+        .items
         .iter()
-        .map(|&(s, x, y, w, h)| {
+        .filter_map(|&it| match it {
+            Item::Cluster(s) => Some(s),
+            Item::Node(_) => None,
+        })
+        .map(|s| {
+            let (alg::V { x, y }, alg::V { x: w, y: h }) = laid_out(Item::Cluster(s));
             cluster_box.insert(s, (x, y, w, h));
             // mermaid widens the drawn rect (about its ELK centre) to fit the title.
-            let drawn = w.max(title_width(&chart.subgraphs[s]) + super::CLUSTER_PADDING);
+            // The title wraps at the box, or at its measured width if wider.
+            let inner = w.max(title_width(&chart.subgraphs[s]));
+            let drawn = super::titled_width(chart, s, inner);
             let mut c =
                 super::placed_cluster(chart, s, x + w / 2.0, y + h / 2.0, drawn, h, order[s]);
-            c.extracted = false;
-            c.home = None;
+            c.title_wrap = super::title_wrap(chart, s, inner);
             c
         })
         .collect();
 
-    // Stitch each edge's pieces (innermost source level → … → innermost
-    // target level) into one route.
-    let mut pieces: Vec<Vec<(i64, Points)>> = vec![Vec::new(); chart.edges.len()];
-    for (e, key, pts) in root.pieces {
-        pieces[e].push((key, pts));
-    }
-    let labels: HashMap<usize, (f64, f64)> = root.labels.into_iter().collect();
     let mut edges = Vec::with_capacity(chart.edges.len());
-    for (i, e) in chart.edges.iter().enumerate() {
-        let mut ps = std::mem::take(&mut pieces[i]);
-        ps.sort_by_key(|(k, _)| *k);
-        let mut route: Vec<(f64, f64)> = Vec::new();
-        for (_, pts) in ps {
-            for p in pts {
-                if route.last().is_none_or(|q| !same(*q, p)) {
-                    route.push(p);
-                }
-            }
-        }
+    for (i, (e, routed)) in chart.edges.iter().zip(&out.routes).enumerate() {
+        let mut route: Vec<(f64, f64)> = routed.points.iter().map(|p| (p.x, p.y)).collect();
+        route.dedup_by(|b, a| same(*a, *b));
         if route.len() < 2 {
             continue;
         }
         let bounds = |n: usize| -> Shape {
-            match endpoint(chart, n).0 {
+            match endpoint(chart, n) {
                 Item::Node(n) => Shape::Node(&nodes[node_at[n]]),
                 Item::Cluster(s) => {
                     let (x, y, w, h) = cluster_box[&s];
+                    // Ends are cut at the box as measured, with a wrapped title.
                     let gw = w.max(title_width(&chart.subgraphs[s]) + super::CLUSTER_PADDING);
                     Shape::Group(Rect {
                         x: x + w / 2.0,
@@ -557,8 +307,8 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             }
         };
         let points = cut_endpoints(bounds(e.from), bounds(e.to), route);
-        let label_pos = match (&e.label, labels.get(&i)) {
-            (Some(l), Some(&(lx, ly))) if !l.is_empty() => {
+        let label_pos = match (&e.label, routed.label) {
+            (Some(l), Some(alg::V { x: lx, y: ly })) => {
                 let (lw, lh) = super::edge_label_size(l, e.markdown);
                 let at = (lx + lw / 2.0, ly + lh / 2.0);
                 // mermaid moves the label to the path midpoint when the point
@@ -573,11 +323,11 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             }
             _ => None,
         };
-        let from = match endpoint(chart, e.from).0 {
+        let from = match endpoint(chart, e.from) {
             Item::Node(n) => node_at[n],
             Item::Cluster(_) => 0,
         };
-        let to = match endpoint(chart, e.to).0 {
+        let to = match endpoint(chart, e.to) {
             Item::Node(n) => node_at[n],
             Item::Cluster(_) => 0,
         };
@@ -609,8 +359,23 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         }
     }
     for c in &clusters {
-        bb.add(c.cx - c.width / 2.0, c.cy - c.height / 2.0);
-        bb.add(c.cx + c.width / 2.0, c.cy + c.height / 2.0);
+        let (x0, y0, x1, y1) = if chart.look == Look::HandDrawn {
+            let palette = chart.theme.palette();
+            let centre = (c.cx, c.cy);
+            crate::render::sketch::cluster_bounds(centre, c.width, c.height, chart.look, &palette)
+        } else {
+            let (w, h) = (c.width / 2.0, c.height / 2.0);
+            (c.cx - w, c.cy - h, c.cx + w, c.cy + h)
+        };
+        // Browsers leave a rect without a height out of the bounding box.
+        if c.height > 0.0 || chart.look == Look::HandDrawn {
+            bb.add(x0, y0);
+            bb.add(x1, y1);
+        }
+        if let Some((x0, y0, x1, y1)) = crate::render::title_bounds(c) {
+            bb.add(x0, y0);
+            bb.add(x1, y1);
+        }
     }
     let mut any_label = false;
     for e in &edges {
@@ -724,61 +489,10 @@ impl Shape<'_> {
     /// `p` crosses the outline.
     fn intersect(&self, p: (f64, f64)) -> (f64, f64) {
         match self {
-            // mermaid intersects the diamond as drawn in its own box (the
-            // half-pixel render offset of the polygon doesn't apply).
-            Shape::Node(n) if n.sketch.is_none() && n.shape == crate::ir::NodeShape::Rhombus => {
-                let (cx, cy, hw, hh) = (n.cx, n.cy, n.width / 2.0, n.height / 2.0);
-                let poly = [(cx, cy - hh), (cx + hw, cy), (cx, cy + hh), (cx - hw, cy)];
-                intersect_polygon((cx, cy), p, &poly).unwrap_or((cx, cy))
-            }
-            Shape::Node(n) => {
-                crate::render::clip_to_shape(n, p).unwrap_or_else(|| intersect_rect(self.rect(), p))
-            }
+            Shape::Node(n) => crate::render::sketch::intersect(n, p),
             Shape::Group(r) => intersect_rect(*r, p),
         }
     }
-}
-
-/// mermaid's `intersectPolygon`: the crossing of the segment centre→`p` with
-/// the polygon outline nearest to `p`.
-fn intersect_polygon(c: (f64, f64), p: (f64, f64), poly: &[(f64, f64)]) -> Option<(f64, f64)> {
-    let mut best: Option<((f64, f64), f64)> = None;
-    for i in 0..poly.len() {
-        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
-        if let Some(q) = intersect_segments(c, p, a, b) {
-            let d = (q.0 - p.0).hypot(q.1 - p.1);
-            if best.is_none_or(|(_, bd)| d < bd) {
-                best = Some((q, d));
-            }
-        }
-    }
-    best.map(|(q, _)| q)
-}
-
-/// Intersection of segments p1–p2 and q1–q2 (dagre's `intersectLine`).
-fn intersect_segments(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    q1: (f64, f64),
-    q2: (f64, f64),
-) -> Option<(f64, f64)> {
-    let (a1, b1) = (p2.1 - p1.1, p1.0 - p2.0);
-    let c1 = p2.0 * p1.1 - p1.0 * p2.1;
-    let (r3, r4) = (a1 * q1.0 + b1 * q1.1 + c1, a1 * q2.0 + b1 * q2.1 + c1);
-    if r3 != 0.0 && r4 != 0.0 && r3 * r4 > 0.0 {
-        return None;
-    }
-    let (a2, b2) = (q2.1 - q1.1, q1.0 - q2.0);
-    let c2 = q2.0 * q1.1 - q1.0 * q2.1;
-    let (r1, r2) = (a2 * p1.0 + b2 * p1.1 + c2, a2 * p2.0 + b2 * p2.1 + c2);
-    if r1 != 0.0 && r2 != 0.0 && r1 * r2 > 0.0 {
-        return None;
-    }
-    let denom = a1 * b2 - a2 * b1;
-    if denom == 0.0 {
-        return None;
-    }
-    Some(((b1 * c2 - b2 * c1) / denom, (a2 * c1 - a1 * c2) / denom))
 }
 
 /// dagre/mermaid `intersectRect`.
@@ -1024,10 +738,8 @@ pub(crate) fn marker_offsets(
     if n < 2 {
         return out;
     }
-    // mermaid's angle uses atan(dy/dx), so the offset direction follows the
-    // sign of the cosine (it is effectively undirected along x).
     let shift = |a: (f64, f64), b: (f64, f64), off: f64| {
-        let angle = ((b.1 - a.1) / (b.0 - a.0)).atan();
+        let angle = (b.1 - a.1).atan2(b.0 - a.0);
         (off * angle.cos(), off * angle.sin())
     };
     let so = marker_offset(start);

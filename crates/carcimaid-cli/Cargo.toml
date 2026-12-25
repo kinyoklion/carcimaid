@@ -3,7 +3,7 @@ name = "carcimaid-cli"
 description = "Command-line front-end for the carcimaid mermaid-to-SVG renderer"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "MIT AND EPL-2.0"
 repository.workspace = true
 authors.workspace = true
 

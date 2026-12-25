@@ -3,7 +3,8 @@ name = "carcimaid"
 description = "Pure-Rust renderer that turns mermaid diagrams into SVG"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The port of ELK in src/layout/elk/alg is under the EPL-2.0.
+license = "MIT AND EPL-2.0"
 repository.workspace = true
 authors.workspace = true
 

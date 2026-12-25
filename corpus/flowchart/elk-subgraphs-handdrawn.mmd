@@ -1,0 +1,17 @@
+---
+config:
+  layout: elk
+  look: handDrawn
+---
+flowchart LR
+    subgraph one [One]
+        a --> b
+        subgraph two [A title that is wider than its contents]
+            c
+        end
+    end
+    subgraph three [Three]
+        d
+    end
+    b --> d
+    c --> d
