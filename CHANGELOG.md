@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.8](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.7...carcimaid-v0.1.8) (2026-12-25)
+
+### Features
+
+* **flowchart:** match mermaid's hand-drawn look (#86) ([#86](https://github.com/kinyoklion/carcimaid/issues/86)) ([#64](https://github.com/kinyoklion/carcimaid/issues/64))
+* **flowchart:** wrap `click` nodes in links (#83) ([#83](https://github.com/kinyoklion/carcimaid/issues/83)) ([#63](https://github.com/kinyoklion/carcimaid/issues/63))
+
+### Bug Fixes
+
+* **render:** draw correctly in librsvg (#85) ([#85](https://github.com/kinyoklion/carcimaid/issues/85))
+* **flowchart:** reserve the right space for edge labels (#82) ([#82](https://github.com/kinyoklion/carcimaid/issues/82)) ([#62](https://github.com/kinyoklion/carcimaid/issues/62))
+* satisfy clippy 1.101 in the ELK layered layout (#60) ([#60](https://github.com/kinyoklion/carcimaid/issues/60))
+
 ## [0.1.7](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.6...carcimaid-v0.1.7) (2026-12-21)
 
 ### Features
