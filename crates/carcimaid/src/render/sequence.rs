@@ -9,7 +9,7 @@
 use super::seq_defs;
 use super::ID;
 use crate::ir::SeqArrow;
-use crate::layout::sequence::{LaidOutSequence, PlacedMessage};
+use crate::layout::sequence::{LaidOutSequence, PlacedActor, PlacedMessage};
 use std::fmt::Write;
 
 /// Render a laid-out sequence diagram to an SVG document string.
@@ -180,20 +180,21 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     }
 
     // 3. <style> (content is not structurally compared; kept compact but real).
-    out.push_str(&style_block(s.theme));
+    let _ = write!(out, "<style>{}</style>", s.theme_vars.stylesheet(STYLE));
     // 4. Empty <g> skeleton mermaid leaves behind.
     out.push_str("<g></g>");
     // 5. Actor icon symbols + 6. arrow markers (verbatim from the oracle).
     out.push_str(seq_defs::SYMBOL_DEFS);
     out.push_str(seq_defs::MARKER_DEFS);
 
+    let actor_border = s.theme_vars.inline_color("actorBorder");
     // 6b. Actor-type stick-figure glyphs (non-lowered, so they land here in
     //     participant order — all top glyphs, then all bottom glyphs). The
     //     torso/arms id index is the participant index for top glyphs, and the
     //     last actor index (n-1) for every bottom glyph (mermaid freezes its
     //     `actorCnt` during the footer pass).
     for (i, a) in s.actors.iter().enumerate().filter(|(_, a)| a.is_actor) {
-        actor_glyph(&mut out, a.cx(), a.starty, &a.label_lines, &a.id, true, i);
+        actor_glyph(&mut out, a, a.starty, true, i, &actor_border);
     }
 
     // 7. Notes and control-structure boxes, in event order (both precede all
@@ -223,7 +224,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     let last = s.actors.len().saturating_sub(1);
     for a in s.actors.iter().filter(|a| a.is_actor) {
         let fy = if a.destroyed { a.stopy } else { s.bottom_y };
-        actor_glyph(&mut out, a.cx(), fy, &a.label_lines, &a.id, false, last);
+        actor_glyph(&mut out, a, fy, false, last, &actor_border);
     }
 
     // 8. Title.
@@ -245,16 +246,17 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
 const ACTOR_GLYPH_H: f64 = 80.0;
 
 /// Emit an `actor`-type stick-figure glyph (head/torso/arms/legs + label),
-/// matching mermaid's `drawActorTypeActor`. `top` selects the top/bottom class.
+/// matching mermaid's `drawActorTypeActor`. `top` selects the top/bottom class;
+/// `stroke` is the theme's `actorBorder`, which mermaid also writes inline.
 fn actor_glyph(
     out: &mut String,
-    cx: f64,
+    actor: &PlacedActor,
     y: f64,
-    lines: &[String],
-    id: &str,
     top: bool,
     n_idx: usize,
+    stroke: &str,
 ) {
+    let (cx, lines, id) = (actor.cx(), &actor.label_lines, &actor.id);
     let class = if top {
         "actor-man actor-top"
     } else {
@@ -273,7 +275,7 @@ fn actor_glyph(
     };
     let _ = write!(
         out,
-        r#"<g class="{class}" name="{name}"{data}{did} style="stroke: rgb(147, 112, 219);">"#,
+        r#"<g class="{class}" name="{name}"{data}{did} style="stroke: {stroke};">"#,
         class = class,
         name = esc(id),
         data = data,
@@ -701,7 +703,7 @@ fn note_box(out: &mut String, note: &crate::layout::sequence::PlacedNote) {
                 r#"style="font-size: 16px; font-weight: 400;"><tspan x="{cx}">{t}</tspan></text>"#,
             ),
             cx = n(cx),
-            ty = n(note.y + 5.0 + i as f64 * SEQ_LINE_H),
+            ty = n(note.y + 5.0 + i as f64 * note.line_height),
             t = esc(line_or_zwsp(line)),
         );
     }
@@ -859,17 +861,12 @@ fn end_marker_id(arrow: SeqArrow) -> Option<&'static str> {
     }
 }
 
-/// The sequence `<style>` block, painted for `theme`. These stylesheet rules
-/// override the elements' presentation attributes (lifeline stroke, loop-line
-/// dash/colour, activation fill, all-`line` width), so emitting them is what
-/// makes the render match the oracle visually and what carries the theme.
-/// Structural comparison ignores `<style>` text.
-fn style_block(theme: crate::ir::Theme) -> String {
-    format!(
-        "<style>{}</style>",
-        seq_defs::seq_style(&theme.seq_palette())
-    )
-}
+/// mermaid's sequence stylesheet, its colours left as `${variable}`s. These
+/// rules override the elements' presentation attributes (lifeline stroke,
+/// loop-line dash/colour, activation fill, all-`line` width), so emitting them
+/// is what makes the render match the oracle visually and what carries the
+/// theme. Structural comparison ignores `<style>` text.
+const STYLE: &str = include_str!("../../resources/sequence/style.css");
 
 /// Per-line height for stacked multi-line labels (mermaid's rounded bbox at 16px).
 const SEQ_LINE_H: f64 = 19.0;

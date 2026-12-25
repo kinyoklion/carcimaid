@@ -160,6 +160,187 @@ fn shape(face: &'static Face<'static>, text: &str) -> Vec<Option<ttf_parser::Gly
     out
 }
 
+/// The typefaces carcimaid can measure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// DejaVu Sans, which the default stack resolves to.
+    Sans,
+    /// DejaVu Serif.
+    Serif,
+    /// Any fixed-width face, with DejaVu Sans Mono's advance.
+    Mono,
+    /// Open Sans.
+    OpenSans,
+}
+
+/// The font a diagram's labels are drawn in: `themeVariables.fontFamily` and
+/// `themeVariables.fontSize`, as far as text measurement is concerned.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Font {
+    pub family: Family,
+    /// The size in px.
+    pub size: f64,
+}
+
+impl Default for Font {
+    fn default() -> Self {
+        Font {
+            family: Family::Sans,
+            size: 16.0,
+        }
+    }
+}
+
+impl Font {
+    /// The font the CSS values `font-family` and `font-size` select.
+    ///
+    /// Families are matched by name against the fonts we can measure. The
+    /// others are skipped, as the browser skips a font it does not have, but
+    /// for names that say they are fixed-width: measuring those as such is
+    /// right wherever the font is installed. A list that names no font we know
+    /// ends at DejaVu Sans, as in the reference renderer. A size CSS would reject (`20`,
+    /// without a unit) leaves the default of 16px.
+    pub fn from_css(family: &str, size: &str) -> Font {
+        let family = family
+            .split(',')
+            .find_map(|name| {
+                let name = name.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+                match name.as_str() {
+                    "dejavu sans" | "sans-serif" | "system-ui" | "ui-sans-serif" => {
+                        Some(Family::Sans)
+                    }
+                    // What the default stack starts with: not installed, and
+                    // substituted with DejaVu Sans.
+                    "trebuchet ms" | "verdana" | "arial" => Some(Family::Sans),
+                    "dejavu serif" | "serif" | "ui-serif" => Some(Family::Serif),
+                    "open sans" => Some(Family::OpenSans),
+                    n if ["mono", "courier", "consolas", "menlo"]
+                        .iter()
+                        .any(|m| n.contains(m)) =>
+                    {
+                        Some(Family::Mono)
+                    }
+                    _ => None,
+                }
+            })
+            .unwrap_or(Family::Sans);
+        Font {
+            family,
+            size: css_px(size).unwrap_or(16.0),
+        }
+    }
+
+    /// `text`'s box relative to its origin: see [`text_extent`].
+    pub fn extent(&self, text: &str) -> (f64, f64, f64) {
+        let face = match self.family {
+            Family::Sans => face(),
+            Family::Serif => serif_face(),
+            Family::OpenSans => open_sans_face(false),
+            Family::Mono => {
+                // DejaVu Sans Mono advances 1233 of its 2048 units per
+                // character; wide scripts come from a fallback font, 1em each.
+                let em = |c| {
+                    if c >= '\u{2e80}' {
+                        1.0
+                    } else {
+                        1233.0 / 2048.0
+                    }
+                };
+                let advance = text.chars().map(em).sum::<f64>() * self.size;
+                return (0.0, advance, advance);
+            }
+        };
+        extent(face, text, self.size, false)
+    }
+
+    /// [`Font::extent`], in the bold face when `bold` (for the fonts we have
+    /// one of).
+    pub fn extent_styled(&self, text: &str, bold: bool) -> (f64, f64, f64) {
+        match self.family {
+            Family::Sans if bold => extent(bold_face(), text, self.size, false),
+            Family::OpenSans if bold => extent(open_sans_face(true), text, self.size, false),
+            _ => self.extent(text),
+        }
+    }
+
+    /// How far below a row's origin its text box starts: the baseline is 1em
+    /// down, and the box its ascent above that (1px for the default font).
+    pub fn box_top(&self) -> f64 {
+        self.size - self.ascent_descent().0
+    }
+
+    /// The width of `text`: see [`measure_width`].
+    pub fn width(&self, text: &str) -> f64 {
+        let (lo, hi, _) = self.extent(text);
+        ((hi - lo) * 64.0).ceil() / 64.0
+    }
+
+    /// The width of the widest of `lines`.
+    pub fn lines_width(&self, lines: &[Vec<String>]) -> f64 {
+        lines
+            .iter()
+            .map(|l| self.width(&l.join(" ")))
+            .fold(0.0_f64, f64::max)
+    }
+
+    /// `label` wrapped at mermaid's label width: see [`wrap_label`].
+    pub fn wrap(&self, label: &str) -> Vec<Vec<String>> {
+        wrap_with(label, WRAP_WIDTH, &|t| self.width(t))
+    }
+
+    /// The font's ascent and descent, each rounded to a whole pixel (see
+    /// [`ascent_descent`]).
+    pub fn ascent_descent(&self) -> (f64, f64) {
+        let face = self.face();
+        let scale = self.size / face.units_per_em() as f64;
+        (
+            (face.ascender() as f64 * scale).round(),
+            (-(face.descender() as f64) * scale).round(),
+        )
+    }
+
+    /// How far `text`'s ink reaches below its box, in whole pixels. For the
+    /// default font see [`descent_overflow`]. In others, Chromium's margin is
+    /// smaller: measured over the three faces from 12px to 24px, ink has to pass
+    /// the descent by about a fifth of a pixel to count.
+    pub fn descent_overflow(&self, text: &str) -> f64 {
+        let margin = if *self == Font::default() { 0.5 } else { -0.2 };
+        overflow(self.face(), text, self.size, margin)
+    }
+
+    /// The face the vertical metrics come from.
+    fn face(&self) -> &'static Face<'static> {
+        match self.family {
+            // DejaVu Sans Mono shares DejaVu Sans's vertical metrics.
+            Family::Sans | Family::Mono => face(),
+            Family::Serif => serif_face(),
+            Family::OpenSans => open_sans_face(false),
+        }
+    }
+
+    /// The height of a block of `lines` rows: the first row's box, and 1.1em
+    /// for each one after it.
+    pub fn block_height(&self, lines: usize) -> f64 {
+        let (ascent, descent) = self.ascent_descent();
+        ascent + descent + (lines.max(1) as f64 - 1.0) * self.size * 1.1
+    }
+}
+
+/// An absolute CSS length in px (`em`s and percentages of the 16px default).
+fn css_px(v: &str) -> Option<f64> {
+    let v = v.trim();
+    let split = v.find(|c: char| c.is_ascii_alphabetic() || c == '%')?;
+    let n: f64 = v[..split].parse().ok()?;
+    let px = match v[split..].to_ascii_lowercase().as_str() {
+        "px" => n,
+        "pt" => n * 4.0 / 3.0,
+        "em" | "rem" => n * 16.0,
+        "%" => n * 0.16,
+        _ => return None,
+    };
+    (px > 0.0 && px.is_finite()).then_some(px)
+}
+
 /// Width of `text` rendered at `font_size` px, in px — what mermaid reads off
 /// the laid-out label with `getBBox()`.
 ///
@@ -662,6 +843,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn picks_a_font_from_css() {
+        let of = |family, size| Font { family, size };
+        let default = "\"trebuchet ms\", verdana, arial, sans-serif";
+        for (family, size, want) in [
+            (default, "16px", Font::default()),
+            ("Fira Code, monospace", "24px", of(Family::Mono, 24.0)),
+            ("'Open Sans'", "12pt", of(Family::OpenSans, 16.0)),
+            ("Cantarell", "20", Font::default()),
+            ("", "", Font::default()),
+            ("DejaVu Sans Mono", "1.5em", of(Family::Mono, 24.0)),
+        ] {
+            assert_eq!(Font::from_css(family, size), want, "{family} {size}");
+        }
+    }
+
+    #[test]
+    fn descenders_reach_below_the_box_only_when_mermaid_says_so() {
+        let of = |family, size| Font { family, size };
+        for (font, text, want) in [
+            (Font::default(), "a_b", 1.0),
+            (Font::default(), "gjpqy", 0.0),
+            (of(Family::Serif, 16.0), "gjy_|", 0.0),
+            (of(Family::Serif, 14.0), "gjy", 0.0),
+            (of(Family::Serif, 14.0), "a_b", 1.0),
+            (of(Family::Serif, 18.0), "gjy", 0.0),
+            (of(Family::Sans, 18.0), "gjpqy", 0.0),
+            (of(Family::Sans, 20.0), "a_b", 0.0),
+            (of(Family::OpenSans, 18.0), "gjy_|", 0.0),
+            (of(Family::Mono, 20.0), "a_b", 0.0),
+        ] {
+            assert_eq!(font.descent_overflow(text), want, "{font:?} {text}");
+        }
+    }
+
+    #[test]
+    fn default_font_measures_as_the_free_functions_do() {
+        let f = Font::default();
+        assert_eq!(f.width("Start here"), measure_width("Start here", 16.0));
+        assert_eq!(f.block_height(1), 19.0);
+        assert_eq!(f.block_height(2), 19.0 + 17.6);
+    }
+
+    #[test]
     fn wraps_to_width_and_splits_words() {
         // A short label stays on one line, one word per token.
         let one = wrap_label("Is it ready?", WRAP_WIDTH, 16.0);
@@ -716,13 +940,16 @@ mod decode_tests {
 /// full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label ending in
 /// such a row measures 20px rather than 19px.
 pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
-    let face = face();
+    overflow(face(), text, font_size, 0.5)
+}
+
+fn overflow(face: &Face, text: &str, font_size: f64, margin: f64) -> f64 {
     let scale = font_size / face.units_per_em() as f64;
     let descent = (-(face.descender() as f64) * scale).round();
     text.chars()
         .filter_map(|ch| face.glyph_index(ch))
         .filter_map(|g| face.glyph_bounding_box(g))
-        .map(|b| ((-(b.y_min as f64) * scale + 0.5).ceil() - descent).max(0.0))
+        .map(|b| ((-(b.y_min as f64) * scale + margin).ceil() - descent).max(0.0))
         .fold(0.0, f64::max)
 }
 

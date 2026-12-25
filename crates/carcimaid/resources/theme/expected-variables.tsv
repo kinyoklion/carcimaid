@@ -1,0 +1,1744 @@
+# The theme variables mermaid 11.15.0 computes ([theme] overrides, then name<TAB>value),
+# written by running its getThemeVariables() in the oracle image.
+[default] 
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	#ECECFF
+actorBorder	#9370DB
+actorLineColor	#9370DB
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#9370DB
+border2	#aaaa33
+clusterBkg	#ffffde
+clusterBorder	#aaaa33
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	rgba(232,232,232, 0.8)
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	#ECECFF
+labelBoxBorderColor	#9370DB
+labelTextColor	black
+lineColor	#333333
+loopTextColor	black
+mainBkg	#ECECFF
+nodeBorder	#9370DB
+noteBkgColor	#fff5ad
+noteBorderColor	#aaaa33
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(80, 100%, 96.2745098039%)
+textColor	#333
+titleColor	#333
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[default] primaryColor=#ffcccc; lineColor=#0055aa
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	#ECECFF
+actorBorder	#9370DB
+actorLineColor	#9370DB
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#9370DB
+border2	#aaaa33
+clusterBkg	#ffffde
+clusterBorder	#aaaa33
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	rgba(232,232,232, 0.8)
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	#ECECFF
+labelBoxBorderColor	#9370DB
+labelTextColor	black
+lineColor	#0055aa
+loopTextColor	black
+mainBkg	#ECECFF
+nodeBorder	#9370DB
+noteBkgColor	#fff5ad
+noteBorderColor	#aaaa33
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(80, 100%, 96.2745098039%)
+textColor	#333
+titleColor	#333
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[default] darkMode=true; background=#222222; primaryColor=#224466
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	#ECECFF
+actorBorder	#9370DB
+actorLineColor	#9370DB
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#9370DB
+border2	#aaaa33
+clusterBkg	#ffffde
+clusterBorder	#aaaa33
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	rgba(232,232,232, 0.8)
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	#ECECFF
+labelBoxBorderColor	#9370DB
+labelTextColor	black
+lineColor	#333333
+loopTextColor	black
+mainBkg	#ECECFF
+nodeBorder	#9370DB
+noteBkgColor	#fff5ad
+noteBorderColor	#aaaa33
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(80, 100%, 96.2745098039%)
+textColor	#333
+titleColor	#333
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[default] darkMode=true; background=#1d2021; primaryColor=#3c3836; primaryTextColor=#ebdbb2; secondaryColor=rgb(80, 73, 69); tertiaryColor=hsl(20, 6%, 15%); mainBkg=#345; noteBkgColor=teal
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	#345
+actorBorder	#9370DB
+actorLineColor	#9370DB
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#9370DB
+border2	#aaaa33
+clusterBkg	#ffffde
+clusterBorder	#aaaa33
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	rgba(232,232,232, 0.8)
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	#345
+labelBoxBorderColor	#9370DB
+labelTextColor	black
+lineColor	#333333
+loopTextColor	black
+mainBkg	#345
+nodeBorder	#9370DB
+noteBkgColor	teal
+noteBorderColor	#aaaa33
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(20, 6%, 15%)
+textColor	#333
+titleColor	#333
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[default] primaryColor=rgba(10, 200, 30, 0.5); secondaryColor=#80ff0080; mainBkg=gold; border1=#8840; border2=hsla(200, 50%, 50%, 0.3); textColor=navy
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	gold
+actorBorder	#8840
+actorLineColor	#8840
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#8840
+border2	hsla(200, 50%, 50%, 0.3)
+clusterBkg	#ffffde
+clusterBorder	hsla(200, 50%, 50%, 0.3)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	rgba(232,232,232, 0.8)
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	gold
+labelBoxBorderColor	#8840
+labelTextColor	black
+lineColor	#333333
+loopTextColor	black
+mainBkg	gold
+nodeBorder	#8840
+noteBkgColor	#fff5ad
+noteBorderColor	hsla(200, 50%, 50%, 0.3)
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	navy
+signalTextColor	navy
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(80, 100%, 96.2745098039%)
+textColor	navy
+titleColor	navy
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[default] mainBkg=#003333; border1=#ff8800; mainContrastColor=#00ff88; titleColor=red; labelBackground=#123456; contrast=#0000ff; critical=#a0f; done=#0a0
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#bfc7ff
+activeTaskBorderColor	#534fbc
+actorBkg	#003333
+actorBorder	#ff8800
+actorLineColor	#ff8800
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#ff8800
+border2	#aaaa33
+clusterBkg	#ffffde
+clusterBorder	#aaaa33
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
+edgeLabelBackground	#123456
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(240, 60%, 86.2745098039%)
+gradientStop	hsl(60, 60%, 83.5294117647%)
+gridColor	lightgrey
+labelBoxBkgColor	#003333
+labelBoxBorderColor	#ff8800
+labelTextColor	black
+lineColor	#333333
+loopTextColor	black
+mainBkg	#003333
+nodeBorder	#ff8800
+noteBkgColor	#fff5ad
+noteBorderColor	#aaaa33
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	rgba(102, 102, 255, 0.49)
+sectionBkgColor2	#fff400
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#8a90dd
+taskBorderColor	#534fbc
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(80, 100%, 96.2745098039%)
+textColor	#333
+titleColor	red
+todayLineColor	red
+useGradient	false
+vertLineColor	navy
+[base] 
+activationBkgColor	hsl(-79.4117647059, 100%, 93.3333333333%)
+activationBorderColor	hsl(-79.4117647059, 100%, 83.3333333333%)
+activeTaskBkgColor	hsl(40.5882352941, 100%, 100%)
+activeTaskBorderColor	#fff4dd
+actorBkg	#fff4dd
+actorBorder	hsl(40.5882352941, 60%, 83.3333333333%)
+actorLineColor	hsl(40.5882352941, 60%, 83.3333333333%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#0b0b0b
+border2	hsl(220.5882352941, 60%, 88.3333333333%)
+clusterBkg	hsl(220.5882352941, 100%, 98.3333333333%)
+clusterBorder	hsl(220.5882352941, 60%, 88.3333333333%)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(-79.4117647059, 100%, 93.3333333333%)
+errorBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
+errorTextColor	rgb(8.5000000002, 5.7500000001, 0)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(40.5882352941, 60%, 83.3333333333%)
+gradientStop	hsl(-79.4117647059, 60%, 83.3333333333%)
+gridColor	lightgrey
+labelBoxBkgColor	#fff4dd
+labelBoxBorderColor	hsl(40.5882352941, 60%, 83.3333333333%)
+labelTextColor	#333
+lineColor	#0b0b0b
+loopTextColor	#333
+mainBkg	#fff4dd
+nodeBorder	hsl(40.5882352941, 60%, 83.3333333333%)
+nodeTextColor	#333
+noteBkgColor	#fff5ad
+noteBorderColor	hsl(52.6829268293, 60%, 73.9215686275%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
+sectionBkgColor2	#fff4dd
+sequenceNumberColor	#f4f4f4
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#fff4dd
+taskBorderColor	hsl(40.5882352941, 60%, 83.3333333333%)
+taskTextClickableColor	#003163
+taskTextColor	#333
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(220.5882352941, 100%, 98.3333333333%)
+textColor	#333
+titleColor	rgb(8.5000000002, 5.7500000001, 0)
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[base] primaryColor=#ffcccc; lineColor=#0055aa
+activationBkgColor	hsl(-120, 100%, 90%)
+activationBorderColor	hsl(-120, 100%, 80%)
+activeTaskBkgColor	hsl(0, 100%, 100%)
+activeTaskBorderColor	#ffcccc
+actorBkg	#ffcccc
+actorBorder	hsl(0, 60%, 80%)
+actorLineColor	hsl(0, 60%, 80%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#0b0b0b
+border2	hsl(180, 60%, 85%)
+clusterBkg	hsl(180, 100%, 95%)
+clusterBorder	hsl(180, 60%, 85%)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(-120, 100%, 90%)
+errorBkgColor	hsl(180, 100%, 95%)
+errorTextColor	rgb(25.5, 0, 0)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 60%, 80%)
+gradientStop	hsl(-120, 60%, 80%)
+gridColor	lightgrey
+labelBoxBkgColor	#ffcccc
+labelBoxBorderColor	hsl(0, 60%, 80%)
+labelTextColor	#333
+lineColor	#0055aa
+loopTextColor	#333
+mainBkg	#ffcccc
+nodeBorder	hsl(0, 60%, 80%)
+nodeTextColor	#333
+noteBkgColor	#fff5ad
+noteBorderColor	hsl(52.6829268293, 60%, 73.9215686275%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsl(180, 100%, 95%)
+sectionBkgColor2	#ffcccc
+sequenceNumberColor	#ffaa55
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#ffcccc
+taskBorderColor	hsl(0, 60%, 80%)
+taskTextClickableColor	#003163
+taskTextColor	#333
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(180, 100%, 95%)
+textColor	#333
+titleColor	rgb(25.5, 0, 0)
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[base] darkMode=true; background=#222222; primaryColor=#224466
+activationBkgColor	hsl(90, 50%, 26.6666666667%)
+activationBorderColor	hsl(90, 50%, 16.6666666667%)
+activeTaskBkgColor	hsl(210, 50%, 49.6666666667%)
+activeTaskBorderColor	#224466
+actorBkg	#224466
+actorBorder	hsl(210, 10%, 36.6666666667%)
+actorLineColor	hsl(210, 10%, 36.6666666667%)
+actorTextColor	#eee
+altSectionBkgColor	white
+arrowheadColor	#dddddd
+border2	hsl(30, 10%, 41.6666666667%)
+clusterBkg	hsl(30, 50%, 31.6666666667%)
+clusterBorder	hsl(30, 10%, 41.6666666667%)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(90, 50%, 0%)
+errorBkgColor	hsl(30, 50%, 31.6666666667%)
+errorTextColor	rgb(133.8749999999, 174.2499999999, 214.625)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(210, 10%, 36.6666666667%)
+gradientStop	hsl(90, 10%, 36.6666666667%)
+gridColor	lightgrey
+labelBoxBkgColor	#224466
+labelBoxBorderColor	hsl(210, 10%, 36.6666666667%)
+labelTextColor	#eee
+lineColor	#dddddd
+loopTextColor	#eee
+mainBkg	#224466
+nodeBorder	hsl(210, 10%, 36.6666666667%)
+nodeTextColor	#eee
+noteBkgColor	#fff5ad
+noteBorderColor	hsl(52.6829268293, 60%, 93.9215686275%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsl(30, 50%, 31.6666666667%)
+sectionBkgColor2	#224466
+sequenceNumberColor	#222222
+signalColor	#eee
+signalTextColor	#eee
+strokeWidth	1
+taskBkgColor	#224466
+taskBorderColor	hsl(210, 10%, 36.6666666667%)
+taskTextClickableColor	#003163
+taskTextColor	#eee
+taskTextDarkColor	#eee
+taskTextOutsideColor	#eee
+tertiaryColor	hsl(30, 50%, 31.6666666667%)
+textColor	#eee
+titleColor	rgb(133.8749999999, 174.2499999999, 214.625)
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[base] darkMode=true; background=#1d2021; primaryColor=#3c3836; primaryTextColor=#ebdbb2; secondaryColor=rgb(80, 73, 69); tertiaryColor=hsl(20, 6%, 15%); mainBkg=#345; noteBkgColor=teal
+activationBkgColor	rgb(80, 73, 69)
+activationBorderColor	hsl(21.8181818182, 7.3825503356%, 19.2156862745%)
+activeTaskBkgColor	hsl(20, 5.2631578947%, 45.3529411765%)
+activeTaskBorderColor	#3c3836
+actorBkg	#345
+actorBorder	hsl(20, 0%, 32.3529411765%)
+actorLineColor	hsl(20, 0%, 32.3529411765%)
+actorTextColor	#ebdbb2
+altSectionBkgColor	white
+arrowheadColor	#e2dfde
+border2	hsl(20, 0%, 25%)
+clusterBkg	hsl(20, 6%, 15%)
+clusterBorder	hsl(20, 0%, 25%)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(21.8181818182, 7.3825503356%, 0%)
+errorBkgColor	hsl(20, 6%, 15%)
+errorTextColor	rgb(214.455, 217.515, 219.045)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(20, 0%, 32.3529411765%)
+gradientStop	hsl(21.8181818182, 0%, 39.2156862745%)
+gridColor	lightgrey
+labelBoxBkgColor	#345
+labelBoxBorderColor	hsl(20, 0%, 32.3529411765%)
+labelTextColor	#ebdbb2
+lineColor	#e2dfde
+loopTextColor	#ebdbb2
+mainBkg	#345
+nodeBorder	hsl(20, 0%, 32.3529411765%)
+nodeTextColor	#ebdbb2
+noteBkgColor	teal
+noteBorderColor	hsl(180, 60%, 35.0980392157%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsl(20, 6%, 15%)
+sectionBkgColor2	#3c3836
+sequenceNumberColor	#1d2021
+signalColor	#ebdbb2
+signalTextColor	#ebdbb2
+strokeWidth	1
+taskBkgColor	#3c3836
+taskBorderColor	hsl(20, 0%, 32.3529411765%)
+taskTextClickableColor	#003163
+taskTextColor	#ebdbb2
+taskTextDarkColor	#ebdbb2
+taskTextOutsideColor	#ebdbb2
+tertiaryColor	hsl(20, 6%, 15%)
+textColor	#ebdbb2
+titleColor	rgb(214.455, 217.515, 219.045)
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[base] primaryColor=rgba(10, 200, 30, 0.5); secondaryColor=#80ff0080; mainBkg=gold; border1=#8840; border2=hsla(200, 50%, 50%, 0.3); textColor=navy
+activationBkgColor	#80ff0080
+activationBorderColor	hsla(89.8823529412, 100%, 40%, 0.5019607843137255)
+activeTaskBkgColor	hsla(126.3157894737, 90.4761904762%, 64.1764705882%, 0.5)
+activeTaskBorderColor	rgba(10, 200, 30, 0.5)
+actorBkg	gold
+actorBorder	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+actorLineColor	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#0b0b0b
+border1	#8840
+border2	hsla(200, 50%, 50%, 0.3)
+clusterBkg	hsla(306.3157894737, 90.4761904762%, 46.1764705882%, 0.5)
+clusterBorder	hsla(306.3157894737, 50.4761904762%, 36.1764705882%, 0.5)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	#80ff0080
+errorBkgColor	hsla(306.3157894737, 90.4761904762%, 46.1764705882%, 0.5)
+errorTextColor	rgba(30.7142857144, 243.7857142857, 53.1428571431, 0.5)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+gradientStop	hsla(89.8823529412, 60%, 40%, 0.5019607843137255)
+gridColor	lightgrey
+labelBoxBkgColor	gold
+labelBoxBorderColor	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+labelTextColor	#333
+lineColor	#0b0b0b
+loopTextColor	#333
+mainBkg	gold
+nodeBorder	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+nodeTextColor	#333
+noteBkgColor	#fff5ad
+noteBorderColor	hsl(52.6829268293, 60%, 73.9215686275%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsla(306.3157894737, 90.4761904762%, 46.1764705882%, 0.5)
+sectionBkgColor2	rgba(10, 200, 30, 0.5)
+sequenceNumberColor	#f4f4f4
+signalColor	navy
+signalTextColor	navy
+strokeWidth	1
+taskBkgColor	rgba(10, 200, 30, 0.5)
+taskBorderColor	hsla(126.3157894737, 50.4761904762%, 31.1764705882%, 0.5)
+taskTextClickableColor	#003163
+taskTextColor	navy
+taskTextDarkColor	navy
+taskTextOutsideColor	navy
+tertiaryColor	hsla(306.3157894737, 90.4761904762%, 46.1764705882%, 0.5)
+textColor	navy
+titleColor	rgba(30.7142857144, 243.7857142857, 53.1428571431, 0.5)
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[base] mainBkg=#003333; border1=#ff8800; mainContrastColor=#00ff88; titleColor=red; labelBackground=#123456; contrast=#0000ff; critical=#a0f; done=#0a0
+activationBkgColor	hsl(-79.4117647059, 100%, 93.3333333333%)
+activationBorderColor	hsl(-79.4117647059, 100%, 83.3333333333%)
+activeTaskBkgColor	hsl(40.5882352941, 100%, 100%)
+activeTaskBorderColor	#fff4dd
+actorBkg	#003333
+actorBorder	hsl(40.5882352941, 60%, 83.3333333333%)
+actorLineColor	hsl(40.5882352941, 60%, 83.3333333333%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#0b0b0b
+border1	#ff8800
+border2	hsl(220.5882352941, 60%, 88.3333333333%)
+clusterBkg	hsl(220.5882352941, 100%, 98.3333333333%)
+clusterBorder	hsl(220.5882352941, 60%, 88.3333333333%)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(-79.4117647059, 100%, 93.3333333333%)
+errorBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
+errorTextColor	rgb(8.5000000002, 5.7500000001, 0)
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(40.5882352941, 60%, 83.3333333333%)
+gradientStop	hsl(-79.4117647059, 60%, 83.3333333333%)
+gridColor	lightgrey
+labelBoxBkgColor	#003333
+labelBoxBorderColor	hsl(40.5882352941, 60%, 83.3333333333%)
+labelTextColor	#333
+lineColor	#0b0b0b
+loopTextColor	#333
+mainBkg	#003333
+nodeBorder	hsl(40.5882352941, 60%, 83.3333333333%)
+nodeTextColor	#333
+noteBkgColor	#fff5ad
+noteBorderColor	hsl(52.6829268293, 60%, 73.9215686275%)
+noteFontWeight	normal
+noteTextColor	#333
+sectionBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
+sectionBkgColor2	#fff4dd
+sequenceNumberColor	#f4f4f4
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#fff4dd
+taskBorderColor	hsl(40.5882352941, 60%, 83.3333333333%)
+taskTextClickableColor	#003163
+taskTextColor	#333
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(220.5882352941, 100%, 98.3333333333%)
+textColor	#333
+titleColor	red
+todayLineColor	red
+useGradient	true
+vertLineColor	navy
+[dark] 
+activationBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+activationBorderColor	#ccc
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	#1f2020
+actorBorder	#ccc
+actorLineColor	#ccc
+actorTextColor	lightgrey
+altSectionBkgColor	#333
+arrowheadColor	lightgrey
+border1	#ccc
+border2	rgba(255, 255, 255, 0.25)
+clusterBkg	hsl(180, 1.5873015873%, 28.3529411765%)
+clusterBorder	rgba(255, 255, 255, 0.25)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	lightgrey
+labelBoxBkgColor	#1f2020
+labelBoxBorderColor	#ccc
+labelTextColor	lightgrey
+lineColor	lightgrey
+loopTextColor	lightgrey
+mainBkg	#1f2020
+nodeBorder	#ccc
+noteBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	lightgrey
+signalTextColor	lightgrey
+strokeWidth	1
+taskBkgColor	hsl(180, 1.5873015873%, 35.3529411765%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#2c2c2c
+taskTextOutsideColor	lightgrey
+tertiaryColor	hsl(20, 1.5873015873%, 12.3529411765%)
+textColor	#ccc
+titleColor	#F9FFFE
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[dark] primaryColor=#ffcccc; lineColor=#0055aa
+activationBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+activationBorderColor	#ccc
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	#1f2020
+actorBorder	#ccc
+actorLineColor	#ccc
+actorTextColor	lightgrey
+altSectionBkgColor	#333
+arrowheadColor	lightgrey
+border1	#ccc
+border2	rgba(255, 255, 255, 0.25)
+clusterBkg	hsl(180, 1.5873015873%, 28.3529411765%)
+clusterBorder	rgba(255, 255, 255, 0.25)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	lightgrey
+labelBoxBkgColor	#1f2020
+labelBoxBorderColor	#ccc
+labelTextColor	lightgrey
+lineColor	#0055aa
+loopTextColor	lightgrey
+mainBkg	#1f2020
+nodeBorder	#ccc
+noteBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	lightgrey
+signalTextColor	lightgrey
+strokeWidth	1
+taskBkgColor	hsl(180, 1.5873015873%, 35.3529411765%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#2c2c2c
+taskTextOutsideColor	lightgrey
+tertiaryColor	hsl(20, 1.5873015873%, 12.3529411765%)
+textColor	#ccc
+titleColor	#F9FFFE
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[dark] darkMode=true; background=#222222; primaryColor=#224466
+activationBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+activationBorderColor	#ccc
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	#1f2020
+actorBorder	#ccc
+actorLineColor	#ccc
+actorTextColor	lightgrey
+altSectionBkgColor	#222222
+arrowheadColor	lightgrey
+border1	#ccc
+border2	rgba(255, 255, 255, 0.25)
+clusterBkg	hsl(180, 1.5873015873%, 28.3529411765%)
+clusterBorder	rgba(255, 255, 255, 0.25)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	lightgrey
+labelBoxBkgColor	#1f2020
+labelBoxBorderColor	#ccc
+labelTextColor	lightgrey
+lineColor	lightgrey
+loopTextColor	lightgrey
+mainBkg	#1f2020
+nodeBorder	#ccc
+noteBkgColor	hsl(180, 1.5873015873%, 28.3529411765%)
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	lightgrey
+signalTextColor	lightgrey
+strokeWidth	1
+taskBkgColor	hsl(180, 1.5873015873%, 35.3529411765%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#2c2c2c
+taskTextOutsideColor	lightgrey
+tertiaryColor	hsl(20, 1.5873015873%, 12.3529411765%)
+textColor	#ccc
+titleColor	#F9FFFE
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[dark] darkMode=true; background=#1d2021; primaryColor=#3c3836; primaryTextColor=#ebdbb2; secondaryColor=rgb(80, 73, 69); tertiaryColor=hsl(20, 6%, 15%); mainBkg=#345; noteBkgColor=teal
+activationBkgColor	hsl(210, 25%, 42.6666666667%)
+activationBorderColor	#ccc
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	#345
+actorBorder	#ccc
+actorLineColor	#ccc
+actorTextColor	lightgrey
+altSectionBkgColor	#1d2021
+arrowheadColor	lightgrey
+border1	#ccc
+border2	rgba(255, 255, 255, 0.25)
+clusterBkg	hsl(210, 25%, 42.6666666667%)
+clusterBorder	rgba(255, 255, 255, 0.25)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	lightgrey
+labelBoxBkgColor	#345
+labelBoxBorderColor	#ccc
+labelTextColor	lightgrey
+lineColor	lightgrey
+loopTextColor	lightgrey
+mainBkg	#345
+nodeBorder	#ccc
+noteBkgColor	teal
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	lightgrey
+signalTextColor	lightgrey
+strokeWidth	1
+taskBkgColor	hsl(210, 25%, 49.6666666667%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#2c2c2c
+taskTextOutsideColor	lightgrey
+tertiaryColor	hsl(20, 6%, 15%)
+textColor	#ccc
+titleColor	#F9FFFE
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[dark] primaryColor=rgba(10, 200, 30, 0.5); secondaryColor=#80ff0080; mainBkg=gold; border1=#8840; border2=hsla(200, 50%, 50%, 0.3); textColor=navy
+activationBkgColor	hsl(50.5882352941, 100%, 66%)
+activationBorderColor	#8840
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	gold
+actorBorder	#8840
+actorLineColor	#8840
+actorTextColor	lightgrey
+altSectionBkgColor	#333
+arrowheadColor	lightgrey
+border1	#8840
+border2	hsla(200, 50%, 50%, 0.3)
+clusterBkg	hsl(50.5882352941, 100%, 66%)
+clusterBorder	hsla(200, 50%, 50%, 0.3)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	lightgrey
+labelBoxBkgColor	gold
+labelBoxBorderColor	#8840
+labelTextColor	lightgrey
+lineColor	lightgrey
+loopTextColor	lightgrey
+mainBkg	gold
+nodeBorder	#8840
+noteBkgColor	hsl(50.5882352941, 100%, 66%)
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	lightgrey
+signalTextColor	lightgrey
+strokeWidth	1
+taskBkgColor	hsl(50.5882352941, 100%, 73%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#2c2c2c
+taskTextOutsideColor	lightgrey
+tertiaryColor	hsl(20, 1.5873015873%, 12.3529411765%)
+textColor	navy
+titleColor	#F9FFFE
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[dark] mainBkg=#003333; border1=#ff8800; mainContrastColor=#00ff88; titleColor=red; labelBackground=#123456; contrast=#0000ff; critical=#a0f; done=#0a0
+activationBkgColor	hsl(180, 100%, 26%)
+activationBorderColor	#ff8800
+activeTaskBkgColor	#81B1DB
+activeTaskBorderColor	#ffffff
+actorBkg	#003333
+actorBorder	#ff8800
+actorLineColor	#ff8800
+actorTextColor	#00ff88
+altSectionBkgColor	#333
+arrowheadColor	#00ff88
+border1	#ff8800
+border2	rgba(255, 255, 255, 0.25)
+clusterBkg	hsl(180, 100%, 26%)
+clusterBorder	rgba(255, 255, 255, 0.25)
+critBkgColor	#E83737
+critBorderColor	#E83737
+doneTaskBkgColor	#00ff88
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	hsl(210, 65.3846153846%, 45.3921568627%)
+errorBkgColor	#a44141
+errorTextColor	#ddd
+excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	#cccccc
+gradientStop	hsl(180, 0%, 18.3529411765%)
+gridColor	#00ff88
+labelBoxBkgColor	#003333
+labelBoxBorderColor	#ff8800
+labelTextColor	#00ff88
+lineColor	#00ff88
+loopTextColor	#00ff88
+mainBkg	#003333
+nodeBorder	#ff8800
+noteBkgColor	hsl(180, 100%, 26%)
+noteBorderColor	hsl(180, 0%, 18.3529411765%)
+noteFontWeight	normal
+noteTextColor	rgb(183.8476190475, 181.5523809523, 181.5523809523)
+sectionBkgColor	hsl(52.9411764706, 28.813559322%, 58.431372549%)
+sectionBkgColor2	#EAE8D9
+sequenceNumberColor	black
+signalColor	#00ff88
+signalTextColor	#00ff88
+strokeWidth	1
+taskBkgColor	hsl(180, 100%, 33%)
+taskBorderColor	#ffffff
+taskTextClickableColor	#003163
+taskTextColor	hsl(28.5714285714, 17.3553719008%, 86.2745098039%)
+taskTextDarkColor	#ff0077
+taskTextOutsideColor	#00ff88
+tertiaryColor	hsl(20, 1.5873015873%, 12.3529411765%)
+textColor	#ccc
+titleColor	red
+todayLineColor	#DB5757
+useGradient	true
+vertLineColor	#00BFFF
+[forest] 
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#cde498
+activeTaskBorderColor	#13540c
+actorBkg	#cde498
+actorBorder	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorLineColor	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#13540c
+border2	#6eaa49
+clusterBkg	#cdffb2
+clusterBorder	#6eaa49
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	#cde498
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#000000
+loopTextColor	black
+mainBkg	#cde498
+nodeBorder	#13540c
+noteBkgColor	#fff5ad
+noteBorderColor	#6eaa49
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#13540c
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(78.1578947368, 58.4615384615%, 84.5098039216%)
+textColor	#000000
+titleColor	#333
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[forest] primaryColor=#ffcccc; lineColor=#0055aa
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#cde498
+activeTaskBorderColor	#13540c
+actorBkg	#cde498
+actorBorder	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorLineColor	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#13540c
+border2	#6eaa49
+clusterBkg	#cdffb2
+clusterBorder	#6eaa49
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	#cde498
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#0055aa
+loopTextColor	black
+mainBkg	#cde498
+nodeBorder	#13540c
+noteBkgColor	#fff5ad
+noteBorderColor	#6eaa49
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#13540c
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(78.1578947368, 58.4615384615%, 84.5098039216%)
+textColor	#000000
+titleColor	#333
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[forest] darkMode=true; background=#222222; primaryColor=#224466
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#cde498
+activeTaskBorderColor	#13540c
+actorBkg	#cde498
+actorBorder	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorLineColor	hsl(78.1578947368, 58.4615384615%, 54.5098039216%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#13540c
+border2	#6eaa49
+clusterBkg	#cdffb2
+clusterBorder	#6eaa49
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	#cde498
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#000000
+loopTextColor	black
+mainBkg	#cde498
+nodeBorder	#13540c
+noteBkgColor	#fff5ad
+noteBorderColor	#6eaa49
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#13540c
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(78.1578947368, 58.4615384615%, 84.5098039216%)
+textColor	#000000
+titleColor	#333
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[forest] darkMode=true; background=#1d2021; primaryColor=#3c3836; primaryTextColor=#ebdbb2; secondaryColor=rgb(80, 73, 69); tertiaryColor=hsl(20, 6%, 15%); mainBkg=#345; noteBkgColor=teal
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#345
+activeTaskBorderColor	#13540c
+actorBkg	#345
+actorBorder	hsl(210, 25%, 6.6666666667%)
+actorLineColor	hsl(210, 25%, 6.6666666667%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#13540c
+border2	#6eaa49
+clusterBkg	#cdffb2
+clusterBorder	#6eaa49
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	#345
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#000000
+loopTextColor	black
+mainBkg	#345
+nodeBorder	#13540c
+noteBkgColor	teal
+noteBorderColor	#6eaa49
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#13540c
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(20, 6%, 15%)
+textColor	#000000
+titleColor	#333
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[forest] primaryColor=rgba(10, 200, 30, 0.5); secondaryColor=#80ff0080; mainBkg=gold; border1=#8840; border2=hsla(200, 50%, 50%, 0.3); textColor=navy
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	gold
+activeTaskBorderColor	#8840
+actorBkg	gold
+actorBorder	hsl(50.5882352941, 100%, 30%)
+actorLineColor	hsl(50.5882352941, 100%, 30%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#8840
+border2	hsla(200, 50%, 50%, 0.3)
+clusterBkg	#cdffb2
+clusterBorder	hsla(200, 50%, 50%, 0.3)
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	gold
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#000000
+loopTextColor	black
+mainBkg	gold
+nodeBorder	#8840
+noteBkgColor	#fff5ad
+noteBorderColor	hsla(200, 50%, 50%, 0.3)
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#8840
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(78.1578947368, 58.4615384615%, 84.5098039216%)
+textColor	navy
+titleColor	#333
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[forest] mainBkg=#003333; border1=#ff8800; mainContrastColor=#00ff88; titleColor=red; labelBackground=#123456; contrast=#0000ff; critical=#a0f; done=#0a0
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#003333
+activeTaskBorderColor	#ff8800
+actorBkg	#003333
+actorBorder	hsl(180, 100%, 0%)
+actorLineColor	hsl(180, 100%, 0%)
+actorTextColor	black
+altSectionBkgColor	white
+arrowheadColor	green
+border1	#ff8800
+border2	#6eaa49
+clusterBkg	#cdffb2
+clusterBorder	#6eaa49
+critBkgColor	red
+critBorderColor	#ff8888
+doneTaskBkgColor	lightgrey
+doneTaskBorderColor	grey
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
+edgeLabelBackground	#e8e8e8
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(78.1578947368, 18.4615384615%, 64.5098039216%)
+gradientStop	hsl(98.961038961, 60%, 74.9019607843%)
+gridColor	lightgrey
+labelBoxBkgColor	#003333
+labelBoxBorderColor	#326932
+labelTextColor	black
+lineColor	#000000
+loopTextColor	black
+mainBkg	#003333
+nodeBorder	#ff8800
+noteBkgColor	#fff5ad
+noteBorderColor	#6eaa49
+noteFontWeight	normal
+noteTextColor	black
+sectionBkgColor	#6eaa49
+sectionBkgColor2	#6eaa49
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#487e3a
+taskBorderColor	#ff8800
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	black
+taskTextOutsideColor	black
+tertiaryColor	hsl(78.1578947368, 58.4615384615%, 84.5098039216%)
+textColor	#000000
+titleColor	red
+todayLineColor	red
+useGradient	true
+vertLineColor	#00BFFF
+[neutral] 
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#eee
+activeTaskBorderColor	hsl(0, 0%, 33.9215686275%)
+actorBkg	#eee
+actorBorder	hsl(0, 0%, 83%)
+actorLineColor	hsl(0, 0%, 83%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#999
+border2	#707070
+clusterBkg	hsl(0, 0%, 98.9215686275%)
+clusterBorder	#707070
+critBkgColor	#d42
+critBorderColor	hsl(10.9090909091, 73.3333333333%, 40%)
+doneTaskBkgColor	#bbb
+doneTaskBorderColor	#666
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsl(0, 0%, 90%)
+labelBoxBkgColor	#eee
+labelBoxBorderColor	hsl(0, 0%, 83%)
+labelTextColor	#333
+lineColor	#666
+loopTextColor	#333
+mainBkg	#eee
+nodeBorder	#999
+noteBkgColor	#666
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(0, 0%, 73.9215686275%)
+sectionBkgColor2	hsl(0, 0%, 73.9215686275%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#707070
+taskBorderColor	hsl(0, 0%, 33.9215686275%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(-160, 0%, 93.3333333333%)
+textColor	#000000
+titleColor	#333
+todayLineColor	#d42
+useGradient	true
+vertLineColor	#d42
+[neutral] primaryColor=#ffcccc; lineColor=#0055aa
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#eee
+activeTaskBorderColor	hsl(0, 0%, 33.9215686275%)
+actorBkg	#eee
+actorBorder	hsl(0, 0%, 83%)
+actorLineColor	hsl(0, 0%, 83%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#999
+border2	#707070
+clusterBkg	hsl(0, 0%, 98.9215686275%)
+clusterBorder	#707070
+critBkgColor	#d42
+critBorderColor	hsl(10.9090909091, 73.3333333333%, 40%)
+doneTaskBkgColor	#bbb
+doneTaskBorderColor	#0055aa
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsl(0, 0%, 90%)
+labelBoxBkgColor	#eee
+labelBoxBorderColor	hsl(0, 0%, 83%)
+labelTextColor	#333
+lineColor	#0055aa
+loopTextColor	#333
+mainBkg	#eee
+nodeBorder	#999
+noteBkgColor	#666
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(0, 0%, 73.9215686275%)
+sectionBkgColor2	hsl(0, 0%, 73.9215686275%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#707070
+taskBorderColor	hsl(0, 0%, 33.9215686275%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(-160, 0%, 93.3333333333%)
+textColor	#000000
+titleColor	#333
+todayLineColor	#d42
+useGradient	true
+vertLineColor	#d42
+[neutral] darkMode=true; background=#222222; primaryColor=#224466
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#eee
+activeTaskBorderColor	hsl(0, 0%, 33.9215686275%)
+actorBkg	#eee
+actorBorder	hsl(0, 0%, 83%)
+actorLineColor	hsl(0, 0%, 83%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#999
+border2	#707070
+clusterBkg	hsl(0, 0%, 98.9215686275%)
+clusterBorder	#707070
+critBkgColor	#d42
+critBorderColor	hsl(10.9090909091, 73.3333333333%, 40%)
+doneTaskBkgColor	#bbb
+doneTaskBorderColor	#666
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsl(0, 0%, 90%)
+labelBoxBkgColor	#eee
+labelBoxBorderColor	hsl(0, 0%, 83%)
+labelTextColor	#333
+lineColor	#666
+loopTextColor	#333
+mainBkg	#eee
+nodeBorder	#999
+noteBkgColor	#666
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(0, 0%, 73.9215686275%)
+sectionBkgColor2	hsl(0, 0%, 73.9215686275%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#707070
+taskBorderColor	hsl(0, 0%, 33.9215686275%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(-160, 0%, 93.3333333333%)
+textColor	#000000
+titleColor	#333
+todayLineColor	#d42
+useGradient	true
+vertLineColor	#d42
+[neutral] darkMode=true; background=#1d2021; primaryColor=#3c3836; primaryTextColor=#ebdbb2; secondaryColor=rgb(80, 73, 69); tertiaryColor=hsl(20, 6%, 15%); mainBkg=#345; noteBkgColor=teal
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#345
+activeTaskBorderColor	hsl(0, 0%, 33.9215686275%)
+actorBkg	#345
+actorBorder	hsl(0, 0%, 83%)
+actorLineColor	hsl(0, 0%, 83%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#999
+border2	#707070
+clusterBkg	hsl(0, 0%, 98.9215686275%)
+clusterBorder	#707070
+critBkgColor	#d42
+critBorderColor	hsl(10.9090909091, 73.3333333333%, 40%)
+doneTaskBkgColor	#bbb
+doneTaskBorderColor	#666
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsl(0, 0%, 90%)
+labelBoxBkgColor	#345
+labelBoxBorderColor	hsl(0, 0%, 83%)
+labelTextColor	#333
+lineColor	#666
+loopTextColor	#333
+mainBkg	#345
+nodeBorder	#999
+noteBkgColor	teal
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(0, 0%, 73.9215686275%)
+sectionBkgColor2	hsl(0, 0%, 73.9215686275%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#707070
+taskBorderColor	hsl(0, 0%, 33.9215686275%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(20, 6%, 15%)
+textColor	#000000
+titleColor	#333
+todayLineColor	#d42
+useGradient	true
+vertLineColor	#d42
+[neutral] primaryColor=rgba(10, 200, 30, 0.5); secondaryColor=#80ff0080; mainBkg=gold; border1=#8840; border2=hsla(200, 50%, 50%, 0.3); textColor=navy
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	gold
+activeTaskBorderColor	hsl(0, 0%, 33.9215686275%)
+actorBkg	gold
+actorBorder	hsla(60, 33.3333333333%, 63%, 0)
+actorLineColor	hsla(60, 33.3333333333%, 63%, 0)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#8840
+border2	hsla(200, 50%, 50%, 0.3)
+clusterBkg	hsl(0, 0%, 98.9215686275%)
+clusterBorder	#707070
+critBkgColor	#d42
+critBorderColor	hsl(10.9090909091, 73.3333333333%, 40%)
+doneTaskBkgColor	#bbb
+doneTaskBorderColor	#666
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsla(60, 33.3333333333%, 70%, 0)
+labelBoxBkgColor	gold
+labelBoxBorderColor	hsla(60, 33.3333333333%, 63%, 0)
+labelTextColor	#333
+lineColor	#666
+loopTextColor	#333
+mainBkg	gold
+nodeBorder	#8840
+noteBkgColor	#666
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(0, 0%, 73.9215686275%)
+sectionBkgColor2	hsl(0, 0%, 73.9215686275%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#707070
+taskBorderColor	hsl(0, 0%, 33.9215686275%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(-160, 0%, 93.3333333333%)
+textColor	navy
+titleColor	#333
+todayLineColor	#d42
+useGradient	true
+vertLineColor	#d42
+[neutral] mainBkg=#003333; border1=#ff8800; mainContrastColor=#00ff88; titleColor=red; labelBackground=#123456; contrast=#0000ff; critical=#a0f; done=#0a0
+activationBkgColor	#f4f4f4
+activationBorderColor	#666
+activeTaskBkgColor	#003333
+activeTaskBorderColor	hsl(240, 100%, 40%)
+actorBkg	#003333
+actorBorder	hsl(32, 100%, 73%)
+actorLineColor	hsl(32, 100%, 73%)
+actorTextColor	#333
+altSectionBkgColor	white
+arrowheadColor	#333333
+border1	#ff8800
+border2	#0000ff
+clusterBkg	hsl(240, 100%, 100%)
+clusterBorder	#0000ff
+critBkgColor	#a0f
+critBorderColor	hsl(280, 100%, 40%)
+doneTaskBkgColor	#0a0
+doneTaskBorderColor	#666
+dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
+edgeLabelBackground	white
+errorBkgColor	#552222
+errorTextColor	#552222
+excludeBkgColor	#eeeeee
+fontFamily	"trebuchet ms", verdana, arial, sans-serif
+fontSize	16px
+gradientStart	hsl(0, 0%, 83.3333333333%)
+gradientStop	hsl(0, 0%, 88.9215686275%)
+gridColor	hsl(32, 100%, 80%)
+labelBoxBkgColor	#003333
+labelBoxBorderColor	hsl(32, 100%, 73%)
+labelTextColor	#333
+lineColor	#666
+loopTextColor	#333
+mainBkg	#003333
+nodeBorder	#ff8800
+noteBkgColor	#666
+noteBorderColor	#999
+noteFontWeight	normal
+noteTextColor	#fff
+sectionBkgColor	hsl(240, 100%, 80%)
+sectionBkgColor2	hsl(240, 100%, 80%)
+sequenceNumberColor	white
+signalColor	#333
+signalTextColor	#333
+strokeWidth	1
+taskBkgColor	#0000ff
+taskBorderColor	hsl(240, 100%, 40%)
+taskTextClickableColor	#003163
+taskTextColor	white
+taskTextDarkColor	#333
+taskTextOutsideColor	#333
+tertiaryColor	hsl(-160, 0%, 93.3333333333%)
+textColor	#000000
+titleColor	red
+todayLineColor	#a0f
+useGradient	true
+vertLineColor	#a0f

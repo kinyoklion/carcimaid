@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use crate::ir::{Edge, EdgeStyle, ErDiagram, ErEntity, Flowchart, Node, NodeShape};
 use crate::layout::state::intersect_rect;
 use crate::layout::LaidOutFlowchart;
+use crate::text::Family;
 
 /// `config.er.diagramPadding` (20) and `entityPadding` (15), each grown by a
 /// quarter for SVG labels.
@@ -44,15 +45,32 @@ pub struct Word {
 /// The font a label is drawn in (from its node's label styles).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Font {
+    pub family: Family,
     pub size: f64,
     pub bold: bool,
 }
 
 impl Default for Font {
     fn default() -> Self {
+        crate::text::Font::default().into()
+    }
+}
+
+impl From<crate::text::Font> for Font {
+    fn from(f: crate::text::Font) -> Self {
         Font {
-            size: 16.0,
+            family: f.family,
+            size: f.size,
             bold: false,
+        }
+    }
+}
+
+impl Font {
+    fn face(&self) -> crate::text::Font {
+        crate::text::Font {
+            family: self.family,
+            size: self.size,
         }
     }
 }
@@ -608,7 +626,7 @@ fn line_extent(line: &[Word], font: Font) -> (f64, f64, f64) {
     let (mut lo, mut hi, mut pen, mut box_pen) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for (t, ty) in segments(line) {
         let bold = font.bold || ty == WordType::Strong;
-        let (l, h, a) = crate::text::text_extent_styled(&t, font.size, bold);
+        let (l, h, a) = font.face().extent_styled(&t, bold);
         lo = lo.min(box_pen + l);
         hi = hi.max(box_pen + h);
         pen += a;
@@ -630,7 +648,7 @@ pub fn centered_extent(label: &Label, font: Font) -> (f64, f64) {
         let laid_out: f64 = segments(l)
             .map(|(t, ty)| {
                 let bold = font.bold || ty == WordType::Strong;
-                let adv = crate::text::text_extent_styled(&t, font.size, bold).2;
+                let adv = font.face().extent_styled(&t, bold).2;
                 (adv * 64.0).ceil() / 64.0
             })
             .sum();
@@ -729,15 +747,13 @@ fn measure(lines: Vec<Vec<Word>>, raw_first: bool, font: Font) -> Label {
         lo = lo.min(a);
         hi = hi.max(b);
     }
-    let (asc, desc) = crate::text::ascent_descent(font.size);
+    let (asc, desc) = font.face().ascent_descent();
     // Blank rows count only between two others.
     let first = lines.iter().position(|l| !l.is_empty()).unwrap_or(0);
     let end = lines.iter().rposition(|l| !l.is_empty()).unwrap_or(0);
     let last: String = segments(&lines[end]).map(|(t, _)| t).collect();
-    let height = asc
-        + desc
-        + (end - first) as f64 * 1.1 * font.size
-        + crate::text::descent_overflow(&last, font.size);
+    let height =
+        asc + desc + (end - first) as f64 * 1.1 * font.size + font.face().descent_overflow(&last);
     Label {
         lines,
         raw_first,
@@ -1322,6 +1338,7 @@ pub fn label_shift(l: &Label) -> (f64, f64) {
         let (a, b, pen) = line_extent(
             line,
             Font {
+                family: Family::Sans,
                 size: 14.0,
                 bold: false,
             },

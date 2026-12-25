@@ -63,7 +63,7 @@ pub fn parse(source: &str, body: &str) -> Result<BlockDiagram> {
         class_defs: db.classes,
         ..BlockDiagram::default()
     };
-    if let Some(th) = super::frontmatter_theme(source) {
+    if let Some(th) = super::config_theme(source) {
         d.theme = th;
     }
     Ok(d)

@@ -1,0 +1,22 @@
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#1d2021'
+    primaryColor: '#3c3836'
+    primaryTextColor: '#ebdbb2'
+    primaryBorderColor: '#83a598'
+    secondaryColor: '#504945'
+    tertiaryColor: '#282828'
+    mainBkg: '#32302f'
+    nodeBorder: '#8ec07c'
+    clusterBkg: '#282828'
+    lineColor: '#a89984'
+    textColor: '#d5c4a1'
+    edgeLabelBackground: '#1d2021'
+---
+flowchart TD
+  A[Start here] --> B{Is it ok?}
+  B -->|yes| C[Open the gate]
+  B -->|no| D([Stop])

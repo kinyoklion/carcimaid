@@ -297,7 +297,7 @@ fn points(node: &PlacedNode) -> Vec<(f64, f64)> {
 
 /// The bounds of a hand-drawn flowchart's nodes, cluster boxes and edges.
 pub(crate) fn extent(chart: &LaidOutFlowchart) -> Bounds {
-    let palette = chart.theme.palette();
+    let palette = chart.theme_vars.palette();
     // Sketches depend on the coordinates they are drawn at: their own scope's.
     let (_, _, clusters) = super::scope_relative(chart);
     let offset = |scope: Option<usize>| scope.map_or((0.0, 0.0), |s| chart.scope_offsets[s]);
@@ -479,6 +479,8 @@ mod tests {
                     layout, shape
                 );
                 let svg = crate::render_to_svg(&source).unwrap();
+                // (Past the stylesheet, whose animations are `infinite`.)
+                let (_, svg) = svg.split_once("</style>").unwrap();
                 assert!(
                     !svg.contains("NaN") && !svg.contains("inf"),
                     "{shape} in {layout}"

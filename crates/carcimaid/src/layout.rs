@@ -8,6 +8,8 @@
 //! and overall dimensions. See `ATTRIBUTION.md` for the dagre/font references.
 
 use crate::ir::{Diagram, Direction, Flowchart, LayoutEngine, Look, NodeShape};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 use crate::Result;
 
 use dagre::graph::{Graph, GraphOptions};
@@ -87,6 +89,8 @@ pub struct LaidOutFlowchart {
     /// Colour theme (propagated from [`crate::ir::Flowchart::theme`]); selects
     /// the palette the renderer paints default colours from.
     pub theme: crate::ir::Theme,
+    /// The theme's variables with the diagram's `themeVariables` applied.
+    pub theme_vars: ThemeVariables,
     pub title: Option<String>,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
@@ -109,6 +113,8 @@ pub struct PlacedCluster {
     pub markdown: bool,
     /// The width the title wraps at (see [`title_label`]).
     pub title_wrap: f64,
+    /// The font the title is drawn in.
+    pub font: Font,
     /// Center of the cluster box.
     pub cx: f64,
     pub cy: f64,
@@ -137,6 +143,8 @@ pub struct PlacedNode {
     pub label: String,
     /// Whether the label is a markdown string.
     pub markdown: bool,
+    /// The font the label is drawn in.
+    pub font: Font,
     pub shape: NodeShape,
     /// Center of the node box.
     pub cx: f64,
@@ -162,7 +170,7 @@ pub struct PlacedNode {
 impl PlacedCluster {
     /// The title, wrapped as it is drawn.
     pub(crate) fn title_label(&self) -> er::Label {
-        crate::label::label(&self.title, self.markdown, self.title_wrap)
+        crate::label::label(&self.title, self.markdown, self.title_wrap, self.font)
     }
 }
 
@@ -231,9 +239,6 @@ pub struct PlacedEdge {
 }
 
 // --- mermaid layout parameters (its flowchart defaults). ---
-const NODE_HEIGHT: f64 = 49.0;
-/// Single-line box height for polygon shapes (bbox.height + padding).
-const POLY_H: f64 = 34.0;
 const NODE_SEP: f64 = 50.0;
 const RANK_SEP: f64 = 50.0;
 const EDGE_SEP: f64 = 20.0;
@@ -277,25 +282,28 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
 /// Node box size from the label's measured text width plus shape-dependent
 /// padding, derived empirically from mermaid's output (plain rect +60, rounded
 /// +30). Other shapes are approximated pending dedicated shape sizing.
-fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) {
-    // The widest line drives node width and the line count drives extra height
-    // (1.1em ≈ 17.6px per additional line).
+fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) -> (f64, f64) {
+    // The widest line drives node width and the line count drives its height
+    // (19px for one line of the default font, and 1.1em = 17.6px for each more).
     let text_w = label.width;
     // The label's height comes from `getBBox`, in single precision. Too small to
     // see, but a hachure's scan lines round it either way.
-    let one_line = 19.0;
-    let extra = f64::from(label.height.max(one_line) as f32) - one_line;
+    let text_h = f64::from(label.height.max(font.block_height(1)) as f32);
+    // Single-line box heights 49 (bbox.height + 2 * padding) and 34 for polygon
+    // shapes (bbox.height + padding), with the default font.
+    let node_h = text_h + 30.0;
+    let poly_h = text_h + 15.0;
 
     match shape {
         // DataStore is a plain rectangle (dashed sides at render time), so it is
         // sized exactly like one.
-        NodeShape::Rectangle | NodeShape::DataStore => (text_w + 60.0, NODE_HEIGHT + extra),
-        NodeShape::RoundedRectangle => (text_w + 30.0, NODE_HEIGHT + extra),
+        NodeShape::Rectangle | NodeShape::DataStore => (text_w + 60.0, node_h),
+        NodeShape::RoundedRectangle => (text_w + 30.0, node_h),
         // Rhombus (mermaid `question`): a square diamond of side s = w + h.
         // Empirically the additive offset over our measured text width is 49 for
         // a single line; extra lines grow it. The box is s × s.
         NodeShape::Rhombus => {
-            let s = text_w + 49.0 + extra;
+            let s = text_w + node_h;
             (s, s)
         }
         // Circle: 2r = text width + padding(15); box is 2r × 2r. (Only the
@@ -308,30 +316,30 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         // line; widths calibrated per shape (bbox.width + shape padding). See
         // render::render_shape for the matching point geometry.
         NodeShape::Hexagon => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + h / 2.0 + 15.0, h) // w = bbox.w + 2*(h/4) + pad
         }
         NodeShape::Subroutine => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + 16.0 + 15.0, h) // + 2*FRAME_WIDTH(8) + pad
         }
         // Slanted shapes overflow their label box by h/2 on each side, so the
         // dagre box (and viewBox/centering) must include that: width = label
         // width + pad + h. The renderer recovers the inner width as width - h.
         NodeShape::Parallelogram | NodeShape::LeanLeft => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + 15.0 + h, h)
         }
         // Trapezoid (mermaid `trapezoid`): pad 15, h = bbox.h + 15 = 34; the
         // slant adds h/2 each side so dagre width = (bbox + 15) + h.
         NodeShape::Trapezoid => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + 15.0 + h, h)
         }
         // Inverted trapezoid (mermaid `inv_trapezoid`): pad 30 (labelPaddingX*2),
         // h = bbox.h + 30 = 49; dagre width = (bbox + 30) + h.
         NodeShape::InvTrapezoid => {
-            let h = NODE_HEIGHT + extra;
+            let h = node_h;
             (text_w + 30.0 + h, h)
         }
         // Odd/flag shape: rectangle body plus a left notch ~h/2 deep. Approximated
@@ -340,7 +348,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         // left notch of depth h/4; dagre width = (bbox + 15) + h/4. The renderer
         // recovers the inner width as width - h/4.
         NodeShape::Odd => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + 15.0 + h / 4.0, h)
         }
         // Small start circle: fixed r=7, no label. Box 14×14.
@@ -352,63 +360,54 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         }
         // Divided rectangle: width = text_w + padding(15); the box height is the
         // label box (bbox.h + padding) grown by 20% for the divider strip.
-        NodeShape::DividedRect => (text_w + 15.0, 1.2 * (34.0 + extra)),
+        NodeShape::DividedRect => (text_w + 15.0, 1.2 * poly_h),
         // Lined/shaded process: rect + a left frame bar. width = text_w + 2·pad +
         // 2·FRAME_WIDTH(8); height = bbox.h + 2·pad.
-        NodeShape::LinedProcess => (text_w + 46.0, NODE_HEIGHT + extra),
+        NodeShape::LinedProcess => (text_w + 46.0, node_h),
         // Window pane / stacked rect: width/height = bbox + 2·pad + rectOffset(10).
-        NodeShape::WindowPane | NodeShape::StackedRect => (text_w + 40.0, 59.0 + extra),
+        NodeShape::WindowPane | NodeShape::StackedRect => (text_w + 40.0, text_h + 40.0),
         // Notched rectangle (card): width = bbox + pad(15) + NOTCH_SIZE(12);
         // height = bbox.h + pad. Exact `<polygon>`.
-        NodeShape::NotchedRect => (text_w + 27.0, POLY_H + extra),
+        NodeShape::NotchedRect => (text_w + 27.0, poly_h),
         // Notched pentagon: width/height = bbox + 2·pad(15).
-        NodeShape::NotchedPentagon => (text_w + 30.0, 49.0 + extra),
+        NodeShape::NotchedPentagon => (text_w + 30.0, node_h),
         // Triangle / flipped triangle: mermaid w = bbox + pad(15); h = w + bbox.h.
         // The drawn triangle base (tw) equals h, so the visual box is h×h.
         NodeShape::Triangle | NodeShape::FlippedTriangle => {
-            let h = text_w + 15.0 + 19.0 + extra;
+            let h = text_w + poly_h;
             (h, h)
         }
         // Sloped rectangle: width = bbox + 2·pad; the drawn height spans 1.5·h.
-        NodeShape::SlopedRect => (text_w + 30.0, 1.5 * (49.0 + extra)),
+        NodeShape::SlopedRect => (text_w + 30.0, 1.5 * node_h),
         // Curved trapezoid (display): width = (bbox + 2·pad)·1.25; height = bbox + 2·pad.
-        NodeShape::CurvedTrapezoid => ((text_w + 30.0) * 1.25, 49.0 + extra),
+        NodeShape::CurvedTrapezoid => ((text_w + 30.0) * 1.25, node_h),
         // Fixed-size markers (no label): junction r=7, stop 14, crossed r=30.
         NodeShape::FilledCircle | NodeShape::FramedCircle => (14.0, 14.0),
         NodeShape::CrossedCircle => (60.0, 60.0),
         // Delay: rect + rounded right end. w/h = bbox + 2·pad.
-        NodeShape::Delay => (text_w + 30.0, NODE_HEIGHT + extra),
+        NodeShape::Delay => (text_w + 30.0, node_h),
         // Document family: the wavy bottom adds 25% height. lin/tag overflow the
         // body by 5% each side.
-        NodeShape::Document => (text_w + 30.0, (NODE_HEIGHT + extra) * 1.25),
+        NodeShape::Document => (text_w + 30.0, node_h * 1.25),
         NodeShape::LinedDocument | NodeShape::TaggedDocument => {
-            ((text_w + 30.0) * 1.1, (NODE_HEIGHT + extra) * 1.25)
+            ((text_w + 30.0) * 1.1, node_h * 1.25)
         }
         // Stacked documents: extra width/height for the offset stack.
-        NodeShape::Documents => (
-            text_w + 50.0,
-            (NODE_HEIGHT + 15.0 + extra) * 19.0 / 16.0 + 20.0,
-        ),
+        NodeShape::Documents => (text_w + 50.0, (node_h + 15.0) * 19.0 / 16.0 + 20.0),
         // Tagged rect: bbox + 2·pad + tag fold (TAG_RATIO·h).
-        NodeShape::TaggedRect => {
-            let h = NODE_HEIGHT + extra;
-            (text_w + 30.0 + 0.2 * h, h)
-        }
+        NodeShape::TaggedRect => (text_w + 30.0 + 0.2 * node_h, node_h),
         // Bow-tie rect: bbox + 2·pad + arc sagitta; height = bbox + pad.
-        NodeShape::BowTieRect => {
-            let h = POLY_H + extra;
-            (text_w + 30.0 + cylinder_ry(h), h)
-        }
+        NodeShape::BowTieRect => (text_w + 30.0 + cylinder_ry(poly_h), poly_h),
         // Wave rectangle (flag): wavy top+bottom grows height 1.5×.
-        NodeShape::WaveRect => (text_w + 30.0, (POLY_H + extra) * 1.5),
+        NodeShape::WaveRect => (text_w + 30.0, poly_h * 1.5),
         // Text block: borderless rect, bbox + pad.
-        NodeShape::TextBlock => (text_w + 15.0, POLY_H + extra),
+        NodeShape::TextBlock => (text_w + 15.0, poly_h),
         // Horizontal cylinder (mermaid `tiltedCylinder`): labelPadding = pad/2 =
         // 7.5. h = bbox.h + 7.5; the end caps (radius rx = ry/(2.5 + h/50) with
         // ry = h/2, i.e. cylinder_ry(h)) add rx to the body plus another rx of
         // overhang, so dagre width = (bbox + 7.5 + rx) + rx = bbox + 7.5 + 3·rx.
         NodeShape::HorizontalCylinder => {
-            let h = 19.0 + extra + 7.5;
+            let h = text_h + 7.5;
             let rx = cylinder_ry(h);
             (text_w + 7.5 + 3.0 * rx, h)
         }
@@ -417,7 +416,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         NodeShape::LinedCylinder => {
             let w = text_w + 30.0;
             let ry = cylinder_ry(w);
-            (w, 19.0 + extra + 30.0 + 3.0 * ry)
+            (w, text_h + 30.0 + 3.0 * ry)
         }
         // Fork/join bar: a fixed rectangle whose orientation follows the graph
         // direction (mermaid `forkJoin`): 10×70 in LR, 70×10 otherwise.
@@ -435,7 +434,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         // 0.15 each side, so the rendered extent (= dagre size) is 1.25× both.
         NodeShape::Bang => {
             let ew = (text_w + 75.0).max(text_w + 20.0);
-            let eh = (19.0 + extra + 60.0).max(19.0 + extra + 20.0);
+            let eh = (text_h + 60.0).max(text_h + 20.0);
             (1.25 * ew, 1.25 * eh)
         }
         // Cloud (mermaid `cloud`): w = bbox + pad(15), h = bbox.h + pad(15). The
@@ -443,17 +442,17 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         // extent (valid for single-line labels) reproduces mermaid's box.
         NodeShape::Cloud => {
             let w = text_w + 15.0;
-            (0.747 * w + 43.33, 0.4806 * w + (19.0 + extra + 15.0))
+            (0.747 * w + 43.33, 0.4806 * w + poly_h)
         }
         // Curly braces (mermaid `curlyBrace*`): stroke-only brace(s) around a
         // body of bbox + pad(15); the brace arcs add ~2·radius (10) of extent
         // for a single brace, ~2.5·radius (12.5) for both. Height = body + 2·r.
-        NodeShape::BraceLeft | NodeShape::BraceRight => (text_w + 25.0, 44.0 + extra),
-        NodeShape::Braces => (text_w + 27.5, 44.0 + extra),
+        NodeShape::BraceLeft | NodeShape::BraceRight => (text_w + 25.0, text_h + 25.0),
+        NodeShape::Braces => (text_w + 27.5, text_h + 25.0),
         // Stadium (mermaid `stadium`): a pill. h = bbox.h + pad(15) = 34;
         // w = bbox + h/4 + pad(15). The semicircular caps stay within w.
         NodeShape::Stadium => {
-            let h = POLY_H + extra;
+            let h = poly_h;
             (text_w + h / 4.0 + 15.0, h)
         }
         // Cylinder (`[(db)]`): a 3D database shape. mermaid sizes it
@@ -463,7 +462,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) 
         NodeShape::Cylinder => {
             let w = text_w + 15.0;
             let ry = cylinder_ry(w);
-            (w, 19.0 + extra + 15.0 + 3.0 * ry)
+            (w, poly_h + 3.0 * ry)
         }
     }
 }
@@ -882,45 +881,52 @@ fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
 
 /// How wide a flowchart's subgraph is drawn, given the width its contents need:
 /// mermaid widens it (about its centre) to fit its title.
-fn titled_width(chart: &Flowchart, s: usize, width: f64) -> f64 {
+fn titled_width(chart: &Flowchart, s: usize, width: f64, font: Font) -> f64 {
     let sg = &chart.subgraphs[s];
     if sg.title.is_empty() {
         return width;
     }
-    let title = crate::label::label(&sg.title, sg.markdown, title_wrap(chart, s, width));
+    let title = crate::label::label(&sg.title, sg.markdown, title_wrap(chart, s, width), font);
     width.max(title.width + CLUSTER_PADDING)
 }
 
 /// A flowchart edge's label.
-pub(crate) fn edge_label(label: &str, markdown: bool) -> er::Label {
-    crate::label::centered(label, markdown, crate::label::WRAP)
+pub(crate) fn edge_label(label: &str, markdown: bool, font: Font) -> er::Label {
+    crate::label::centered(label, markdown, crate::label::WRAP, font)
 }
 
 /// The box a flowchart edge label occupies: its background rect, i.e. the text
 /// plus 2px padding on each side. Layout reserves exactly this.
-pub(crate) fn edge_label_size(label: &str, markdown: bool) -> (f64, f64) {
-    let l = edge_label(label, markdown);
-    (l.width + 4.0, l.height.max(19.0) + 4.0)
+pub(crate) fn edge_label_size(label: &str, markdown: bool, font: Font) -> (f64, f64) {
+    let l = edge_label(label, markdown, font);
+    (l.width + 4.0, l.height.max(font.block_height(1)) + 4.0)
+}
+
+/// The theme variables a flowchart is drawn with.
+fn theme_vars(chart: &Flowchart) -> ThemeVariables {
+    ThemeVariables::new(chart.theme, chart.theme_explicit, &chart.theme_variables)
 }
 
 fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
+    let vars = theme_vars(chart);
+    let font = vars.font();
     // Our node sizes (used both as dagre input and as the rendered box sizes).
-    let sizes = node_sizes(chart);
-    let sketches = sketch_nodes(chart, &sizes);
+    let sizes = node_sizes(chart, font);
+    let sketches = sketch_nodes(chart, &sizes, font);
     let laid_out_sizes: Vec<(f64, f64)> = match &sketches {
         Some(sketches) => sketches.iter().map(|s| s.size).collect(),
         None => sizes.clone(),
     };
-    let palette = chart.theme.palette();
+    let palette = vars.palette();
     let sketched_cluster =
         |c, w, h| crate::render::sketch::cluster_bounds(c, w, h, chart.look, &palette);
     let mut laid = layout_flowchart_sized(
         chart,
         &laid_out_sizes,
         &SizedLayout {
-            label_size: &edge_label_size,
+            label_size: &|l: &str, markdown| edge_label_size(l, markdown, font),
             extracted_shift: &|_| (0.0, 0.0),
-            extracted_size: &|s, w, h| (titled_width(chart, s, w), h),
+            extracted_size: &|s, w, h| (titled_width(chart, s, w, font), h),
             lead_nodes: 0,
             extracted: None,
             order: None,
@@ -928,7 +934,11 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         },
     );
     for c in &mut laid.clusters {
-        c.width = titled_width(chart, c.sg_index, c.width);
+        c.font = font;
+        c.width = titled_width(chart, c.sg_index, c.width, font);
+    }
+    for n in &mut laid.nodes {
+        n.font = font;
     }
     if let Some(sketches) = &sketches {
         // The nodes were placed at their sketched sizes, but are drawn at their
@@ -940,20 +950,21 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             }
         }
     }
-    place_labels(&mut laid);
+    place_labels(&mut laid, font);
     laid
 }
 
 /// Each node's box size, before any sketching.
-fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
+fn node_sizes(chart: &Flowchart, font: Font) -> Vec<(f64, f64)> {
     chart
         .nodes
         .iter()
         .map(|n| {
             node_size(
-                &crate::label::node(&n.label, n.markdown),
+                &crate::label::node(&n.label, n.markdown, font),
                 n.shape,
                 chart.direction,
+                font,
             )
         })
         .collect()
@@ -961,13 +972,17 @@ fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
 
 /// Each node's measurements in the hand-drawn look (`None` in the classic look),
 /// given their box sizes.
-fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)]) -> Option<Vec<Sketch>> {
+fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> Option<Vec<Sketch>> {
     if chart.look != Look::HandDrawn {
         return None;
     }
-    let palette = chart.theme.palette();
+    let vars = theme_vars(chart);
+    let palette = vars.palette();
     let measure = |(i, &(w, h))| {
-        let node = placed_node(chart, i, 0.0, 0.0, w, h, None);
+        let node = PlacedNode {
+            font,
+            ..placed_node(chart, i, 0.0, 0.0, w, h, None)
+        };
         crate::render::sketch::measure(&node, chart.look, &palette)
     };
     Some(sizes.iter().enumerate().map(measure).collect())
@@ -977,7 +992,7 @@ fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)]) -> Option<Vec<Sketch>> 
 /// route's middle point is not on the drawn path (then at the route's midpoint
 /// by length). The boxes of all labels, and of clusters widened to fit theirs,
 /// count toward the diagram's bounds.
-fn place_labels(laid: &mut LaidOutFlowchart) {
+fn place_labels(laid: &mut LaidOutFlowchart, font: Font) {
     // The check compares rounded coordinates, so it has to see the ones that
     // are drawn: relative to the edge's own scope.
     let (nodes, edges, _) = crate::render::scope_relative(laid);
@@ -1027,7 +1042,7 @@ fn place_labels(laid: &mut LaidOutFlowchart) {
         };
         let (x, y) = (rx + dx, ry + dy);
         e.label_pos = Some((x, y));
-        let (w, h) = edge_label_size(label, e.markdown);
+        let (w, h) = edge_label_size(label, e.markdown, font);
         x0 = x0.min(x - w / 2.0);
         y0 = y0.min(y - h / 2.0);
         x1 = x1.max(x + w / 2.0);
@@ -1124,6 +1139,7 @@ pub(crate) fn layout_flowchart_sized(
             clusters: Vec::new(),
             look: chart.look,
             theme: chart.theme,
+            theme_vars: theme_vars(chart),
             title: chart.title.clone(),
             acc_title: chart.acc_title.clone(),
             acc_descr: chart.acc_descr.clone(),
@@ -1254,6 +1270,7 @@ pub(crate) fn layout_flowchart_sized(
         clusters,
         look: chart.look,
         theme: chart.theme,
+        theme_vars: theme_vars(chart),
         title: chart.title.clone(),
         acc_title: chart.acc_title.clone(),
         acc_descr: chart.acc_descr.clone(),
@@ -1278,6 +1295,7 @@ fn placed_node(
         id: n.id.clone(),
         label: n.label.clone(),
         markdown: n.markdown,
+        font: Font::default(),
         shape: n.shape,
         cx,
         cy,
@@ -1311,6 +1329,7 @@ fn placed_cluster(
         title: sg.title.clone(),
         markdown: sg.markdown,
         title_wrap: title_wrap(chart, s, w),
+        font: Font::default(),
         cx,
         cy,
         width: w,
@@ -1472,7 +1491,7 @@ mod tests {
              several lines, which makes it taller than the two nodes are| B",
         );
         let e = &f.edges[0];
-        let (_, h) = edge_label_size(e.label.as_deref().unwrap(), false);
+        let (_, h) = edge_label_size(e.label.as_deref().unwrap(), false, Font::default());
         assert!(h > f.nodes[0].height);
         assert!((f.height - (h + 2.0 * MARGIN)).abs() < 1e-6, "{}", f.height);
     }

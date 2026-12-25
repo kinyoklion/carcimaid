@@ -14,12 +14,16 @@ use crate::datetime::{
 };
 use crate::ir::{Gantt, Theme};
 use crate::layout::xychart::{js_num, js_round};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 use crate::{Error, Result};
 
 /// A laid-out gantt chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutGantt {
     pub theme: Theme,
+    /// The theme's variables with the chart's `themeVariables` applied.
+    pub theme_vars: ThemeVariables,
     pub title: String,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
@@ -411,12 +415,12 @@ impl TimeScale {
 /// The width `getBBox` reports for a task label: SVG collapses its
 /// whitespace, and the box is the advance (rounded up to Blink's 1/64px
 /// layout unit) unioned with the glyphs' ink.
-fn bbox_width(text: &str, font_size: f64) -> f64 {
+fn bbox_width(text: &str, font: Font) -> f64 {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return 0.0;
     }
-    let (lo, hi, adv) = crate::text::text_extent(&collapsed, font_size);
+    let (lo, hi, adv) = font.extent(&collapsed);
     hi.max((adv * 64.0).ceil() / 64.0) - lo
 }
 
@@ -486,6 +490,13 @@ fn custom_interval(spec: &str, weekday: &str, d0: f64, d1: f64) -> Option<Interv
 pub fn layout(g: &Gantt) -> Result<LaidOutGantt> {
     let conf = &g.config;
     let now = now(g);
+    let theme_vars = ThemeVariables::new(g.theme, g.theme_explicit, &g.theme_variables);
+    // The labels' size is an attribute from `gantt.fontSize`; only their
+    // family is the theme's.
+    let label_font = Font {
+        size: conf.font_size,
+        ..theme_vars.font()
+    };
     let mut by_id = HashMap::new();
     for (i, t) in g.tasks.iter().enumerate() {
         by_id.insert(t.id.as_str(), i);
@@ -726,7 +737,7 @@ pub fn layout(g: &Gantt) -> Result<LaidOutGantt> {
         let class = format!("task{task_class}{sn} {class_str}");
 
         // The label.
-        let text_width = bbox_width(&t.text, conf.font_size);
+        let text_width = bbox_width(&t.text, label_font);
         let text_x = {
             let (mut start_x, mut end_x) = (sx, render_ex);
             if t.milestone {
@@ -838,6 +849,7 @@ pub fn layout(g: &Gantt) -> Result<LaidOutGantt> {
 
     Ok(LaidOutGantt {
         theme: g.theme,
+        theme_vars,
         title: g.title.clone(),
         acc_title: g.acc_title.clone(),
         acc_descr: g.acc_descr.clone(),

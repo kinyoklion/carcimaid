@@ -63,14 +63,11 @@ impl Diagram {
     /// Honoured for every diagram type carcimaid renders.
     pub fn set_default_theme(&mut self, theme: Theme) {
         match self {
-            Diagram::Flowchart(f) => f.theme = theme,
-            Diagram::Sequence(s) => s.theme = theme,
             Diagram::Class(c) => c.theme = theme,
             Diagram::State(d) => d.theme = theme,
             Diagram::Git(g) => g.theme = theme,
             Diagram::Er(e) => e.theme = theme,
             Diagram::XyChart(x) => x.theme = theme,
-            Diagram::Gantt(g) => g.theme = theme,
             Diagram::Block(b) => b.theme = theme,
             Diagram::Requirement(r) => r.theme = theme,
             Diagram::Treemap(t) => t.theme = theme,
@@ -78,6 +75,21 @@ impl Diagram {
             Diagram::Architecture(a) => a.theme = theme,
             Diagram::Timeline(t) => t.theme = theme,
             // A theme the configuration names wins over the caller's default.
+            Diagram::Flowchart(f) => {
+                if !f.theme_explicit {
+                    f.theme = theme;
+                }
+            }
+            Diagram::Sequence(s) => {
+                if !s.theme_explicit {
+                    s.theme = theme;
+                }
+            }
+            Diagram::Gantt(g) => {
+                if !g.theme_explicit {
+                    g.theme = theme;
+                }
+            }
             Diagram::Quadrant(q) => {
                 if !q.theme_explicit {
                     q.theme = theme;
@@ -224,33 +236,33 @@ pub enum Theme {
 /// presentation attributes (e.g. `#333333`); `line_color_css` is the (possibly
 /// abbreviated) form mermaid writes into the `<style>` block (e.g. `#333`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Palette {
+pub struct Palette<'a> {
     /// Node shape fill (mermaid `mainBkg`/`nodeBkg`).
-    pub node_bkg: &'static str,
+    pub node_bkg: &'a str,
     /// Node shape border (mermaid `nodeBorder`).
-    pub node_border: &'static str,
+    pub node_border: &'a str,
     /// Cluster (subgraph) rect fill.
-    pub cluster_bkg: &'static str,
+    pub cluster_bkg: &'a str,
     /// Cluster (subgraph) rect border.
-    pub cluster_border: &'static str,
+    pub cluster_border: &'a str,
     /// Line/marker/fork colour, in shape presentation-attribute form.
-    pub line_color: &'static str,
+    pub line_color: &'a str,
     /// Line/marker colour as mermaid writes it into the `<style>` block.
-    pub line_color_css: &'static str,
+    pub line_color_css: &'a str,
     /// Node/label text colour (and the root `fill`), for the `<style>` block.
-    pub text_color: &'static str,
+    pub text_color: &'a str,
     /// Edge-label background colour, for the `<style>` block.
-    pub edge_label_bg: &'static str,
+    pub edge_label_bg: &'a str,
     /// The two `<stop>` colours of the `<linearGradient id="…-gradient">` that
     /// mermaid appends to the SVG for every *non-default* theme (used by the neo
     /// look's gradient stroke). `None` for the default theme, which emits no
     /// gradient element — matching mermaid and keeping default output identical.
-    pub gradient_stops: Option<(&'static str, &'static str)>,
+    pub gradient_stops: Option<(&'a str, &'a str)>,
 }
 
 impl Theme {
     /// The [`Palette`] for this theme (colours probed from the mermaid CLI).
-    pub fn palette(self) -> Palette {
+    pub fn palette(self) -> Palette<'static> {
         match self {
             // Default palette = the values carcimaid hardcoded before theme
             // support, so default-theme output stays byte-identical.
@@ -446,6 +458,12 @@ pub struct Flowchart {
     /// Colour theme (`config.theme` frontmatter). Selects the [`Palette`];
     /// defaults to [`Theme::Default`].
     pub theme: Theme,
+    /// Whether the diagram's own configuration names the theme (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, in source order. See
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
     pub subgraphs: Vec<Subgraph>,
@@ -719,6 +737,12 @@ pub struct SequenceDiagram {
     /// [`crate::render_to_svg_with`]). Selects the [`SeqPalette`]; defaults to
     /// [`Theme::Default`].
     pub theme: Theme,
+    /// Whether the diagram's own configuration names the theme (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, in source order. See
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
 }
 
 /// A `box … end` participant grouping.
@@ -1581,6 +1605,12 @@ pub struct XyPlot {
 pub struct Gantt {
     /// Colour theme.
     pub theme: Theme,
+    /// Whether the diagram's own configuration names the theme (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, in source order. See
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
     /// The chart title (`title` statement, else the frontmatter `title:`).
     pub title: String,
     /// `accTitle`.

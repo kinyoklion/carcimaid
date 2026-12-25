@@ -424,7 +424,7 @@ flowchart/mermaid/flowchart-handDrawn_039	0
 flowchart/mermaid/flowchart-handDrawn_040	0
 flowchart/mermaid/flowchart-handDrawn_041	0
 flowchart/mermaid/flowchart-handDrawn_042	0
-flowchart/mermaid/flowchart-handDrawn_044	13
+flowchart/mermaid/flowchart-handDrawn_044	0
 flowchart/mermaid/flowchart-handDrawn_045	0
 flowchart/mermaid/flowchart-handDrawn_046	0
 flowchart/mermaid/flowchart-handDrawn_047	0
@@ -521,6 +521,14 @@ flowchart/mermaid/flowchart_054	0
 flowchart/mermaid/flowchart_055	0
 flowchart/shapes	0
 flowchart/simple-chain	0
+flowchart/theme-directive	0
+flowchart/theme-variables	0
+flowchart/theme-variables-derived	0
+flowchart/theme-variables-font	0
+flowchart/theme-variables-font-descenders	0
+flowchart/theme-variables-font-handdrawn	0
+flowchart/theme-variables-font-labels	0
+flowchart/theme-variables-shapes-font	0
 gantt/compact-config	0
 gantt/durations	0
 gantt/mermaid/demo-gantt_000	0
@@ -574,6 +582,8 @@ gantt/mermaid/gantt_041	0
 gantt/mermaid/gantt_042	0
 gantt/mermaid/theme_006	0
 gantt/milestones	0
+gantt/theme-variables	0
+gantt/theme-variables-font	0
 git/mermaid/appli_000	0
 git/mermaid/demo-git_000	0
 git/mermaid/demo-git_001	0
@@ -1128,6 +1138,9 @@ sequence/mermaid/sequencediagram_072	0
 sequence/mermaid/sequencediagram_073	0
 sequence/mermaid/sequencediagram_075	0
 sequence/mermaid/sequencediagram_077	0
+sequence/theme-variables	0
+sequence/theme-variables-actor	0
+sequence/theme-variables-font	0
 state/mermaid/current_000	0
 state/mermaid/demo-state_000	0
 state/mermaid/demo-state_001	0

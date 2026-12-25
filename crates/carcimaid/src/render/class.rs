@@ -245,12 +245,12 @@ fn class_text(theme: Theme) -> &'static str {
 struct ClassDraw<'a> {
     lc: &'a LaidOutClass,
     roughness: f64,
-    pal: &'a Palette,
+    pal: &'a Palette<'a>,
 }
 
 impl ScopeDraw for ClassDraw<'_> {
     fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
-        let title = crate::label::label(&cluster.title, false, f64::INFINITY);
+        let title = crate::label::label(&cluster.title, false, f64::INFINITY, Default::default());
         render_cluster(s, cluster, dom_id, self.roughness, self.pal, &title);
     }
 
@@ -368,7 +368,7 @@ impl ClassDraw<'_> {
                     Some(p) if label_coordinate_in_path(mid, &d) => p,
                     _ => crate::layout::midpoint_by_length(&points),
                 };
-                let label = crate::layout::edge_label(label, true);
+                let label = crate::layout::edge_label(label, true, Default::default());
                 let (bg_w, bg_h) = (label.width + 4.0, label.height.max(19.0) + 4.0);
                 let _ = write!(
                     s,
@@ -596,7 +596,12 @@ impl ClassDraw<'_> {
             }
             _ => node.id.clone(),
         };
-        render_label(s, &crate::label::node(&label, false), false, "");
+        render_label(
+            s,
+            &crate::label::node(&label, false, Default::default()),
+            false,
+            "",
+        );
         s.push_str("</g></g></g>");
     }
 
@@ -623,7 +628,12 @@ impl ClassDraw<'_> {
             r#"<g class="label" style="" transform="translate(0, {})"><g>"#,
             round(-TEXT_HEIGHT / 2.0)
         );
-        render_label(s, &crate::label::node(&it.label, false), false, "");
+        render_label(
+            s,
+            &crate::label::node(&it.label, false, Default::default()),
+            false,
+            "",
+        );
         s.push_str("</g></g></g>");
     }
 }
@@ -678,7 +688,7 @@ fn render_terminal(s: &mut String, start: bool, text: &str, x: f64, y: f64) {
         round(x),
         round(y)
     );
-    let label = crate::label::label(text, false, f64::INFINITY);
+    let label = crate::label::label(text, false, f64::INFINITY, Default::default());
     if start {
         s.push_str(r#"<g class="inner" transform="translate(0, -7.5)"><g>"#);
         render_label(s, &label, true, "");

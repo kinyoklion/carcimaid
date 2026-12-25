@@ -71,7 +71,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
     let rank_spacing = frontmatter_flowchart_num(source, "rankSpacing");
     let look = frontmatter_look(source).or_else(|| init_look(source));
     let look_name = frontmatter_look_name(source);
-    let theme = frontmatter_theme(source);
+    let theme = config_theme(source);
+    let theme_variables = config::theme_variables(&config::entries(source));
     let layout = frontmatter_value(source, "layout")
         .or_else(|| init_value(source, "layout"))
         .and_then(|v| layout_from_str(&v));
@@ -100,7 +101,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
             }
             if let Some(th) = theme {
                 f.theme = th;
+                f.theme_explicit = true;
             }
+            f.theme_variables = theme_variables;
             Ok(Diagram::Flowchart(f))
         }
         "sequenceDiagram" => {
@@ -110,7 +113,9 @@ pub fn parse(source: &str) -> Result<Diagram> {
             }
             if let Some(th) = theme {
                 s.theme = th;
+                s.theme_explicit = true;
             }
+            s.theme_variables = theme_variables;
             Ok(Diagram::Sequence(s))
         }
         "classDiagram" | "classDiagram-v2" => {
@@ -365,30 +370,15 @@ fn frontmatter_elk(source: &str) -> ElkOptions {
     opts
 }
 
-/// Read the top-level `config.theme` from the frontmatter, mapping mermaid's
-/// theme names to a [`Theme`]. Like `look`, `theme:` is a sibling of
-/// `flowchart:` inside `config:`; the `flowchart:` sub-map has no `theme:` key,
-/// so a lightweight scan for the first `theme:` line in the frontmatter block
-/// suffices. Returns `None` for unknown/absent themes (renderer uses default).
-pub(crate) fn frontmatter_theme(source: &str) -> Option<Theme> {
-    let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
-    if lines.next()?.trim() != "---" {
-        return None;
-    }
-    for l in lines {
-        let t = l.trim();
-        if t == "---" {
-            break;
-        }
-        if let Some(v) = t.strip_prefix("theme:") {
-            return theme_from_str(v.trim().trim_matches(['"', '\'']));
-        }
-    }
-    None
+/// The theme the diagram's configuration names (`config.theme` in the
+/// frontmatter, or a `%%{init}%%` directive, which wins). `None` when it names
+/// none, or one carcimaid does not know.
+pub(crate) fn config_theme(source: &str) -> Option<Theme> {
+    config::get(&config::entries(source), "theme").and_then(theme_from_str)
 }
 
 /// Map a mermaid `theme` config value to a [`Theme`].
-fn theme_from_str(v: &str) -> Option<Theme> {
+pub(crate) fn theme_from_str(v: &str) -> Option<Theme> {
     match v {
         "default" => Some(Theme::Default),
         "base" => Some(Theme::Base),

@@ -19,6 +19,7 @@
 //! `ATTRIBUTION.md` at the repository root for the grammar, layout algorithm,
 //! and example corpus it derives from, all used under their original licenses.
 
+mod color;
 mod datetime;
 pub mod error;
 pub mod ir;
@@ -29,6 +30,7 @@ pub mod parser;
 pub mod render;
 pub mod style;
 pub mod text;
+pub mod theme;
 
 pub use error::{Error, Result};
 pub use ir::Theme;
@@ -60,12 +62,12 @@ pub struct RenderOptions {
     pub background: Background,
     /// Colour theme to use *in place of the built-in default*. `None` keeps the
     /// current behaviour: the diagram renders in whatever theme its own
-    /// frontmatter (`config.theme`) selects, falling back to
-    /// [`Theme::Default`] (light).
+    /// frontmatter (`config.theme`) or `%%{init}%%` directive selects, falling
+    /// back to [`Theme::Default`] (light).
     ///
     /// When `Some`, the given theme becomes the default for diagrams that do
-    /// not pick one themselves; a diagram's explicit frontmatter `config.theme`
-    /// still wins (matching mermaid's precedence of frontmatter over the global
+    /// not pick one themselves; a diagram's explicit `theme` still
+    /// wins (matching mermaid's precedence of a diagram's config over the global
     /// `initialize()` theme).
     ///
     /// Honoured for flowcharts, sequence, class, state, git, ER, block,
@@ -112,10 +114,10 @@ pub fn render_to_svg(source: &str) -> Result<String> {
 pub fn render_to_svg_with(source: &str, options: &RenderOptions) -> Result<String> {
     let mut diagram = parser::parse(source)?;
     // A consumer-supplied theme is a *default*: it applies only when the source
-    // didn't select a theme itself, so an explicit frontmatter `config.theme`
-    // still wins (mermaid resolves frontmatter over the global initialize theme).
+    // didn't select a theme itself, so an explicit `theme` in its configuration
+    // still wins (mermaid resolves that over the global initialize theme).
     if let Some(theme) = options.theme {
-        if parser::frontmatter_theme(source).is_none() {
+        if parser::config_theme(source).is_none() {
             diagram.set_default_theme(theme);
         }
     }

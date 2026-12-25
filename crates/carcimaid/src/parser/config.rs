@@ -44,6 +44,54 @@ pub(crate) fn get<'a>(entries: &'a [(String, String)], path: &str) -> Option<&'a
         .map(|(_, v)| v.as_str())
 }
 
+/// The `themeVariables` entries, as mermaid's `sanitizeDirective` leaves
+/// them: a value with a character outside a small set (a `-`, say) becomes
+/// empty, one with `<` or `>` and a name mermaid does not know are dropped. A
+/// top-level `fontFamily` stands in for a missing `themeVariables.fontFamily`.
+pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, String)> {
+    // Variables the theme classes use that are missing from mermaid's default
+    // configuration, which is where it takes the names it accepts from.
+    const UNKNOWN: [&str; 7] = [
+        "nodeTextColor",
+        "mainContrastColor",
+        "darkTextColor",
+        "contrast",
+        "text",
+        "done",
+        "critical",
+    ];
+    let clean = |v: &str| {
+        let allowed = |c: char| c.is_ascii_alphanumeric() || " \"#%(),.;".contains(c);
+        if v.chars().all(allowed) {
+            v.trim().to_string()
+        } else {
+            String::new()
+        }
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (k, v) in entries {
+        let Some(name) = k.strip_prefix("themeVariables.") else {
+            continue;
+        };
+        if name.contains('.') || UNKNOWN.contains(&name) || v.contains(['<', '>']) {
+            continue;
+        }
+        out.retain(|(n, _)| n != name);
+        out.push((name.to_string(), clean(v)));
+    }
+    if !out.iter().any(|(n, v)| n == "fontFamily" && !v.is_empty()) {
+        if let Some(v) = get(entries, "fontFamily").filter(|v| !v.is_empty()) {
+            // mermaid fills this one in after its checks, so here a `-` is
+            // fine.
+            if !v.contains(['<', '>', '{', '}']) {
+                out.retain(|(n, _)| n != "fontFamily");
+                out.push(("fontFamily".to_string(), v.to_string()));
+            }
+        }
+    }
+    out
+}
+
 /// Frontmatter `config:` entries. Indentation decides nesting; a `key:` with
 /// no value opens a mapping.
 fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
@@ -78,6 +126,22 @@ fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
         if value.is_empty() {
             stack.push((indent, key));
             continue;
+        }
+        if value.starts_with('{') {
+            // A flow mapping (`themeVariables: {primaryColor: "#fff"}`), if it
+            // closes on its line.
+            let mut p = JsonParser {
+                s: value.as_bytes(),
+                pos: 0,
+            };
+            let mut flow = Vec::new();
+            if p.value(path.clone(), &mut flow).is_some() {
+                out.extend(
+                    flow.into_iter()
+                        .filter_map(|(k, v)| Some((k.strip_prefix("config.")?.to_string(), v))),
+                );
+                continue;
+            }
         }
         if let Some(p) = path.strip_prefix("config.") {
             out.push((p.to_string(), unquote(strip_comment(value))));
@@ -271,5 +335,36 @@ mod tests {
         assert_eq!(get(&e, "xyChart.width"), Some("1000"));
         assert_eq!(get(&e, "xyChart.xAxis.labelFontSize"), Some("20"));
         assert_eq!(get(&e, "theme"), Some("forest"));
+    }
+
+    #[test]
+    fn reads_flow_mappings() {
+        let src = "---\nconfig:\n  theme: base\n  themeVariables: {primaryColor: \"#ff0000\", fontSize: 12px}\n---\nflowchart\n";
+        let e = entries(src);
+        assert_eq!(get(&e, "themeVariables.primaryColor"), Some("#ff0000"));
+        assert_eq!(get(&e, "themeVariables.fontSize"), Some("12px"));
+        let e = entries("---\nconfig: {theme: dark}\n---\nflowchart\n");
+        assert_eq!(get(&e, "theme"), Some("dark"));
+    }
+
+    #[test]
+    fn sanitises_theme_variables() {
+        let e = |k: &str, v: &str| (k.to_string(), v.to_string());
+        let vars = theme_variables(&[
+            e("themeVariables.primaryColor", "#fff"),
+            e("themeVariables.primaryColor", "rgb(1, 2, 3)"),
+            e("themeVariables.fontFamily", "Open Sans, sans-serif"),
+            e("themeVariables.lineColor", "red</style>"),
+            e("themeVariables.contrast", "red"),
+            e("themeVariables.xyChart.titleColor", "red"),
+        ]);
+        assert_eq!(
+            vars,
+            [e("primaryColor", "rgb(1, 2, 3)"), e("fontFamily", "")]
+        );
+        assert_eq!(
+            theme_variables(&[e("fontFamily", "Open Sans, sans-serif")]),
+            [e("fontFamily", "Open Sans, sans-serif")]
+        );
     }
 }

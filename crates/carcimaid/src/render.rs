@@ -67,6 +67,7 @@ mod zenuml;
 use crate::ir::{ArrowType, NodeShape, Palette};
 use crate::layout::er::{Label, Word, WordType};
 use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
+use crate::text::Font;
 use crate::Background;
 use std::fmt::Write;
 
@@ -77,8 +78,6 @@ use std::fmt::Write;
 /// `marker-end="url(#...)"` references compare equal.
 pub(crate) const ID: &str = "my-svg";
 
-/// Approximate single-line label height in px (mermaid ~19 at 16px font).
-const LABEL_HEIGHT: f64 = 19.0;
 /// Vertical space reserved above the diagram for a visible title.
 const TITLE_SPACE: f64 = 50.0;
 /// Font size of the visible title (mermaid `.flowchartTitleText`).
@@ -221,15 +220,14 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
 
-    // 1. <style> — a focused theme mirroring mermaid's defaults. Crucially it
+    // 1. <style> — mermaid's stylesheet with the theme's colours. Crucially it
     //    centres node labels (`text-anchor:middle`) and gives edge labels a
     //    background; without it our labels are left-anchored (off-centre). The
     //    comparator ignores <style> text, so this adds no structural diff.
-    //    Colours come from the theme palette (default palette = the historical
-    //    hardcoded values, so default-theme output is byte-unchanged).
-    let palette = chart.theme.palette();
+    let palette = chart.theme_vars.palette();
     let pal = &palette;
-    s.push_str(&style_block(pal));
+    let font = chart.theme_vars.font();
+    let _ = write!(s, "<style>{}</style>", chart.theme_vars.stylesheet(STYLE));
 
     // 2. wrapper <g> with markers + the (possibly nested) g.root tree.
     let (rel_nodes, rel_edges, rel_clusters) = scope_relative(chart);
@@ -241,6 +239,7 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
         let draw = FlowDraw {
             roughness: chart.look.roughness(),
             pal,
+            font,
         };
         render_scope(
             &mut s,
@@ -278,13 +277,18 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
         s,
         concat!(
             r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r##"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
+            r##"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"##,
             r#"</filter></defs>"#,
             r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r##"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
+            r##"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"##,
             r#"</filter></defs>"#,
         ),
         id = ID,
+        flood = if chart.theme == crate::ir::Theme::Dark {
+            "#FFFFFF"
+        } else {
+            "#000000"
+        },
     );
 
     // 3b. Non-default themes append a `<linearGradient>` (the neo-look gradient
@@ -308,7 +312,7 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
 
     // 3c. ELK: the diagram groups follow the defs as direct svg children.
     if elk {
-        render_elk_groups(&mut s, chart, chart.look.roughness(), pal);
+        render_elk_groups(&mut s, chart, chart.look.roughness(), pal, font);
     }
 
     // 4. Visible title (last svg child), horizontally centred above the diagram.
@@ -382,59 +386,13 @@ pub(crate) fn scope_relative(
     (rel_nodes, rel_edges, rel_clusters)
 }
 
-/// A focused stylesheet mirroring mermaid's default theme for the elements we
-/// emit. Scoped to the diagram id so it doesn't leak. Mirrors mermaid's own
-/// approach of embedding node/edge/label styling (which is why label centering
-/// lives here, not in a `text-anchor` attribute).
-fn style_block(pal: &Palette) -> String {
-    // Colours are pulled from the theme palette; the default palette reproduces
-    // the historical hardcoded values, so default-theme output is byte-identical.
-    // The comparator ignores <style> text, so per-theme colours here affect
-    // visual fidelity but not the structural diff.
-    let css = format!(
-        concat!(
-            "SVGID{{font-family:\"trebuchet ms\",verdana,arial,sans-serif;font-size:16px;fill:{text};}}",
-            "SVGID .label{{font-family:\"trebuchet ms\",verdana,arial,sans-serif;color:{text};}}",
-            "SVGID .label text{{fill:{text};}}",
-            "SVGID .rough-node .label text,SVGID .node .label text{{text-anchor:middle;}}",
-            // Shape elements inside a classic node default to the theme node colour.
-            // Icon shapes (fork/sm-circ/f-circ/…) carry a class other than
-            // `.label-container` (or a presentation-attribute fill mermaid overrides),
-            // so this rule is what paints them the theme node colour rather than
-            // SVG-default black. Presentation attributes lose to a stylesheet rule;
-            // inline `style=` (classDef colours) still wins, so styled nodes keep
-            // their fill.
-            "SVGID .node rect,SVGID .node circle,SVGID .node ellipse,SVGID .node polygon,SVGID .node path{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
-            // A text block has no box of its own.
-            "SVGID rect.text{{fill:none;stroke-width:0;}}",
-            "SVGID .node.clickable{{cursor:pointer;}}",
-            "SVGID .label-container{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
-            "SVGID .cluster rect{{fill:{cbkg};stroke:{cborder};stroke-width:1px;}}",
-            // Edge thickness / dash-pattern classes (see `edge_classes`): a thick
-            // (`==>`) edge picks up `.edge-thickness-thick`, a dotted (`-.->`) edge
-            // `.edge-pattern-dotted`, etc.
-            "SVGID .edge-thickness-normal{{stroke-width:1px;}}",
-            "SVGID .edge-thickness-thick{{stroke-width:3.5px;}}",
-            "SVGID .edge-thickness-invisible{{stroke-width:0;fill:none;}}",
-            "SVGID .edge-pattern-solid{{stroke-dasharray:0;}}",
-            "SVGID .edge-pattern-dashed{{stroke-dasharray:3;}}",
-            "SVGID .edge-pattern-dotted{{stroke-dasharray:2;}}",
-            "SVGID .flowchart-link{{stroke:{line};fill:none;}}",
-            "SVGID .edgeLabel{{background-color:{elbg};}}",
-            "SVGID .edgeLabel rect{{opacity:0.5;fill:{elbg};}}",
-            "SVGID .marker{{fill:{line};stroke:{line};}}",
-            "SVGID .arrowMarkerPath{{fill:{line};stroke:{line};}}",
-        ),
-        text = pal.text_color,
-        nbkg = pal.node_bkg,
-        nborder = pal.node_border,
-        cbkg = pal.cluster_bkg,
-        cborder = pal.cluster_border,
-        line = pal.line_color_css,
-        elbg = pal.edge_label_bg,
-    );
-    format!("<style>{}</style>", css.replace("SVGID", &format!("#{ID}")))
-}
+/// mermaid's flowchart stylesheet, its colours left as `${variable}`s. Scoped
+/// to the diagram id so it doesn't leak. Node/edge/label styling lives here, as
+/// in mermaid (which is why label centering is not a `text-anchor` attribute).
+/// Presentation attributes lose to its rules; inline `style=` (classDef
+/// colours) still wins, so styled nodes keep their fill. The comparator ignores
+/// <style> text, so it affects visual fidelity but not the structural diff.
+const STYLE: &str = include_str!("../resources/flowchart/style.css");
 
 /// How a diagram type draws the members of a layout scope. Flowcharts and
 /// class diagrams share mermaid's dagre-wrapper DOM (`g.root` > clusters,
@@ -470,7 +428,8 @@ pub(crate) enum Member<'a> {
 /// The flowchart's [`ScopeDraw`].
 struct FlowDraw<'a> {
     roughness: f64,
-    pal: &'a Palette,
+    pal: &'a Palette<'a>,
+    font: Font,
 }
 
 impl ScopeDraw for FlowDraw<'_> {
@@ -483,7 +442,7 @@ impl ScopeDraw for FlowDraw<'_> {
     }
     fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]) {
         for edge in edges {
-            render_edge_label(s, edge, nodes);
+            render_edge_label(s, edge, nodes, self.font);
         }
     }
     fn node(&self, s: &mut String, node: &PlacedNode) {
@@ -588,7 +547,13 @@ pub(crate) fn render_scope(
 /// mermaid's ELK renderer DOM: flat `subgraphs`, `nodes`, `edges edgePaths`
 /// and `edgeLabels` groups. Clusters and nodes come pre-ordered by layout (in
 /// the order mermaid inserts them), edges in definition order.
-fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, pal: &Palette) {
+fn render_elk_groups(
+    s: &mut String,
+    chart: &LaidOutFlowchart,
+    roughness: f64,
+    pal: &Palette,
+    font: Font,
+) {
     let mut clusters: Vec<&PlacedCluster> = chart.clusters.iter().collect();
     clusters.sort_by_key(|c| c.order);
     s.push_str(r#"<g class="subgraphs">"#);
@@ -615,7 +580,7 @@ fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, p
         // mermaid follows an unlabelled edge's label with a bare group holding
         // only a dimensionless background rect; it draws nothing, so it is
         // omitted (like the other placeholder rects, see render_node).
-        render_edge_label(s, edge, &chart.nodes);
+        render_edge_label(s, edge, &chart.nodes, font);
     }
     s.push_str("</g>");
 }
@@ -1961,19 +1926,18 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
     }
     let (x, _, y) = label_shift(node);
     let x = x + label.left;
-    // The first row's box starts a pixel below the label's origin.
-    let y = y + 1.0 + blank as f64 * 17.6;
+    let y = y + node.font.box_top() + blank as f64 * 1.1 * node.font.size;
     Some((x, y, x + label.width, y + label.height))
 }
 
 fn node_label(node: &PlacedNode) -> Label {
-    crate::label::node(&node.label, node.markdown)
+    crate::label::node(&node.label, node.markdown, node.font)
 }
 
 /// The size of a node label's text.
 fn label_box(node: &PlacedNode) -> (f64, f64) {
     let l = node_label(node);
-    (l.width, l.height.max(LABEL_HEIGHT))
+    (l.width, l.height.max(node.font.block_height(1)))
 }
 
 /// Where a node's label group goes. It is offset up by half the label block's
@@ -1984,8 +1948,10 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
     let (tw, th) = label_box(node);
     let (w, h) = (node.width, node.height);
     let top = -th / 2.0;
-    // Shapes that place the label also subtract where its box starts (1px down).
-    let at = top - 1.0;
+    // Shapes that place the label also subtract where its box starts (1px down
+    // for the default font).
+    let start = node.font.box_top();
+    let at = top - start;
     let sep = match node.shape {
         NodeShape::BraceLeft
         | NodeShape::BraceRight
@@ -2011,12 +1977,12 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
         NodeShape::LinedDocument => (w / 1.1 * 0.025, at - h / 1.25 / 16.0),
         NodeShape::TaggedDocument => (0.0, at - h / 1.25 / 16.0),
         NodeShape::Documents => (-10.0, at + 10.0 - (h - 20.0) / 19.0),
-        NodeShape::Triangle => (0.0, h / 2.0 - th - 14.0),
-        NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 8.5),
+        NodeShape::Triangle => (0.0, h / 2.0 - th - 15.0 + start),
+        NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 7.5 + start),
         NodeShape::WindowPane => (5.0, at + 5.0),
         NodeShape::StackedRect => (-5.0, at + 5.0),
         NodeShape::LinedProcess => (4.0, at),
-        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 14.0),
+        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 15.0 - start),
         NodeShape::Odd => (h / 8.0, at),
         _ if tw == 0.0 => (0.0, 0.0),
         _ => (0.0, top),
@@ -2749,7 +2715,7 @@ fn clip_end(points: &mut [(f64, f64)], inset: f64) {
 
 /// Emit the edge label. mermaid's structure differs for labelled vs unlabelled
 /// edges (see the comments below), so we mirror both exactly.
-fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], font: Font) {
     let eid = edge_id(edge, nodes);
     match &edge.label {
         Some(label) => {
@@ -2757,13 +2723,15 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
             // centre > g.label[data-id] (offset up half a line) > g >
             //           (sized rect.background + text).
             let (lx, ly) = edge.label_pos.unwrap_or((0.0, 0.0));
-            let (bg_w, bg_h) = crate::layout::edge_label_size(label, edge.markdown);
+            let (bg_w, bg_h) = crate::layout::edge_label_size(label, edge.markdown, font);
+            // The text's box plus 2px all round: -1 for the default font.
+            let bg_y = font.box_top() - 2.0;
             let _ = write!(
                 s,
                 r#"<g class="edgeLabel" transform="translate({}, {})"><g class="label" data-id="{eid}" transform="translate(0, {})"><g>"#,
                 round(lx),
                 round(ly),
-                round(-bg_h / 2.0 + 1.0), // -10.5 for a single 23px line
+                round(-bg_h / 2.0 - bg_y), // -10.5 for a single 23px line
             );
             // A linkStyle `color:` paints the label: the background rect carries
             // `color:X !important`, the text `fill:X !important` (render_text maps
@@ -2775,13 +2743,14 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
                 .unwrap_or_default();
             let _ = write!(
                 s,
-                r#"<rect class="background"{} x="{}" y="-1" width="{}" height="{}"/>"#,
+                r#"<rect class="background"{} x="{}" y="{}" width="{}" height="{}"/>"#,
                 style_attr(&label_style),
                 round(-bg_w / 2.0),
+                round(bg_y),
                 round(bg_w),
                 round(bg_h),
             );
-            let label = crate::layout::edge_label(label, edge.markdown);
+            let label = crate::layout::edge_label(label, edge.markdown, font);
             render_label(s, &label, true, &label_style);
             s.push_str("</g></g></g>");
         }
@@ -2815,11 +2784,7 @@ fn render_label(s: &mut String, label: &Label, anchor: bool, style: &str) {
     };
     // On the SVG <text>, mermaid applies label styles with `color:` as `fill:`.
     let st = style_attr(&style.replace("color:", "fill:"));
-    let _ = write!(
-        s,
-        r#"<text y="{y}"{ta}{st}>"#,
-        y = round(-LABEL_HEIGHT / 2.0 - 0.6),
-    );
+    let _ = write!(s, r#"<text y="-10.1"{ta}{st}>"#);
     for (i, words) in label.lines.iter().enumerate() {
         // Unrounded, as mermaid prints it (row 4 is `4.300000000000001em`).
         let y = i as f64 * 1.1 - 0.1;
@@ -3347,6 +3312,100 @@ mod tests {
             format!("{}{}", &s[..a], &s[b..])
         };
         assert_eq!(strip(&default), strip(&dark));
+    }
+
+    #[test]
+    fn theme_variables_repaint_flowchart_sequence_and_gantt() {
+        for (body, variable, rule) in [
+            (
+                "flowchart TD\n A --> B",
+                "mainBkg",
+                ".node polygon,#my-svg .node path{fill:#123456;",
+            ),
+            (
+                "sequenceDiagram\n A->>B: hi",
+                "actorBkg",
+                ".actor{stroke:hsl(",
+            ),
+            (
+                "gantt\n dateFormat YYYY-MM-DD\n Job :2024-01-01, 1d",
+                "taskBkgColor",
+                "fill:#123456;stroke:",
+            ),
+        ] {
+            let plain = render_to_svg(body).unwrap();
+            assert!(!plain.contains("#123456"));
+            let directive = format!(
+                "%%{{init: {{\"theme\": \"base\", \"themeVariables\": {{\"{variable}\": \"#123456\"}}}}}}%%\n{body}"
+            );
+            let frontmatter = format!(
+                "---\nconfig:\n  theme: base\n  themeVariables:\n    {variable}: '#123456'\n---\n{body}"
+            );
+            let svg = render_to_svg(&directive).unwrap();
+            assert!(svg.contains("#123456") && svg.contains(rule), "{body}");
+            assert_eq!(svg, render_to_svg(&frontmatter).unwrap());
+        }
+    }
+
+    #[test]
+    fn init_directive_selects_the_theme() {
+        for body in [
+            "flowchart TD\n A --> B",
+            "sequenceDiagram\n A->>B: hi",
+            "classDiagram\n class A",
+            "stateDiagram-v2\n A --> B",
+            "gitGraph\n commit",
+            "erDiagram\n A ||--o{ B : has",
+        ] {
+            let directive = format!("%%{{init: {{\"theme\": \"forest\"}}}}%%\n{body}");
+            let frontmatter = format!("---\nconfig:\n  theme: forest\n---\n{body}");
+            let svg = render_to_svg(&directive).unwrap();
+            assert_eq!(svg, render_to_svg(&frontmatter).unwrap(), "{body}");
+            assert_ne!(svg, render_to_svg(body).unwrap(), "{body}");
+            // …and wins over the caller's default.
+            let dark = RenderOptions {
+                theme: Some(Theme::Dark),
+                ..Default::default()
+            };
+            assert_eq!(svg, render_to_svg_with(&directive, &dark).unwrap());
+        }
+    }
+
+    #[test]
+    fn theme_variables_lie_over_the_theme_option() {
+        // Nothing names a theme, so the overrides change only themselves.
+        let src =
+            "%%{init: {\"themeVariables\": {\"mainBkg\": \"#123456\"}}}%%\nflowchart TD\n A --> B";
+        let dark = RenderOptions {
+            theme: Some(Theme::Dark),
+            ..Default::default()
+        };
+        let svg = render_to_svg_with(src, &dark).unwrap();
+        assert!(svg.contains("fill:#123456;stroke:#ccc;"));
+    }
+
+    #[test]
+    fn theme_font_sizes_flowchart_nodes() {
+        let node = |vars: &str| {
+            let src = format!(
+                "%%{{init: {{\"theme\": \"base\", \"themeVariables\": {{{vars}}}}}}}%%\nflowchart TD\n A[Start here]"
+            );
+            let svg = render_to_svg(&src).unwrap();
+            let rect = &svg[svg.find("label-container").unwrap()..];
+            let attr = |name: &str| -> f64 {
+                let v = &rect[rect.find(&format!(" {name}=\"")).unwrap() + name.len() + 3..];
+                v[..v.find('"').unwrap()].parse().unwrap()
+            };
+            (attr("width"), attr("height"))
+        };
+        // Sizes the oracle gives the same node.
+        let close = |(w, h): (f64, f64), (rw, rh): (f64, f64)| {
+            assert!((w - rw).abs() < 0.1 && h == rh, "{w}x{h}, not {rw}x{rh}");
+        };
+        close(node(""), (140.23, 49.0));
+        close(node("\"fontSize\": \"24px\""), (180.36, 58.0));
+        close(node("\"fontFamily\": \"Open Sans\""), (134.1, 52.0));
+        close(node("\"fontFamily\": \"monospace\""), (156.34, 49.0));
     }
 
     #[test]

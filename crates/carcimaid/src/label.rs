@@ -6,34 +6,35 @@
 //! SVG label shows HTML tags as text, each as a word of its own; only `<br>`
 //! means anything.
 
-use crate::layout::er::{self, Font, Label, Word, WordType};
+use crate::layout::er::{self, Label, Word, WordType};
+use crate::text::Font;
 
 /// mermaid's `wrappingWidth`, the width node and edge labels wrap at.
 pub const WRAP: f64 = crate::text::WRAP_WIDTH;
 
 /// A label wrapped at `width`, measured with its rows starting at x = 0.
-pub fn label(text: &str, markdown: bool, width: f64) -> Label {
-    label_of_clean(&decode_escapes(&sanitize(text)), markdown, width)
+pub fn label(text: &str, markdown: bool, width: f64, font: Font) -> Label {
+    label_of_clean(&decode_escapes(&sanitize(text)), markdown, width, font)
 }
 
 /// [`label`], once `text` is sanitized and its escapes are decoded.
-fn label_of_clean(text: &str, markdown: bool, width: f64) -> Label {
+fn label_of_clean(text: &str, markdown: bool, width: f64, font: Font) -> Label {
     let lines = if markdown {
         er::markdown_lines(text)
     } else {
         plain_lines(text)
     };
-    er::label_of(lines, width, Font::default(), decode_angles)
+    er::label_of(lines, width, font.into(), decode_angles)
 }
 
 /// Like [`label`], for text drawn with `text-anchor: middle`: `left` and
 /// `width` are those of the centred rows.
-pub fn centered(text: &str, markdown: bool, width: f64) -> Label {
-    center(label(text, markdown, width))
+pub fn centered(text: &str, markdown: bool, width: f64, font: Font) -> Label {
+    center(label(text, markdown, width, font), font)
 }
 
-fn center(mut l: Label) -> Label {
-    let (lo, hi) = er::centered_extent(&l, Font::default());
+fn center(mut l: Label, font: Font) -> Label {
+    let (lo, hi) = er::centered_extent(&l, font.into());
     l.left = lo;
     l.width = ((hi - lo) * 64.0).ceil() / 64.0;
     l
@@ -41,9 +42,9 @@ fn center(mut l: Label) -> Label {
 
 /// A node's label (centred). mermaid sanitizes these again once the escapes
 /// are decoded.
-pub fn node(text: &str, markdown: bool) -> Label {
+pub fn node(text: &str, markdown: bool, font: Font) -> Label {
     let text = sanitize(&decode_escapes(&sanitize(text)));
-    center(label_of_clean(&text, markdown, WRAP))
+    center(label_of_clean(&text, markdown, WRAP, font), font)
 }
 
 /// mermaid's `nonMarkdownToLines`: rows end at newlines, literal `\n`s
@@ -422,14 +423,14 @@ mod tests {
     }
 
     fn plain(text: &str) -> Vec<Vec<String>> {
-        rows(&label(text, false, f64::INFINITY))
+        rows(&label(text, false, f64::INFINITY, Font::default()))
     }
 
     #[test]
     fn plain_labels_break_and_split_like_mermaid() {
         assert_eq!(plain(r"one\ntwo<BR>three"), [["one"], ["two"], ["three"]]);
         // Blank rows are kept, but only count between two others.
-        let l = label("a<br><br>b<br>", false, WRAP);
+        let l = label("a<br><br>b<br>", false, WRAP, Font::default());
         assert_eq!(
             l.lines.iter().map(Vec::len).collect::<Vec<_>>(),
             [1, 0, 1, 0]
@@ -469,14 +470,25 @@ mod tests {
     #[test]
     fn escapes_do_not_become_markup() {
         assert_eq!(plain("#lt;b#gt;x &lt;T&gt;"), [["<b>x", "<T>"]]);
-        assert_eq!(rows(&node("#lt;br#gt;", false)), [["<br>"]]);
+        assert_eq!(
+            rows(&node("#lt;br#gt;", false, Font::default())),
+            [["<br>"]]
+        );
         // mermaid shows any other escape's HTML form.
-        assert_eq!(rows(&node("#35;1 #quot;", false)), [["&#35;1", "&quot;"]]);
+        assert_eq!(
+            rows(&node("#35;1 #quot;", false, Font::default())),
+            [["&#35;1", "&quot;"]]
+        );
     }
 
     #[test]
     fn markdown_labels_style_their_words() {
-        let l = label("**bold** and *it*<br>\\n __x__", true, WRAP);
+        let l = label(
+            "**bold** and *it*<br>\\n __x__",
+            true,
+            WRAP,
+            Font::default(),
+        );
         let tys: Vec<Vec<WordType>> = l
             .lines
             .iter()

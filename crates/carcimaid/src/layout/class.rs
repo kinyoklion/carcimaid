@@ -281,7 +281,7 @@ fn row_label(text: &str, bold: bool) -> super::er::Label {
 
 /// A note's label: markdown.
 pub fn note_label(text: &str) -> super::er::Label {
-    crate::label::label(text, true, NOTE_WRAP)
+    crate::label::label(text, true, NOTE_WRAP, Default::default())
 }
 
 /// Lay out a class diagram.
@@ -465,7 +465,9 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         &chart,
         &sizes,
         &super::SizedLayout {
-            label_size: &super::edge_label_size,
+            label_size: &|l: &str, markdown| {
+                super::edge_label_size(l, markdown, Default::default())
+            },
             extracted_shift: &|_| (super::MARGIN - NAMESPACE_PADDING, 0.0),
             extracted_size: &|_, w, h| (w, h),
             // mermaid adds every namespace (empty ones are plain nodes) ahead
@@ -488,7 +490,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
     }
     for e in &laid.edges {
         if let (Some(l), Some((x, y))) = (&e.label, e.dagre_label_pos) {
-            let (w, h) = super::edge_label_size(l, true);
+            let (w, h) = super::edge_label_size(l, true, Default::default());
             extra.push((x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0));
         }
     }
