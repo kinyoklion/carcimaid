@@ -405,7 +405,7 @@ impl ClassDraw<'_> {
                     s,
                     r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
                 );
-                render_no_label(s, true);
+                render_no_label(s, true, "");
                 s.push_str("</g></g>");
             }
         }
@@ -612,7 +612,7 @@ impl ClassDraw<'_> {
             }
             _ => node.id.clone(),
         };
-        render_label(s, &crate::label::node(&label, false), false, "");
+        render_label(s, &crate::label::node(&label, false, ""), false, "");
         s.push_str("</g></g></g>");
     }
 
@@ -639,7 +639,7 @@ impl ClassDraw<'_> {
             r#"<g class="label" style="" transform="translate(0, {})"><g>"#,
             round(-TEXT_HEIGHT / 2.0)
         );
-        render_label(s, &crate::label::node(&it.label, false), false, "");
+        render_label(s, &crate::label::node(&it.label, false, ""), false, "");
         s.push_str("</g></g></g>");
     }
 }

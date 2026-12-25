@@ -140,7 +140,8 @@ Early but real: all 23 diagram types render.
 - **Flowchart** (most mature): parser covers directions, the v11 shape catalog
   (`@{shape: …}`, including the rough.js hand-drawn `look` via `roughr`), icon and
   image nodes, edge chains/styles/labels/ids (with their curves and animations), markdown strings, `A & B` groups, subgraphs with per-subgraph direction,
-  `style`/`classDef`/`class`/`:::`/`linkStyle`, `click` links and tooltips, and YAML frontmatter config
+  `style`/`classDef`/`class`/`:::`/`linkStyle` (font sizes resize the node, and arrowheads take
+  the edge's colour), `click` links and tooltips, and YAML frontmatter config
   (`nodeSpacing`/`rankSpacing`, themes). Layout runs the real dagre algorithm
   (via the `dagre` crate) with mermaid's parameters and measures text with the
   same font the oracle resolves to (DejaVu Sans), so node coordinates, edge
