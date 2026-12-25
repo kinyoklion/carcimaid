@@ -1,0 +1,17 @@
+flowchart TD
+  A[Start] e1@--> B{Choice}
+  B yes@-- "Yes" --> C(Go) no@==>|No| D
+  B dot@-.-> E & F
+  A & B both@--> G
+  A e1@--> D
+  C x1@x--x E
+  C o1@ --o F
+  E --> G
+  L_E_G_0@{ animation: slow }
+  e1@{ animate: true }
+  dot@{ animate: false }
+  class yes,no hot
+  class no thin
+  classDef hot stroke:red,color:blue
+  classDef thin stroke-width:1px,font-weight:bold
+  linkStyle 1 stroke:green

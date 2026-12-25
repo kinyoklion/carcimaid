@@ -456,7 +456,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             classes: Vec::new(),
             styles: Vec::new(),
             subgraph_ref: None,
-            click: Default::default(),
+            ..Default::default()
         })
         .collect();
     let sizes: Vec<(f64, f64)> = boxes.iter().map(|b| (b.width, b.height)).collect();
@@ -484,7 +484,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
-            id: None,
+            ..Default::default()
         };
         let re = ReqEdge {
             id,

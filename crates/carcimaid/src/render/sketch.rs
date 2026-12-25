@@ -7,7 +7,7 @@
 //! the layout, and draws the parts (edges, cluster boxes) it has to measure.
 
 use super::{
-    curve_basis, cylinder_cut, emit_sketch_line, hand_drawn_colors, offset_line_by, outline,
+    asset, curve, cylinder_cut, emit_sketch_line, hand_drawn_colors, offset_line_by, outline,
     render_shape, rough_options, rounded_rect_path, ARROW_INSET,
 };
 use crate::ir::{ArrowType, Look, NodeShape, Palette};
@@ -22,16 +22,19 @@ const EMPTY: Bounds = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
 /// The seed the hand-drawn look is drawn with (`handDrawnSeed`).
 const SEED: i32 = 1;
 
-fn union(a: Bounds, b: Bounds) -> Bounds {
+pub(super) fn union(a: Bounds, b: Bounds) -> Bounds {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
 }
 
-fn shifted(b: Bounds, dx: f64, dy: f64) -> Bounds {
+pub(super) fn shifted(b: Bounds, dx: f64, dy: f64) -> Bounds {
     (b.0 + dx, b.1 + dy, b.2 + dx, b.3 + dy)
 }
 
 /// A node's size and bounds once sketched, relative to its centre.
 pub(crate) fn measure(node: &PlacedNode, look: Look, pal: &Palette) -> Sketch {
+    if let Some(a) = &node.asset {
+        return asset::measure(node, a, look.roughness(), pal);
+    }
     let nominal = (
         -node.width / 2.0,
         -node.height / 2.0,
@@ -109,7 +112,7 @@ fn translation(transform: &str) -> (f64, f64) {
 
 /// `getBBox` of a path that rough.js wrote (absolute `M`, `L` and `C`): the
 /// tight bounds of what it draws.
-fn path_bounds(d: &str) -> Option<Bounds> {
+pub(super) fn path_bounds(d: &str) -> Option<Bounds> {
     let mut bounds: Option<Bounds> = None;
     let mut pen = (0.0, 0.0);
     let mut numbers = Vec::with_capacity(6);
@@ -220,7 +223,7 @@ pub(crate) fn edge_path(edge: &PlacedEdge, route: &[(f64, f64)]) -> String {
     // Of the flowchart's markers, mermaid only makes room for the arrowhead.
     let room = |arrow| (arrow == ArrowType::Point).then_some(ARROW_INSET);
     let points = offset_line_by(route, room(edge.arrow_start), room(edge.arrow_end));
-    line(&curve_basis(&points))
+    line(&curve::path(edge.curve, &points))
 }
 
 /// The top and bottom edges of a hand-drawn data store, along the bounds of the
@@ -244,6 +247,9 @@ pub(super) fn data_store_edges(s: &mut String, node: &PlacedNode, roughness: f64
 /// `p` crosses its outline. The outline is the shape's own, placed in the corner
 /// of the sketch's box.
 pub(super) fn intersect(node: &PlacedNode, p: (f64, f64)) -> (f64, f64) {
+    if let Some(a) = &node.asset {
+        return asset::intersect(node, a, p);
+    }
     let c = (node.cx, node.cy);
     let (w, h) = node.layout_size();
     let circle = |r: f64| intersect_ellipse(c, r, r, p);

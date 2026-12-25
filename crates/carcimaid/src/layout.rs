@@ -18,6 +18,7 @@ use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
 pub mod architecture;
+pub(crate) mod asset;
 pub mod block;
 pub mod c4;
 pub mod class;
@@ -165,6 +166,8 @@ pub struct PlacedNode {
     pub classes: Vec<String>,
     /// Link and tooltip from `click` statements.
     pub click: crate::ir::NodeClick,
+    /// The icon or image drawn instead of the shape.
+    pub asset: Option<Box<crate::ir::Asset>>,
 }
 
 impl PlacedCluster {
@@ -197,9 +200,8 @@ pub struct Sketch {
 pub struct PlacedEdge {
     pub from: usize,
     pub to: usize,
-    /// The edge's id: `L_<from>_<to>_<n>`, or that of a self-loop's part.
-    /// mermaid numbers the first edge between two nodes 0 and each repeat
-    /// `existing + 1` (so 0, 2, 3, …).
+    /// The edge's id: its own, [`Flowchart::default_edge_id`], or that of a
+    /// self-loop's part.
     pub id: String,
     /// When an endpoint names a subgraph (`X --> Y`), the edge attaches to that
     /// cluster rather than a node; `from`/`to` are then meaningless. dagre has
@@ -229,9 +231,10 @@ pub struct PlacedEdge {
     /// Edge stroke colour (from `linkStyle`), which selects a colour-matched
     /// arrow marker. `None` for the default marker.
     pub stroke: Option<String>,
-    /// Edge label colour (the last `color:` in the effective linkStyle), painting
-    /// the label rect (`color:X !important`) and text (`fill:X !important`).
-    pub label_color: Option<String>,
+    /// Inline `style` for the edge label (color/font), or empty.
+    pub label_style: String,
+    pub curve: crate::ir::Curve,
+    pub animation: Option<crate::ir::EdgeAnimation>,
     /// The enclosing extracted subgraph (render scope), or `None` for the root.
     pub home: Option<usize>,
     /// Index of the source edge in the input graph's edge list.
@@ -955,7 +958,7 @@ pub(crate) fn split_self_loops(chart: &Flowchart) -> (Flowchart, Vec<(usize, Opt
                     classes: Vec::new(),
                     styles: Vec::new(),
                     subgraph_ref: None,
-                    click: Default::default(),
+                    ..Default::default()
                 });
             }
             let point = out.nodes.len() - 2;
@@ -1121,7 +1124,7 @@ fn prepare(chart: &Flowchart) -> Prepared {
                     subgraph: None,
                     classes: Vec::new(),
                     styles: Vec::new(),
-                    click: Default::default(),
+                    ..Default::default()
                 });
                 chart.nodes.len() - 1
             })
@@ -1254,12 +1257,13 @@ fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
     chart
         .nodes
         .iter()
-        .map(|n| {
-            node_size(
+        .map(|n| match &n.asset {
+            Some(asset) => asset::AssetBox::new(asset, &n.label, n.markdown).outer(),
+            None => node_size(
                 &crate::label::node(&n.label, n.markdown),
                 n.shape,
                 chart.direction,
-            )
+            ),
         })
         .collect()
 }
@@ -1601,6 +1605,7 @@ fn placed_node(
         label_style: st.label,
         classes: n.classes.clone(),
         click: n.click.clone(),
+        asset: n.asset.clone(),
     }
 }
 
@@ -1641,14 +1646,7 @@ fn edge_id(chart: &Flowchart, i: usize) -> String {
     if let Some(id) = &e.id {
         return id.clone();
     }
-    let ids = |e: &Edge| (&chart.nodes[e.from].id, &chart.nodes[e.to].id);
-    let (from, to) = ids(e);
-    let repeats = chart.edges[..i]
-        .iter()
-        .filter(|o| ids(o) == (from, to))
-        .count();
-    let n = if repeats == 0 { 0 } else { repeats + 1 };
-    format!("L_{from}_{to}_{n}")
+    chart.default_edge_id(e.from, e.to, &chart.edges[..i])
 }
 
 /// A [`PlacedEdge`] for chart edge `i` routed through `points`, with its
@@ -1672,14 +1670,20 @@ fn placed_edge(
         decls.extend(e.link_style.iter().cloned());
         decls.push("fill:none".into());
     }
-    let stroke = decls
+    let mut stroke = decls
         .iter()
         .rev()
         .find_map(|d| d.strip_prefix("stroke:").map(|v| v.trim().to_string()));
-    let label_color = decls
-        .iter()
-        .rev()
-        .find_map(|d| d.strip_prefix("color:").map(|v| v.trim().to_string()));
+    let label_style = crate::style::resolve(&chart.class_defs, &e.classes, &decls, false).label;
+    // Classes given to the edge's id style its label, and come before the
+    // linkStyle on its path. But a hand-drawn path does not get them.
+    if chart.look == Look::Classic {
+        let defs = e.classes.iter().filter_map(|c| chart.class_defs.get(c));
+        let class_decls: Vec<String> = defs.flatten().cloned().collect();
+        let class_stroke = class_decls.iter().find_map(|d| d.strip_prefix("stroke:"));
+        stroke = class_stroke.map(|v| v.trim().to_string()).or(stroke);
+        decls.splice(0..0, class_decls);
+    }
     let style = decls.join(";");
     PlacedEdge {
         index: i,
@@ -1699,7 +1703,9 @@ fn placed_edge(
         dagre_label_pos: None,
         style,
         stroke,
-        label_color,
+        label_style,
+        curve: e.curve,
+        animation: e.animation,
         home,
     }
 }

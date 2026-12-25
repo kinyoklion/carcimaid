@@ -373,7 +373,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: None,
-        click: Default::default(),
+        ..Default::default()
     };
     for &i in &empty {
         let ns = &d.namespaces[i];
@@ -423,7 +423,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         arrow_end: crate::ir::ArrowType::None,
         link_style: Vec::new(),
         min_len: 1,
-        id: None,
+        ..Default::default()
     };
     for (i, n) in d.notes.iter().enumerate() {
         let Some(class) = &n.class else { continue };

@@ -42,8 +42,13 @@ fn center(mut l: Label) -> Label {
 /// A node's label (centred). mermaid sanitizes these again once the escapes
 /// are decoded.
 pub fn node(text: &str, markdown: bool) -> Label {
+    node_within(text, markdown, WRAP)
+}
+
+/// [`node`], for a node whose label wraps at `width`.
+pub fn node_within(text: &str, markdown: bool, width: f64) -> Label {
     let text = sanitize(&decode_escapes(&sanitize(text)));
-    center(label_of_clean(&text, markdown, WRAP))
+    center(label_of_clean(&text, markdown, width))
 }
 
 /// mermaid's `nonMarkdownToLines`: rows end at newlines, literal `\n`s

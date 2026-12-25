@@ -138,8 +138,8 @@ Early but real: all 23 diagram types render.
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
   in each `corpus/<type>/mermaid/SOURCES.tsv`), plus a few hand-written seeds.
 - **Flowchart** (most mature): parser covers directions, the v11 shape catalog
-  (`@{shape: …}`, including the rough.js hand-drawn `look` via `roughr`), edge
-  chains/styles/labels, markdown strings, `A & B` groups, subgraphs with per-subgraph direction,
+  (`@{shape: …}`, including the rough.js hand-drawn `look` via `roughr`), icon and
+  image nodes, edge chains/styles/labels/ids (with their curves and animations), markdown strings, `A & B` groups, subgraphs with per-subgraph direction,
   `style`/`classDef`/`class`/`:::`/`linkStyle`, `click` links and tooltips, and YAML frontmatter config
   (`nodeSpacing`/`rankSpacing`, themes). Layout runs the real dagre algorithm
   (via the `dagre` crate) with mermaid's parameters and measures text with the
