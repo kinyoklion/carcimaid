@@ -150,22 +150,33 @@ fn close_subgraph(
 impl Closed {
     /// Put every node and subgraph in its subgraph, and the subgraphs in the
     /// order they were closed. A subgraph's id among another's members nests it
-    /// there, wherever its own block is.
+    /// there, wherever its own block is. Blocks with the same id are one
+    /// subgraph, titled by the first to close.
     fn assign_members(self, chart: &mut Flowchart) {
-        let mut at = vec![0; self.order.len()];
-        for (new, &old) in self.order.iter().enumerate() {
-            at[old] = new;
+        let mut blocks: Vec<Option<Subgraph>> = std::mem::take(&mut chart.subgraphs)
+            .into_iter()
+            .map(Some)
+            .collect();
+        // Which subgraph each block became.
+        let mut at = vec![0; blocks.len()];
+        let mut by_id: HashMap<String, usize> = HashMap::new();
+        for &old in &self.order {
+            let Some(block) = blocks[old].take() else {
+                continue;
+            };
+            let next = chart.subgraphs.len();
+            at[old] = *by_id.entry(block.id.clone()).or_insert(next);
+            if at[old] == next {
+                chart.subgraphs.push(block);
+            } else {
+                let first = &mut chart.subgraphs[at[old]];
+                first.classes.extend(block.classes);
+                first.styles.extend(block.styles);
+            }
         }
         let owner = |id: &str| self.owner.get(id).map(|&s| at[s]);
         for n in &mut chart.nodes {
             n.subgraph = owner(&n.id);
-        }
-        let mut subgraphs: Vec<Option<Subgraph>> = std::mem::take(&mut chart.subgraphs)
-            .into_iter()
-            .map(Some)
-            .collect();
-        for &old in &self.order {
-            chart.subgraphs.extend(subgraphs[old].take());
         }
         for sg in &mut chart.subgraphs {
             sg.parent = None;
@@ -1364,6 +1375,24 @@ mod tests {
         // Nested by its block, and by its id alone.
         assert_eq!(chart.subgraphs[0].parent, sg("subGraph1"));
         assert_eq!(chart.subgraphs[3].parent, sg("out"));
+    }
+
+    #[test]
+    fn subgraphs_with_one_id_are_one() {
+        let chart = parse(
+            "flowchart TB\n subgraph A[One]\n x\n subgraph A[Two]\n y\n end\n end\n \
+             subgraph B\n A\n end\n subgraph A\n B\n end",
+        )
+        .unwrap();
+        let ids: Vec<&str> = chart.subgraphs.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B"]);
+        assert_eq!(chart.subgraphs[0].title, "Two");
+        for id in ["x", "y"] {
+            assert_eq!(chart.nodes[chart.node_index(id).unwrap()].subgraph, Some(0));
+        }
+        // They contain each other, so only one of them can be nested.
+        let parents = chart.subgraphs.iter().filter(|s| s.parent.is_some());
+        assert_eq!(parents.count(), 1);
     }
 
     #[test]

@@ -1007,6 +1007,26 @@ struct Prepared {
     order: class::Replay,
 }
 
+/// The separately laid out subgraphs that stand for `from` and `to` in the
+/// innermost layout scope that has both, where that is not the node itself.
+fn shared_scope_ends(
+    chart: &Flowchart,
+    ext: &[bool],
+    from: usize,
+    to: usize,
+) -> (Option<usize>, Option<usize>) {
+    // The scopes around a node, innermost first (without the root).
+    let scopes = |n: usize| {
+        std::iter::successors(endpoint_home(chart, ext, n), |&s| home_sg(chart, ext, s))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (scopes(from), scopes(to));
+    let shared = a.iter().rev().zip(b.iter().rev());
+    let shared = shared.take_while(|(x, y)| x == y).count();
+    let end = |scopes: &[usize]| scopes.iter().rev().nth(shared).copied();
+    (end(&a), end(&b))
+}
+
 /// Replay what mermaid does to a flowchart's graph before laying it out.
 fn prepare(chart: &Flowchart) -> Prepared {
     use graphlib::{adjust, GraphEdge};
@@ -1089,7 +1109,7 @@ fn prepare(chart: &Flowchart) -> Prepared {
     }
     let (mut edges, mut cuts) = (Vec::new(), Vec::new());
     for (i, e) in adjusted.edges {
-        let mut end = |id: &str| {
+        let mut end = |chart: &mut Flowchart, id: &str| {
             *node_at.entry(id.to_string()).or_insert_with(|| {
                 // A subgraph no edge named until now.
                 chart.nodes.push(Node {
@@ -1106,7 +1126,19 @@ fn prepare(chart: &Flowchart) -> Prepared {
                 chart.nodes.len() - 1
             })
         };
-        let (from, to) = (end(&e.v), end(&e.w));
+        let (mut from, mut to) = (end(&mut chart, &e.v), end(&mut chart, &e.w));
+        // Re-pointing can leave an end inside a subgraph that is laid out
+        // separately from the other end (mermaid then fails). No layout has both,
+        // so attach the edge to that subgraph instead.
+        let (outer_from, outer_to) = shared_scope_ends(&chart, &extracted, from, to);
+        if let Some(s) = outer_from {
+            let id = chart.subgraphs[s].id.clone();
+            from = end(&mut chart, &id);
+        }
+        if let Some(s) = outer_to {
+            let id = chart.subgraphs[s].id.clone();
+            to = end(&mut chart, &id);
+        }
         edges.push(Edge {
             from,
             to,
@@ -1872,6 +1904,12 @@ mod tests {
             "subgraph A\n x --> y\n A --> x",
             // An edge between a subgraph and one inside it.
             "subgraph A\n subgraph B\n x\n end\n end\n A --> B\n B --> A\n A --> x",
+            // One inside another with its id, directly or not.
+            "subgraph A\n subgraph A\n x --> y\n end\n end",
+            "subgraph A[One]\n subgraph A[Two]\n x\n end\n end\n A --> x",
+            "subgraph A\n x\n end\n subgraph A\n A --> y\n end",
+            "subgraph A\n x\n end\n subgraph B\n A --> y\n end\n subgraph A\n B\n end",
+            "subgraph A\n subgraph B\n subgraph A\n x\n end\n end\n end\n B --> A",
         ] {
             for layout in ["dagre", "elk"] {
                 for look in ["classic", "handDrawn"] {
@@ -1881,6 +1919,33 @@ mod tests {
                     assert!(!svg.contains("NaN") && !svg.contains("inf"), "{src}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn edges_into_separate_subgraphs_are_kept() {
+        for src in [
+            // corpus/flowchart/mermaid/flowchart-v2_084.mmd: `bsub` is re-pointed
+            // into `esub`, which nothing else connects to.
+            "a\n subgraph bsub\n subgraph dsub\n da\n end\n subgraph esub\n subgraph gsub\n \
+             ga\n end\n end\n end\n bsub --> a\n da --> a",
+            "a\n subgraph b\n subgraph c\n x\n end\n subgraph d\n y\n end\n end\n \
+             a --> b\n b --> a\n x --> a\n b --> b",
+        ] {
+            let source = format!("flowchart TB\n {src}");
+            let Diagram::Flowchart(chart) = parser::parse(&source).unwrap() else {
+                unreachable!()
+            };
+            let mut want: Vec<String> = split_self_loops(&chart)
+                .0
+                .edges
+                .into_iter()
+                .filter_map(|e| e.id)
+                .collect();
+            let mut got: Vec<String> = flowchart(&source).edges.into_iter().map(|e| e.id).collect();
+            want.sort();
+            got.sort();
+            assert_eq!(got, want, "{src}");
         }
     }
 }

@@ -527,6 +527,7 @@ flowchart/shapes	0
 flowchart/simple-chain	0
 flowchart/subgraph-edges	0
 flowchart/subgraph-nesting	0
+flowchart/subgraph-same-id	0
 gantt/compact-config	0
 gantt/durations	0
 gantt/mermaid/demo-gantt_000	0

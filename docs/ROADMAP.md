@@ -25,7 +25,7 @@ ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 224 | 190 |
+| flowchart | 225 | 191 |
 | sequence  | 156 | 22 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
@@ -48,7 +48,7 @@ ones). All 23 types are implemented:
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
-| **total compared** | 1413 | **1093** |
+| **total compared** | 1437 | **1207** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
