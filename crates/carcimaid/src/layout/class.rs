@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use crate::ir::{
     ClassDiagram, ClassNode, Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, Subgraph,
 };
-use crate::layout::LaidOutFlowchart;
+use crate::layout::graphlib::js_key_order;
+use crate::layout::{LaidOutFlowchart, LoopPart};
 
 /// mermaid's `classBox` padding (`config.class.padding ?? 12`) and the gap
 /// between its compartments.
@@ -46,6 +47,8 @@ pub struct LaidOutClass {
     pub kinds: HashMap<String, NodeKind>,
     /// What each layout edge (by [`crate::layout::PlacedEdge::index`]) stands for.
     pub edge_kinds: Vec<EdgeKind>,
+    /// Which part of a self-relation each layout edge is, if it is one.
+    pub loop_parts: Vec<Option<LoopPart>>,
     /// Box geometry per class (indexed like `diagram.classes`).
     pub boxes: Vec<ClassBox>,
 }
@@ -420,6 +423,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         arrow_end: crate::ir::ArrowType::None,
         link_style: Vec::new(),
         min_len: 1,
+        id: None,
     };
     for (i, n) in d.notes.iter().enumerate() {
         let Some(class) = &n.class else { continue };
@@ -442,7 +446,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         }
     }
 
-    let mut chart = Flowchart {
+    let chart = Flowchart {
         direction: d.direction,
         look: d.look,
         theme: d.theme,
@@ -454,6 +458,11 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         acc_descr: d.acc_descr.clone(),
         ..Default::default()
     };
+    let (mut chart, origin) = super::split_self_loops(&chart);
+    let edge_kinds = origin.iter().map(|&(i, _)| edge_kinds[i]).collect();
+    let loop_parts = origin.into_iter().map(|(_, part)| part).collect();
+    let loop_points = chart.nodes.len() - sizes.len();
+    sizes.extend(vec![(0.1, 0.1); loop_points]);
     // Replay mermaid's cluster extraction: it fixes each namespace's layout
     // direction and the DOM order of nodes within each scope.
     let extracted = super::compute_extracted(&chart);
@@ -520,6 +529,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
         diagram: d.clone(),
         kinds,
         edge_kinds,
+        loop_parts,
         boxes,
         dom_rank,
     }
@@ -576,7 +586,7 @@ pub(crate) fn replay_extraction(
     mut g: MiniGraph,
     chart: &Flowchart,
     extracted: &[bool],
-    own_dir: Option<&dyn Fn(usize) -> Direction>,
+    own_dir: Option<&dyn Fn(usize) -> Option<Direction>>,
 ) -> Replay {
     let sg_key = |s: usize| namespace_key(&chart.subgraphs[s].id);
     // Every cluster's descendants, from the original graph.
@@ -637,7 +647,7 @@ struct Extraction<'a> {
     descendants: &'a HashMap<String, Vec<String>>,
     /// An extracted cluster's own layout direction, when it has one (state
     /// diagrams); otherwise it runs across its parent's.
-    own_dir: Option<&'a dyn Fn(usize) -> Direction>,
+    own_dir: Option<&'a dyn Fn(usize) -> Option<Direction>>,
     /// Node / namespace key → insertion rank within its scope.
     rank: HashMap<String, usize>,
     /// Node / namespace key → position in its scope graph's `nodes()`.
@@ -655,8 +665,8 @@ fn extract(g: &mut MiniGraph, owner: Option<&str>, ctx: &mut Extraction) {
         if !ctx.extracted[s] || g.children(&v).is_empty() {
             continue;
         }
-        let dir = match ctx.own_dir {
-            Some(f) => f(s),
+        let dir = match ctx.own_dir.and_then(|f| f(s)) {
+            Some(dir) => dir,
             None if matches!(g.dir, Direction::TopBottom) => Direction::LeftRight,
             None => Direction::TopBottom,
         };
@@ -792,24 +802,7 @@ impl MiniGraph {
     /// read as array indices (`"1"`, `"20"`) come first in numeric order,
     /// then the rest in insertion order.
     fn nodes(&self) -> Vec<String> {
-        let index = |v: &str| -> Option<u32> {
-            let k = v.strip_prefix('\u{1}').unwrap_or(v);
-            let digits = !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit());
-            if digits && (k == "0" || !k.starts_with('0')) {
-                k.parse::<u32>().ok().filter(|&n| n != u32::MAX)
-            } else {
-                None
-            }
-        };
-        let mut ints: Vec<(u32, &String)> = self
-            .order
-            .iter()
-            .filter_map(|v| index(v).map(|n| (n, v)))
-            .collect();
-        ints.sort_by_key(|&(n, _)| n);
-        let mut out: Vec<String> = ints.into_iter().map(|(_, v)| v.clone()).collect();
-        out.extend(self.order.iter().filter(|v| index(v).is_none()).cloned());
-        out
+        js_key_order(&self.order, |v| v.strip_prefix('\u{1}').unwrap_or(v))
     }
 
     fn has(&self, v: &str) -> bool {
@@ -823,7 +816,8 @@ impl MiniGraph {
     }
 
     fn children(&self, v: &str) -> Vec<String> {
-        self.children.get(v).cloned().unwrap_or_default()
+        let children = self.children.get(v).map_or(&[][..], Vec::as_slice);
+        js_key_order(children, |v| v.strip_prefix('\u{1}').unwrap_or(v))
     }
 
     pub(crate) fn set_parent(&mut self, v: &str, p: &str) {

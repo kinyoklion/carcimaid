@@ -484,6 +484,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
+            id: None,
         };
         let re = ReqEdge {
             id,

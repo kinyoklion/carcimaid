@@ -504,6 +504,8 @@ pub struct Subgraph {
 /// The outline shape of a flowchart node, selected by mermaid's bracket syntax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NodeShape {
+    /// One of the two hidden points mermaid routes a self-loop through.
+    LoopPoint,
     /// `A[text]` — rectangle. The default when an id appears bare.
     #[default]
     Rectangle,
@@ -692,6 +694,8 @@ pub struct Edge {
     /// of dashes/dots: `-->` is 1, `--->` is 2, `---->` is 3, etc. Extra
     /// dashes make an edge span more ranks, stretching the layout.
     pub min_len: usize,
+    /// The edge's id when drawn, if not the usual `L_<from>_<to>_<n>`.
+    pub id: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -137,7 +137,7 @@ pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
     for n in &chart.nodes {
         match le.boxes.get(&n.id) {
             Some(b) => entity(&mut s, le, n, b, &pal),
-            None => loop_point(&mut s, n),
+            None => super::render_loop_point(&mut s, &n.id, (n.cx, n.cy)),
         }
     }
     s.push_str("</g></g></g>");
@@ -258,22 +258,6 @@ fn edge_label(s: &mut String, le: &LaidOutEr, e: &PlacedEdge) {
     );
     text(s, l, true, "", "");
     s.push_str("</g></g></g>");
-}
-
-/// A self-loop waypoint (mermaid's `labelRect`).
-fn loop_point(s: &mut String, n: &PlacedNode) {
-    let _ = write!(
-        s,
-        concat!(
-            r#"<g class="label edgeLabel" id="{}" transform="translate({}, {})">"#,
-            r#"<rect width="0.1" height="0.1"/><g class="label" style="" transform="translate(0, 0)">"#,
-            r#"<rect/><g><rect class="background" style="stroke: none"/><text y="-10.1" style="">"#,
-            r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"/></text></g></g></g>"#,
-        ),
-        escape(&n.id),
-        round(n.cx),
-        round(n.cy),
-    );
 }
 
 fn entity(s: &mut String, le: &LaidOutEr, n: &PlacedNode, b: &EntityBox, pal: &Palette) {

@@ -15,6 +15,7 @@ use crate::ir::{
     Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, StateDiagram, StateShape, Subgraph,
 };
 use crate::layout::class::{namespace_key, replay_extraction, MiniGraph, TEXT_HEIGHT};
+use crate::layout::graphlib::{adjust, cut_path, GraphEdge};
 use crate::layout::{LaidOutFlowchart, Member};
 
 /// Extra height of each further text line (1.1em at 16px).
@@ -190,198 +191,6 @@ fn node_size(n: &crate::ir::StateNode, dir: Direction) -> (f64, f64) {
     }
 }
 
-/// mermaid-graphlib's view of the diagram's graph, enough to replay
-/// `adjustClustersAndEdges`.
-struct Graph<'a> {
-    d: &'a StateDiagram,
-    children: HashMap<&'a str, Vec<&'a str>>,
-    parent: HashMap<&'a str, &'a str>,
-    /// Edges as (id, v, w), in graphlib order.
-    edges: Vec<(String, String, String)>,
-}
-
-impl<'a> Graph<'a> {
-    fn children(&self, v: &str) -> &[&'a str] {
-        self.children.get(v).map(Vec::as_slice).unwrap_or(&[])
-    }
-
-    /// `findCommonEdges(graph, id1, id2)`.
-    fn common_edges(&self, id1: &str, id2: &str) -> usize {
-        let e1: Vec<(&str, &str)> = self
-            .edges
-            .iter()
-            .filter(|(_, v, w)| v == id1 || w == id1)
-            .map(|(_, v, w)| {
-                (
-                    if v == id1 { id2 } else { v.as_str() },
-                    if w == id1 { id1 } else { w.as_str() },
-                )
-            })
-            .collect();
-        let e2: Vec<(&str, &str)> = self
-            .edges
-            .iter()
-            .filter(|(_, v, w)| v == id2 || w == id2)
-            .map(|(_, v, w)| (v.as_str(), w.as_str()))
-            .collect();
-        e1.iter().filter(|a| e2.contains(a)).count()
-    }
-
-    /// `findNonClusterChild`.
-    fn non_cluster_child(&self, id: &'a str, cluster: &str) -> Option<&'a str> {
-        let children = self.children(id);
-        if children.is_empty() {
-            return Some(id);
-        }
-        let mut reserve = None;
-        for &child in children {
-            let found = self.non_cluster_child(child, cluster);
-            if let Some(f) = found {
-                if self.common_edges(cluster, f) > 0 {
-                    reserve = Some(f);
-                } else {
-                    return Some(f);
-                }
-            }
-        }
-        reserve
-    }
-
-    fn descendants(&self, id: &str, out: &mut Vec<&'a str>) {
-        for &c in self.children(id) {
-            out.push(c);
-            self.descendants(c, out);
-        }
-    }
-}
-
-/// An edge after `adjustClustersAndEdges`: (diagram edge index, v, w,
-/// from-cluster, to-cluster).
-type AdjEdge = (usize, String, String, Option<String>, Option<String>);
-
-/// What `adjustClustersAndEdges` decides.
-struct Adjusted {
-    /// The clusters (nodes with children), in graph order.
-    clusters: Vec<String>,
-    /// Whether each cluster is laid out on its own.
-    extracted: Vec<bool>,
-    /// The edges in their final graphlib order: (diagram edge index, v, w,
-    /// from-cluster, to-cluster).
-    edges: Vec<AdjEdge>,
-}
-
-fn adjust(
-    d: &StateDiagram,
-    preset: &HashMap<String, (Option<String>, Option<String>)>,
-) -> Adjusted {
-    let mut g = Graph {
-        d,
-        children: HashMap::new(),
-        parent: HashMap::new(),
-        edges: Vec::new(),
-    };
-    for n in &d.nodes {
-        if let Some(p) = &n.parent {
-            g.parent.insert(n.id.as_str(), p.as_str());
-            g.children
-                .entry(p.as_str())
-                .or_default()
-                .push(n.id.as_str());
-        }
-    }
-    for e in &d.edges {
-        if e.start != e.end {
-            g.edges.push((e.id.clone(), e.start.clone(), e.end.clone()));
-        }
-    }
-    let clusters: Vec<&str> =
-        g.d.nodes
-            .iter()
-            .map(|n| n.id.as_str())
-            .filter(|id| !g.children(id).is_empty())
-            .collect();
-    let mut descendants: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut anchor: HashMap<&str, Option<&str>> = HashMap::new();
-    for &c in &clusters {
-        let mut out = Vec::new();
-        g.descendants(c, &mut out);
-        descendants.insert(c, out);
-        anchor.insert(c, g.non_cluster_child(c, c));
-    }
-    let mut external: HashMap<&str, bool> = clusters.iter().map(|&c| (c, false)).collect();
-    for &c in &clusters {
-        let desc = &descendants[c];
-        for (_, v, w) in &g.edges {
-            let d1 = desc.iter().any(|x| x == v);
-            let d2 = desc.iter().any(|x| x == w);
-            if d1 != d2 {
-                external.insert(c, true);
-            }
-        }
-    }
-    for &c in &clusters {
-        let Some(child) = anchor[c] else { continue };
-        if let Some(&p) = g.parent.get(child) {
-            if p != c && external.get(p) == Some(&false) {
-                anchor.insert(c, Some(p));
-            }
-        }
-    }
-    // Edges touching a cluster are re-pointed at its anchor (when it has
-    // external connections) and moved to the end of the edge list.
-    let index_of: HashMap<&str, usize> = d
-        .edges
-        .iter()
-        .enumerate()
-        .map(|(i, e)| (e.id.as_str(), i))
-        .collect();
-    let mut edges: Vec<AdjEdge> = g
-        .edges
-        .iter()
-        .map(|(id, v, w)| {
-            let (fc, tc) = preset.get(id).cloned().unwrap_or_default();
-            (index_of[id.as_str()], v.clone(), w.clone(), fc, tc)
-        })
-        .collect();
-    let snapshot = edges.clone();
-    for e in snapshot {
-        let (v0, w0) = (e.1.clone(), e.2.clone());
-        if !external.contains_key(v0.as_str()) && !external.contains_key(w0.as_str()) {
-            continue;
-        }
-        let anchor_of = |id: &str| -> String {
-            match external.get(id) {
-                Some(true) => anchor.get(id).copied().flatten().unwrap_or(id).to_string(),
-                _ => id.to_string(),
-            }
-        };
-        let v = anchor_of(&v0);
-        let w = anchor_of(&w0);
-        let pos = edges.iter().position(|x| x.0 == e.0).unwrap();
-        let mut moved = edges.remove(pos);
-        if v != v0 {
-            if let Some(&p) = g.parent.get(v.as_str()) {
-                external.insert(p, true);
-            }
-            moved.3 = Some(v0.clone());
-        }
-        if w != w0 {
-            if let Some(&p) = g.parent.get(w.as_str()) {
-                external.insert(p, true);
-            }
-            moved.4 = Some(w0.clone());
-        }
-        moved.1 = v;
-        moved.2 = w;
-        edges.push(moved);
-    }
-    Adjusted {
-        extracted: clusters.iter().map(|c| !external[c]).collect(),
-        clusters: clusters.iter().map(|c| c.to_string()).collect(),
-        edges,
-    }
-}
-
 /// Split each self-transition the way mermaid's dagre wrapper does: two
 /// invisible waypoints `<s>---<s>---1` / `---2` (siblings of the state) and
 /// three edges through them, `<s>-cyclic-special-1`, `-mid` (carrying the
@@ -462,7 +271,25 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         .enumerate()
         .map(|(i, n)| (n.id.clone(), i))
         .collect();
-    let adj = adjust(d, &preset);
+    let graph_nodes: Vec<(&str, Option<&str>)> = d
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.parent.as_deref()))
+        .collect();
+    let graph_edges: Vec<GraphEdge> = d
+        .edges
+        .iter()
+        .map(|e| {
+            let (from_cluster, to_cluster) = preset.get(&e.id).cloned().unwrap_or_default();
+            GraphEdge {
+                v: e.start.clone(),
+                w: e.end.clone(),
+                from_cluster,
+                to_cluster,
+            }
+        })
+        .collect();
+    let adj = adjust(&graph_nodes, &graph_edges);
     let sg_of: HashMap<&str, usize> = adj
         .clusters
         .iter()
@@ -528,7 +355,8 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         nodes.push(node(id, subgraphs[s].parent, Some(s)));
         nodes.len() - 1
     };
-    for (i, v, w, fc, tc) in &adj.edges {
+    for (i, e) in &adj.edges {
+        let (v, w, fc, tc) = (&e.v, &e.w, &e.from_cluster, &e.to_cluster);
         let from = endpoint(v, &mut nodes);
         let to = endpoint(w, &mut nodes);
         let e = &d.edges[*i];
@@ -542,6 +370,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
+            id: None,
         });
         edge_of.push(*i);
         cut.push((fc.clone(), tc.clone()));
@@ -578,10 +407,10 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             g.set_parent(&key(&n.id), &key(p));
         }
     }
-    for (_, v, w, _, _) in &adj.edges {
-        g.set_edge(&key(v), &key(w));
+    for (_, e) in &adj.edges {
+        g.set_edge(&key(&e.v), &key(&e.w));
     }
-    let own_dir = |s: usize| chart.subgraphs[s].direction.unwrap_or_default();
+    let own_dir = |s: usize| Some(chart.subgraphs[s].direction.unwrap_or_default());
     let replay = replay_extraction(g, &chart, &adj.extracted, Some(&own_dir));
 
     // The direction of the scope each node is laid out in.
@@ -895,85 +724,6 @@ fn intersect_line(
         (num + offset) / denom
     };
     Some((x, y))
-}
-
-/// mermaid `cutPathAtIntersect`: the route up to where it enters the
-/// cluster box `(cx, cy, w, h)`.
-fn cut_path(points: &[(f64, f64)], b: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
-    let (cx, cy, w, h) = b;
-    let outside = |p: (f64, f64)| (p.0 - cx).abs() >= w / 2.0 || (p.1 - cy).abs() >= h / 2.0;
-    let mut out: Vec<(f64, f64)> = Vec::new();
-    let Some(&first) = points.first() else {
-        return out;
-    };
-    let mut last_out = first;
-    let mut inside = false;
-    for &p in points {
-        if !outside(p) && !inside {
-            let q = intersection(b, last_out, p);
-            if !out.iter().any(|e| e.0 == q.0 && e.1 == q.1) {
-                out.push(q);
-            }
-            inside = true;
-        } else {
-            last_out = p;
-            if !inside {
-                out.push(p);
-            }
-        }
-    }
-    out
-}
-
-/// mermaid's `intersection` (edges.js): where the segment from `outside`
-/// to `inside` crosses the box.
-fn intersection(b: (f64, f64, f64, f64), o: (f64, f64), i: (f64, f64)) -> (f64, f64) {
-    let (x, y, w, h) = (b.0, b.1, b.2 / 2.0, b.3 / 2.0);
-    let q_ = (o.1 - i.1).abs();
-    let r_ = (o.0 - i.0).abs();
-    if (y - o.1).abs() * w > (x - o.0).abs() * h {
-        let q = if i.1 < o.1 { o.1 - h - y } else { y - h - o.1 };
-        let r = r_ * q / q_;
-        let mut res = (
-            if i.0 < o.0 { i.0 + r } else { i.0 - r_ + r },
-            if i.1 < o.1 {
-                i.1 + q_ - q
-            } else {
-                i.1 - q_ + q
-            },
-        );
-        if r == 0.0 {
-            res = o;
-        }
-        if r_ == 0.0 {
-            res.0 = o.0;
-        }
-        if q_ == 0.0 {
-            res.1 = o.1;
-        }
-        res
-    } else {
-        let r = if i.0 < o.0 { o.0 - w - x } else { x - w - o.0 };
-        let q = q_ * r / r_;
-        let mut res = (
-            if i.0 < o.0 {
-                i.0 + r_ - r
-            } else {
-                i.0 - r_ + r
-            },
-            if i.1 < o.1 { i.1 + q } else { i.1 - q },
-        );
-        if r == 0.0 {
-            res = o;
-        }
-        if r_ == 0.0 {
-            res.0 = o.0;
-        }
-        if q_ == 0.0 {
-            res.1 = o.1;
-        }
-        res
-    }
 }
 
 #[cfg(test)]

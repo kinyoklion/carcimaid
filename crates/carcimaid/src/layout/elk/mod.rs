@@ -645,6 +645,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         acc_title: chart.acc_title.clone(),
         acc_descr: chart.acc_descr.clone(),
         scope_offsets: vec![(0.0, 0.0); chart.subgraphs.len()],
+        member_rank: HashMap::new(),
         engine: LayoutEngine::Elk,
     }
 }
