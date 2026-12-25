@@ -526,6 +526,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
             lead_nodes: 0,
             extracted: None,
             order: None,
+            sketched_cluster: None,
         },
     );
 

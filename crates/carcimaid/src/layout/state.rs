@@ -643,6 +643,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             lead_nodes: 0,
             extracted: Some(ext),
             order: Some(&rank_of),
+            sketched_cluster: None,
         },
     );
 
@@ -771,7 +772,7 @@ fn intersect(n: &super::PlacedNode, shape: Option<StateShape>, p: (f64, f64)) ->
                 (0.0, -s / 2.0),
                 (-s / 2.0, 0.0),
             ];
-            intersect_polygon(n, &pts, p)
+            intersect_polygon((n.cx, n.cy), n.width, n.height, &pts, p)
         }
         _ => intersect_rect((n.cx, n.cy), n.width, n.height, p),
     }
@@ -799,7 +800,7 @@ pub(crate) fn intersect_rect(c: (f64, f64), w: f64, h: f64, p: (f64, f64)) -> (f
 }
 
 /// mermaid `intersectEllipse`.
-fn intersect_ellipse(c: (f64, f64), rx: f64, ry: f64, p: (f64, f64)) -> (f64, f64) {
+pub(crate) fn intersect_ellipse(c: (f64, f64), rx: f64, ry: f64, p: (f64, f64)) -> (f64, f64) {
     let (px, py) = (c.0 - p.0, c.1 - p.1);
     let det = (rx * rx * py * py + ry * ry * px * px).sqrt();
     if det == 0.0 {
@@ -817,26 +818,28 @@ fn intersect_ellipse(c: (f64, f64), rx: f64, ry: f64, p: (f64, f64)) -> (f64, f6
 }
 
 /// mermaid `intersectPolygon`.
-fn intersect_polygon(n: &super::PlacedNode, poly: &[(f64, f64)], p: (f64, f64)) -> (f64, f64) {
+pub(crate) fn intersect_polygon(
+    c: (f64, f64),
+    w: f64,
+    h: f64,
+    poly: &[(f64, f64)],
+    p: (f64, f64),
+) -> (f64, f64) {
     let min_x = poly.iter().map(|q| q.0).fold(f64::INFINITY, f64::min);
     let min_y = poly.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
-    let left = n.cx - n.width / 2.0 - min_x;
-    let top = n.cy - n.height / 2.0 - min_y;
+    let left = c.0 - w / 2.0 - min_x;
+    let top = c.1 - h / 2.0 - min_y;
     let mut hits = Vec::new();
     for i in 0..poly.len() {
         let p1 = poly[i];
         let p2 = poly[(i + 1) % poly.len()];
-        if let Some(h) = intersect_line(
-            (n.cx, n.cy),
-            p,
-            (left + p1.0, top + p1.1),
-            (left + p2.0, top + p2.1),
-        ) {
+        if let Some(h) = intersect_line(c, p, (left + p1.0, top + p1.1), (left + p2.0, top + p2.1))
+        {
             hits.push(h);
         }
     }
     if hits.is_empty() {
-        return (n.cx, n.cy);
+        return c;
     }
     let dist = |q: &(f64, f64)| ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt();
     hits.sort_by(|a, b| {

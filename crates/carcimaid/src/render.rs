@@ -57,6 +57,7 @@ mod requirement;
 mod sankey;
 mod seq_defs;
 mod sequence;
+pub(crate) mod sketch;
 mod state;
 mod timeline;
 mod treemap;
@@ -221,15 +222,19 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
     }
     // Colour-matched point-arrow markers for stroke-coloured edges (unique
     // (side, colour), first-seen order) — mermaid appends these after g.root.
-    let mut seen: Vec<(&str, &str)> = Vec::new();
+    let mut seen: Vec<(&str, String)> = Vec::new();
     for e in &chart.edges {
         let Some(c) = e.stroke.as_deref() else {
             continue;
         };
+        let c = match chart.look {
+            crate::ir::Look::Classic => c.to_string(),
+            crate::ir::Look::HandDrawn => sketched_marker_color(c),
+        };
         for (side, kind) in [("Start", e.arrow_start), ("End", e.arrow_end)] {
-            if kind == crate::ir::ArrowType::Point && !seen.contains(&(side, c)) {
-                seen.push((side, c));
-                s.push_str(&markers::colored_point(ID, side, c));
+            if kind == crate::ir::ArrowType::Point && !seen.contains(&(side, c.clone())) {
+                s.push_str(&markers::colored_point(ID, side, &c));
+                seen.push((side, c.clone()));
             }
         }
     }
@@ -367,6 +372,8 @@ fn style_block(pal: &Palette) -> String {
             // inline `style=` (classDef colours) still wins, so styled nodes keep
             // their fill.
             "SVGID .node rect,SVGID .node circle,SVGID .node ellipse,SVGID .node polygon,SVGID .node path{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
+            // A text block has no box of its own.
+            "SVGID rect.text{{fill:none;stroke-width:0;}}",
             "SVGID .node.clickable{{cursor:pointer;}}",
             "SVGID .label-container{{fill:{nbkg};stroke:{nborder};stroke-width:1px;}}",
             "SVGID .cluster rect{{fill:{cbkg};stroke:{cborder};stroke-width:1px;}}",
@@ -438,7 +445,7 @@ impl ScopeDraw for FlowDraw<'_> {
         render_cluster(s, cluster, dom_id, self.roughness, self.pal, true);
     }
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
-        render_edge_path(s, edge, nodes);
+        render_edge_path(s, edge, nodes, self.roughness);
     }
     fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]) {
         for edge in edges {
@@ -566,7 +573,7 @@ fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, p
     s.push_str("</g>");
     s.push_str(r#"<g class="edges edgePaths">"#);
     for edge in &chart.edges {
-        render_elk_edge_path(s, edge, &chart.nodes);
+        render_elk_edge_path(s, edge, &chart.nodes, roughness);
     }
     s.push_str("</g>");
     s.push_str(r#"<g class="edgeLabels">"#);
@@ -581,14 +588,14 @@ fn render_elk_groups(s: &mut String, chart: &LaidOutFlowchart, roughness: f64, p
 
 /// An ELK edge: the (already clipped) orthogonal route, pulled back at the
 /// arrowheads and drawn with mermaid's `rounded` corners.
-fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
+fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], roughness: f64) {
     let pts = crate::layout::elk::marker_offsets(&edge.points, edge.arrow_start, edge.arrow_end);
     let d = crate::layout::elk::rounded_path(&pts, false);
-    let marker = format!(
-        "{}{}",
-        marker_ref("Start", edge.arrow_start, edge.stroke.as_deref()),
-        marker_ref("End", edge.arrow_end, edge.stroke.as_deref()),
-    );
+    if is_hand_drawn(roughness) {
+        emit_sketched_edge(s, edge, nodes, &sketch::line(&d));
+        return;
+    }
+    let marker = edge_markers(edge, edge.stroke.as_deref());
     let style = if edge.style.is_empty() {
         ";".to_string()
     } else {
@@ -622,27 +629,24 @@ fn render_cluster(
     let x = cluster.cx - cluster.width / 2.0;
     let y = cluster.cy - cluster.height / 2.0;
     let label_cls = if is_hand_drawn(roughness) {
-        // Hand-drawn cluster: a rough rectangle (hachure fill + sketch outline)
-        // through roughr, mirroring the node pattern. Theme cluster colours are
-        // baked as presentation attributes; the subgraph's own `style` (fill /
-        // stroke / stroke-width) rides along as an `!important` inline override,
-        // exactly as mermaid emits it. The group carries no transform — the
-        // rough paths are already in absolute (diagram) coordinates.
+        // Theme cluster colours are baked as presentation attributes; the
+        // subgraph's own `style` rides along as an `!important` inline override,
+        // exactly as mermaid emits it. The group carries no transform: the rough
+        // paths are already in the scope's coordinates.
         let _ = write!(
             s,
             r#"<g class="cluster{} " id="{}" data-look="handDrawn"><g>"#,
             class_suffix(&cluster.classes),
             dom_id,
         );
-        let o = rough_options(roughness, pal);
-        let drawable = roughr::Generator::new().rectangle(x, y, cluster.width, cluster.height, &o);
-        // Fill hachure: theme clusterBkg, with the subgraph `fill` (if any)
-        // overriding via `stroke:` (a hachure fill paints as a stroke). mermaid
-        // draws these lines at a fixed weight of 3.
+        let drawable = sketch::cluster((x, y), cluster.width, cluster.height, roughness, pal);
+        // A hachure fill paints as a stroke, so mermaid renames the subgraph's
+        // `fill`. It draws these lines at a fixed weight of 3.
         let fill_style = match css_value(&cluster.shape_style, "fill") {
-            Some(f) => format!(r#"stroke:{} !important"#, f),
+            Some(f) => format!("stroke:{f} !important"),
             None => String::new(),
         };
+        let (_, _, sw, dash) = hand_drawn_colors(&cluster.shape_style, pal);
         let _ = write!(
             s,
             r#"<path d="{}" stroke="{}" stroke-width="3" fill="none" stroke-dasharray="0 0" style="{}"/>"#,
@@ -650,18 +654,12 @@ fn render_cluster(
             pal.cluster_bkg,
             escape(&fill_style),
         );
-        // Outline: theme clusterBorder, width from the subgraph `stroke-width`
-        // (default 1.3); the subgraph `style` minus its `fill` rides along.
-        let sw = css_value(&cluster.shape_style, "stroke-width")
-            .map(|w| w.trim_end_matches("px").trim().to_string())
-            .unwrap_or_else(|| "1.3".to_string());
         let _ = write!(
             s,
-            r#"<path d="{}" stroke="{}" stroke-width="{}" fill="none" stroke-dasharray="0 0" style="{}"/>"#,
+            r#"<path d="{}" stroke="{}" stroke-width="{sw}" fill="none" stroke-dasharray="{dash}" style="{}"/>"#,
             drawable.stroke_path(None),
             pal.cluster_border,
-            sw,
-            escape(&style_without_fill(&cluster.shape_style)),
+            escape(&border_style(&cluster.shape_style)),
         );
         s.push_str("</g>");
         "cluster-label "
@@ -708,17 +706,14 @@ fn single_line(text: &str) -> Vec<Vec<String>> {
     }
 }
 
-/// A `;`-separated style declaration string with any `fill:` declaration
-/// dropped (used for a hand-drawn cluster's outline, whose fill rides on the
-/// separate hachure path instead).
-fn style_without_fill(style: &str) -> String {
+/// The declarations of a `;`-separated style that concern the stroke (mermaid's
+/// `borderStyles`), for a hand-drawn cluster's outline.
+fn border_style(style: &str) -> String {
     style
         .split(';')
-        .filter(|decl| !decl.trim().is_empty())
         .filter(|decl| {
             decl.split_once(':')
-                .map(|(k, _)| k.trim() != "fill")
-                .unwrap_or(true)
+                .is_some_and(|(k, _)| k.contains("stroke"))
         })
         .collect::<Vec<_>>()
         .join(";")
@@ -728,7 +723,11 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     // The hand-drawn look uses mermaid's rough-node group (`rough-node default`,
     // `data-look="handDrawn"`); the classic look uses the flat `node default`
     // group. mermaid emits a trailing space after `default` for rough nodes.
-    let (classes, look) = if roughness > 0.0 {
+    // The state circles are plain nodes in either look.
+    let state = matches!(node.shape, NodeShape::SmallCircle | NodeShape::FramedCircle);
+    let (classes, look) = if is_hand_drawn(roughness) && state {
+        ("node default".to_string(), "handDrawn")
+    } else if is_hand_drawn(roughness) {
         (
             format!("rough-node default {} ", node.classes.join(" ")),
             "handDrawn",
@@ -776,33 +775,35 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
 fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette) {
     render_shape(s, node, roughness, pal);
     // Icon shapes (fork/join, the state start/stop/junction circles, the crossed
-    // circle, hourglass, lightning bolt) are fixed-size glyphs that mermaid draws
+    // circle, lightning bolt) are fixed-size glyphs that mermaid draws
     // with *no* label: their handlers set `node.label = ""` and never call
     // `labelHelper`, so the node group has no `g.label` child at all. Emit the
     // shape and stop, matching the oracle DOM.
     if is_labelless(node.shape) {
         return;
     }
-    // g.label is offset up by half the label block height so the (possibly
-    // multi-line) text is vertically centred, matching mermaid.
-    let n = crate::text::wrap_label(&node.label, crate::text::WRAP_WIDTH, 16.0)
-        .len()
-        .max(1);
-    let block_h = LABEL_HEIGHT + (n as f64 - 1.0) * LINE_SPACING;
+    let (label_x, sep, label_y) = label_shift(node);
     // Label styles (color/font) sit on the g.label; the <text> gets them with
     // `color:` rewritten to `fill:` (see render_text), matching mermaid.
     let _ = write!(
         s,
-        r#"<g class="label"{} transform="translate(0, {})"><g>"#,
+        r#"<g class="label"{} transform="translate({}{sep}{})"><g>"#,
         style_attr(&node.label_style),
-        round(-block_h / 2.0),
+        round(label_x),
+        round(label_y),
     );
     // mermaid's label also carries a bare `<rect/>` placeholder and a
     // dimensionless `<rect class="background">`. Neither draws anything and
     // SVG consumers (e.g. usvg) warn about width-less rects, so both are
     // omitted (the compliance diff drops them from the oracle side too).
-    render_text(s, Some(&node.label), false, &node.label_style);
+    // An hourglass keeps its label group, but empty.
+    let label = (node.shape != NodeShape::Hourglass).then_some(node.label.as_str());
+    render_text(s, label, false, &node.label_style);
     s.push_str("</g></g>");
+    // A hand-drawn data store's top and bottom edges follow its label.
+    if node.shape == NodeShape::DataStore && is_hand_drawn(roughness) {
+        sketch::data_store_edges(s, node, roughness, pal);
+    }
 }
 
 /// The ` style="…"` attribute for an inline style, or empty when unstyled.
@@ -831,17 +832,29 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
     // Per-node hand-drawn colours (classDef/`style` fill/stroke, or theme
     // defaults). Baked into the rough paths for the hand-drawn look.
     let (hd_fill, hd_stroke, hd_sw, hd_dash) = hand_drawn_colors(&node.shape_style, pal);
+    let colors = (&*hd_fill, &*hd_stroke, &*hd_sw, &*hd_dash);
+    let hd = is_hand_drawn(roughness);
+    let gen = roughr::Generator::new();
+    let o = rough_options(roughness, pal);
+    // The options for a detail that is filled solid in either look.
+    let mut solid = o.clone();
+    solid.fill_style = "solid".to_string();
+    let emit = |s: &mut String, drawable: &roughr::Drawable, evenodd: bool| {
+        emit_look_drawable(s, drawable, evenodd, &st, roughness, colors);
+    };
+    // The shapes mermaid sketches from a list of points, in both looks.
+    let trace = |s: &mut String| {
+        emit(s, &gen.path(&path_from_points(&outline(node)), &o), false);
+    };
     match node.shape {
-        NodeShape::Rectangle | NodeShape::DataStore if is_hand_drawn(roughness) => {
-            let o = rough_options(roughness, pal);
-            let drawable =
-                roughr::Generator::new().rectangle(-hw, -hh, node.width, node.height, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container"{}>"#,
-                hd_style(&node.shape_style)
-            );
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+        NodeShape::Rectangle | NodeShape::DataStore if hd => {
+            let drawable = gen.rectangle(-hw, -hh, node.width, node.height, &o);
+            let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
+            if node.shape == NodeShape::DataStore {
+                emit_sketch_fill(s, &drawable, &hd_fill);
+            } else {
+                emit(s, &drawable, false);
+            }
             s.push_str("</g>");
         }
         NodeShape::Rectangle | NodeShape::DataStore => {
@@ -871,31 +884,29 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         // the classic look), so the oracle DOM is a
         // `<g class="basic label-container outer-path">` holding the fill +
         // stroke paths. Only the rounded rectangle stays a `<rect>`.
-        NodeShape::Stadium => {
-            let d = stadium_path(node.width, node.height);
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&d, &o);
-            s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
+        //
+        // The other shapes here are drawn the same way, around their own points.
+        NodeShape::Stadium
+        | NodeShape::NotchedPentagon
+        | NodeShape::Delay
+        | NodeShape::SlopedRect
+        | NodeShape::CurvedTrapezoid
+        | NodeShape::Hourglass
+        | NodeShape::Document
+        | NodeShape::Odd
+        | NodeShape::BowTieRect
+        | NodeShape::WaveRect
+        | NodeShape::Triangle
+        | NodeShape::FlippedTriangle
+        | NodeShape::LightningBolt => {
+            s.push_str(&outline_group(node));
+            trace(s);
             s.push_str("</g>");
         }
-        NodeShape::RoundedRectangle if is_hand_drawn(roughness) => {
+        NodeShape::RoundedRectangle if hd => {
             let d = rounded_rect_path(-hw, -hh, node.width, node.height, 5.0);
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&d, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container"{}>"#,
-                hd_style(&node.shape_style)
-            );
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+            let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
+            emit(s, &gen.path(&d, &o), false);
             s.push_str("</g>");
         }
         NodeShape::RoundedRectangle => {
@@ -908,15 +919,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(node.height),
             );
         }
-        NodeShape::Circle if is_hand_drawn(roughness) => {
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().circle(0.0, 0.0, node.width, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container"{}>"#,
-                hd_style(&node.shape_style)
-            );
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
+        NodeShape::Circle if hd => {
+            let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
+            emit(s, &gen.circle(0.0, 0.0, node.width, &o), false);
             s.push_str("</g>");
         }
         NodeShape::Circle => {
@@ -928,23 +933,25 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(node.width / 2.0),
             );
         }
-        NodeShape::Rhombus if is_hand_drawn(roughness) => {
-            let side = node.width;
-            let pts = [
-                [side / 2.0, 0.0],
-                [side, -side / 2.0],
-                [side / 2.0, -side],
-                [0.0, -side / 2.0],
-            ];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -side / 2.0 + 0.5,
-                side / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
+        NodeShape::Rhombus
+        | NodeShape::Hexagon
+        | NodeShape::Parallelogram
+        | NodeShape::LeanLeft
+        | NodeShape::Trapezoid
+        | NodeShape::InvTrapezoid
+        | NodeShape::NotchedRect
+            if hd =>
+        {
+            let (tx, ty) = polygon_shift(node);
+            // mermaid sets the node's own style, then the resolved one over it.
+            let style = if node.shape_style.is_empty() {
+                own_style(node)
+            } else {
+                style_attr(&node.shape_style)
+            };
+            let _ = write!(s, r#"<g transform="translate({tx}, {ty})"{style}>"#);
+            trace(s);
+            s.push_str("</g>");
         }
         NodeShape::Rhombus => {
             // mermaid `question`: a square diamond of side `side`, points laid
@@ -963,244 +970,51 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 round(side / 2.0),
             );
         }
-        NodeShape::Hexagon if is_hand_drawn(roughness) => {
-            let (w, h) = (node.width, node.height);
-            let m = h / 4.0;
-            let pts = [
-                [m, 0.0],
-                [w - m, 0.0],
-                [w, -h / 2.0],
-                [w - m, -h],
-                [m, -h],
-                [0.0, -h / 2.0],
-            ];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -w / 2.0,
-                h / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
+        // Exact `<polygon>`s (insertPolygonShape).
+        NodeShape::Hexagon
+        | NodeShape::Parallelogram
+        | NodeShape::LeanLeft
+        | NodeShape::Trapezoid
+        | NodeShape::InvTrapezoid
+        | NodeShape::NotchedRect => {
+            let (tx, ty) = polygon_shift(node);
+            emit_polygon(s, &outline(node), tx, ty, &st);
         }
-        NodeShape::Hexagon => {
-            let (w, h) = (node.width, node.height);
-            let m = h / 4.0;
-            emit_polygon(
-                s,
-                &[
-                    (m, 0.0),
-                    (w - m, 0.0),
-                    (w, -h / 2.0),
-                    (w - m, -h),
-                    (m, -h),
-                    (0.0, -h / 2.0),
-                ],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
-        }
-        NodeShape::Subroutine if is_hand_drawn(roughness) => {
-            // Outer rectangle plus two inner vertical bars (inset 8px), each a
-            // separate rough drawable — matching mermaid's handDrawn subroutine
-            // (1 hachure fill + 3 strokes).
-            let (w, h) = (node.width, node.height);
-            let inset = hw - 8.0;
-            let gen = roughr::Generator::new();
-            let o = rough_options(roughness, pal);
-            let rect = gen.rectangle(-hw, -hh, w, h, &o);
-            let left = gen.line(-inset, -hh, -inset, hh, &o);
-            let right = gen.line(inset, -hh, inset, hh, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container"{}>"#,
-                hd_style(&node.shape_style)
-            );
-            emit_hd_drawable(s, &rect, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
-            emit_drawable(s, &left, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
-            emit_drawable(s, &right, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
+        NodeShape::Subroutine if hd => {
+            // The outer rectangle, then the right and left bars (inset 8px) as
+            // siblings.
+            let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
+            let rect = gen.rectangle(-hw, -hh, node.width, node.height, &o);
+            emit(s, &rect, false);
             s.push_str("</g>");
+            for x in [hw - 8.0, 8.0 - hw] {
+                emit_sketch_line(s, &gen.line(x, -hh, x, hh, &o), colors);
+            }
         }
         NodeShape::Subroutine => {
-            let (w, h) = (node.width - 16.0, node.height); // inner width
-            emit_polygon(
-                s,
-                &[
-                    (0.0, 0.0),
-                    (w, 0.0),
-                    (w, -h),
-                    (0.0, -h),
-                    (0.0, 0.0),
-                    (-8.0, 0.0),
-                    (w + 8.0, 0.0),
-                    (w + 8.0, -h),
-                    (-8.0, -h),
-                    (-8.0, 0.0),
-                ],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
+            let (tx, ty) = polygon_shift(node);
+            emit_polygon(s, &outline(node), tx, ty, &st);
         }
-        // Slanted shapes: recover the inner width (dagre width minus the h/2
-        // overflow on each side), and lay points out around it.
-        NodeShape::Parallelogram if is_hand_drawn(roughness) => {
-            let (w, h) = (node.width - node.height, node.height);
-            let pts = [[-h / 2.0, 0.0], [w, 0.0], [w + h / 2.0, -h], [0.0, -h]];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -w / 2.0,
-                h / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
-        }
-        NodeShape::Parallelogram => {
-            let (w, h) = (node.width - node.height, node.height);
-            emit_polygon(
-                s,
-                &[(-h / 2.0, 0.0), (w, 0.0), (w + h / 2.0, -h), (0.0, -h)],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
-        }
-        NodeShape::LeanLeft if is_hand_drawn(roughness) => {
-            let (w, h) = (node.width - node.height, node.height);
-            let pts = [[0.0, 0.0], [w + h / 2.0, 0.0], [w, -h], [-h / 2.0, -h]];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -w / 2.0,
-                h / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
-        }
-        NodeShape::LeanLeft => {
-            let (w, h) = (node.width - node.height, node.height);
-            emit_polygon(
-                s,
-                &[(0.0, 0.0), (w + h / 2.0, 0.0), (w, -h), (-h / 2.0, -h)],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
-        }
-        NodeShape::Trapezoid if is_hand_drawn(roughness) => {
-            let (w, h) = (node.width - node.height, node.height);
-            let pts = [[-h / 2.0, 0.0], [w + h / 2.0, 0.0], [w, -h], [0.0, -h]];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -w / 2.0,
-                h / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
-        }
-        NodeShape::Trapezoid => {
-            let (w, h) = (node.width - node.height, node.height);
-            emit_polygon(
-                s,
-                &[(-h / 2.0, 0.0), (w + h / 2.0, 0.0), (w, -h), (0.0, -h)],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
-        }
-        NodeShape::InvTrapezoid if is_hand_drawn(roughness) => {
-            let (w, h) = (node.width - node.height, node.height);
-            let pts = [[0.0, 0.0], [w, 0.0], [w + h / 2.0, -h], [-h / 2.0, -h]];
-            emit_hd_polygon(
-                s,
-                &pts,
-                -w / 2.0,
-                h / 2.0,
-                &node.shape_style,
-                roughness,
-                pal,
-            );
-        }
-        NodeShape::InvTrapezoid => {
-            let (w, h) = (node.width - node.height, node.height);
-            emit_polygon(
-                s,
-                &[(0.0, 0.0), (w, 0.0), (w + h / 2.0, -h), (-h / 2.0, -h)],
-                -w / 2.0,
-                h / 2.0,
-                &st,
-            );
-        }
-        NodeShape::Cylinder if is_hand_drawn(roughness) => {
+        NodeShape::Cylinder if hd => {
             let w = node.width;
-            let ry = crate::layout::cylinder_ry(w);
-            let rx = w / 2.0;
-            let body_h = node.height - 2.0 * ry;
-            // Hachure FILL: the open *silhouette* (single top/bottom arcs, no
-            // closed top-ellipse sub-loop) so roughr fills the whole body as
-            // continuous diagonals instead of cramming a dense band into the
-            // cap loop.
-            let fill_d = cylinder_silhouette(ry, rx, w, body_h);
-            // Outline STROKE: the full cylinder path — the top ellipse as two
-            // consecutive arcs — so the ellipse closes at its widest points.
-            // Stroking the silhouette instead left its single back arc and the
-            // separate rim disconnected there, a visible gap in the outline.
-            let outline_d = format!(
-                "M0,{ry} a{rx},{ry} 0,0,0 {w},0 a{rx},{ry} 0,0,0 {nw},0 \
-                 l0,{body} a{rx},{ry} 0,0,0 {w},0 l0,{nbody}",
-                ry = round(ry),
-                rx = round(rx),
-                w = round(w),
-                nw = round(-w),
-                body = round(body_h),
-                nbody = round(-body_h),
+            let (rx, ry) = (w / 2.0, crate::layout::cylinder_ry(w));
+            let h = node.height - 2.0 * ry; // the body, without the caps
+            let nw = -w;
+            let outer = format!(
+                "M0,{ry} M{w},{ry} a{rx},{ry} 0,0,0 {nw},0 l0,{h} a{rx},{ry} 0,0,0 {w},0 l0,{nh}",
+                nh = -h,
             );
-            // The visible front rim arc, redrawn on top (matches mermaid's
-            // handDrawn cylinder, which emits this cap stroke separately).
-            let rim_d = format!(
-                "M{sx},{sy} a{rx},{ry} 0,0,0 {w},0",
-                sx = round(-w / 2.0),
-                sy = round(-node.height / 2.0 + ry),
-                rx = round(rx),
-                ry = round(ry),
-                w = round(w),
-            );
-            let gen = roughr::Generator::new();
-            let o = rough_options(roughness, pal);
-            let fill = gen.path(&fill_d, &o);
-            // Outline and rim are stroke-only: drop the fill so roughr doesn't
-            // compute (or let us accidentally emit) the dense cap-loop hachure.
-            let mut stroke_o = o.clone();
-            stroke_o.fill = None;
-            let outline = gen.path(&outline_d, &stroke_o);
-            let rim = gen.path(&rim_d, &stroke_o);
+            let front = format!("M{},{} a{rx},{ry} 0,0,0 {w},0", -rx, -h / 2.0);
             let _ = write!(
                 s,
-                r#"<g class="basic label-container"{} label-offset-y="{}" transform="translate({}, {})">"#,
-                hd_style(&node.shape_style),
-                round(ry),
-                round(-w / 2.0),
-                round(-node.height / 2.0),
+                r#"<g class="basic label-container"{} label-offset-y="{ry}" transform="translate({}, {})">"#,
+                own_style(node),
+                -rx,
+                -hh,
             );
-            // Hachure fill (from the silhouette) — fill path only.
-            let _ = write!(
-                s,
-                r##"<path d="{}" stroke="{}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"##,
-                fill.fill_path(None),
-                hd_fill,
-            );
-            // Outline stroke (from the full path) — closes the top ellipse.
-            emit_drawable(s, &outline, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
-            s.push_str("</g><g>");
-            emit_drawable(s, &rim, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
+            emit(s, &gen.path(&outer, &o), false);
             s.push_str("</g>");
+            emit_sketch_line(s, &gen.path(&front, &o), colors);
         }
         NodeShape::Cylinder => {
             // mermaid's `[(db)]` is a 3D cylinder path: full top ellipse (two
@@ -1229,18 +1043,27 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 ty = round(-node.height / 2.0),
             );
         }
-        // Hand-drawn start circle (stateStart): a small rough circle (r=7)
-        // rendered like any other node — node-fill hachure + border stroke.
-        // (mermaid's markup carries `fill="none"`/black paths, but its forest
-        // theme CSS overrides them with the node fill/border via `!important`;
-        // we bake the theme colours straight into the paths.) Without this the
-        // classic branch's `<circle fill:#000000>` draws a solid black disc.
-        NodeShape::SmallCircle if is_hand_drawn(roughness) => {
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().circle(0.0, 0.0, 14.0, &o);
-            s.push_str(r#"<g class="state-start" r="7" width="14" height="14">"#);
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
-            s.push_str("</g>");
+        // mermaid's `solidStateFill`: hachure and outline in the line colour.
+        NodeShape::SmallCircle if hd => {
+            let mut o = gen.default_options();
+            o.roughness = roughness;
+            o.fill = Some(pal.line_color.to_string());
+            o.hachure_angle = 120.0;
+            o.hachure_gap = 4.0;
+            o.fill_weight = 2.0;
+            o.seed = 1;
+            let circle = gen.circle(0.0, 0.0, 14.0, &o);
+            let _ = write!(
+                s,
+                concat!(
+                    r#"<g class="state-start" r="7" width="14" height="14">"#,
+                    r#"<path d="{}" stroke="{c}" stroke-width="2" fill="none"/>"#,
+                    r#"<path d="{}" stroke="{c}" stroke-width="1" fill="none"/></g>"#,
+                ),
+                circle.fill_path(None),
+                circle.stroke_path(None),
+                c = pal.line_color,
+            );
         }
         // Small start circle: fixed r=7, no label. mermaid emits width/height too.
         NodeShape::SmallCircle => {
@@ -1248,6 +1071,33 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 s,
                 r#"<circle class="state-start"{st} r="7" width="14" height="14"/>"#,
             );
+        }
+        // Two concentric rough circles, less rough than the other shapes.
+        NodeShape::DoubleCircle if hd => {
+            let _ = write!(
+                s,
+                r#"<g class="default{} "{}>"#,
+                class_suffix(&node.classes),
+                own_style(node)
+            );
+            let mut o = o.clone();
+            o.roughness = 0.2;
+            for (r, sw) in [(hw, "2.5"), (hw - 5.0, "1.5")] {
+                s.push_str("<g>");
+                let circle = gen.circle(0.0, 0.0, 2.0 * r, &o);
+                emit_drawable(
+                    s,
+                    &circle,
+                    false,
+                    "",
+                    Some(&hd_fill),
+                    &hd_stroke,
+                    sw,
+                    &hd_dash,
+                );
+                s.push_str("</g>");
+            }
+            s.push_str("</g>");
         }
         // Double circle: a `<g>` holding an outer and an inner circle (gap 5).
         NodeShape::DoubleCircle => {
@@ -1283,10 +1133,9 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 [-x, y],
                 [-x, y + off],
             ];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().polygon(&pts, &o);
+            let drawable = gen.polygon(&pts, &o);
             let _ = write!(s, r#"<g class="basic label-container outer-path">"#);
-            emit_rough_drawable(s, &drawable, true, &st, pal);
+            emit(s, &drawable, true);
             s.push_str("</g>");
         }
         // Lined/shaded process: mermaid `rc.polygon` — a rectangle plus a left
@@ -1308,10 +1157,13 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 [x, y],
                 [x, y + h],
             ];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().polygon(&pts, &o);
-            s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_rough_drawable(s, &drawable, true, &st, pal);
+            let drawable = gen.polygon(&pts, &o);
+            let _ = write!(
+                s,
+                r#"<g class="basic label-container outer-path"{}>"#,
+                style_attr(&node.style_text)
+            );
+            emit(s, &drawable, true);
             s.push_str("</g>");
         }
         // Window pane: mermaid renders it via rough.js `rc.path` with a single
@@ -1346,20 +1198,12 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 x,
                 y + h,
             );
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_d, &o);
+            let drawable = gen.path(&path_d, &o);
             let _ = write!(
                 s,
                 r#"<g transform="translate(5, 5)" class="basic label-container outer-path">"#
             );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
+            emit(s, &drawable, false);
             s.push_str("</g>");
         }
         // Stacked rectangle / multi-process: mermaid draws an outer and an inner
@@ -1368,197 +1212,32 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         // each side, so recover `w = node.width - 10`, `h = node.height - 10`.
         NodeShape::StackedRect => {
             let ro = 5.0;
-            let w = node.width - 2.0 * ro;
-            let h = node.height - 2.0 * ro;
-            let x = -w / 2.0;
-            let y = -h / 2.0;
-            let outer = [
-                [x - ro, y + ro],
-                [x - ro, y + h + ro],
-                [x + w - ro, y + h + ro],
-                [x + w - ro, y + h],
-                [x + w, y + h],
-                [x + w, y + h - ro],
-                [x + w + ro, y + h - ro],
-                [x + w + ro, y - ro],
-                [x + ro, y - ro],
-                [x + ro, y],
-                [x, y],
-                [x, y + ro],
-            ];
+            let (x, y) = (-hw + ro, -hh + ro);
             let inner = [
                 [x, y + ro],
-                [x + w - ro, y + ro],
-                [x + w - ro, y + h],
-                [x + w, y + h],
-                [x + w, y],
+                [-x - ro, y + ro],
+                [-x - ro, -y],
+                [-x, -y],
+                [-x, y],
                 [x, y],
             ];
-            let o = rough_options(roughness, pal);
-            let outer_d = roughr::Generator::new().path(&path_from_points(&outer), &o);
-            let inner_d = roughr::Generator::new().path(&path_from_points(&inner), &o);
             s.push_str(r#"<g class="basic label-container outer-path">"#);
-            if is_hand_drawn(roughness) {
-                // Hand-drawn look: each stacked rect is a separate rough
-                // drawable in its own `<g>`, emitting a hachure fill path + a
-                // sketch outline path — like every other hand-drawn shape, not
-                // the classic `mergePaths` single-path-per-rect form.
-                s.push_str("<g>");
-                emit_hd_drawable(s, &outer_d, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
-                s.push_str("</g><g>");
-                emit_hd_drawable(s, &inner_d, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
-                s.push_str("</g>");
-            } else {
-                emit_merged(s, &outer_d, &st, pal);
-                emit_merged(s, &inner_d, &st, pal);
+            for pts in [&outline(node)[..], &inner[..]] {
+                let drawable = gen.path(&path_from_points(pts), &o);
+                if hd {
+                    s.push_str("<g>");
+                    emit(s, &drawable, false);
+                    s.push_str("</g>");
+                } else {
+                    emit_merged(s, &drawable, &st, pal);
+                }
             }
-            s.push_str("</g>");
-        }
-        // Notched rectangle (card): an exact `<polygon>` (insertPolygonShape), a
-        // rect with a 12px notch cut from the top-left corner.
-        NodeShape::NotchedRect => {
-            let (w, h) = (node.width, node.height);
-            let n = 12.0;
-            let pts = [
-                (n, -h),
-                (w, -h),
-                (w, 0.0),
-                (0.0, 0.0),
-                (0.0, -h + n),
-                (n, -h),
-            ];
-            emit_polygon(s, &pts, -w / 2.0, h / 2.0, &st);
-        }
-        // Notched pentagon (loop limit): mermaid `rc.path` through 6 points.
-        NodeShape::NotchedPentagon => {
-            let (w, h) = (node.width / 2.0, node.height / 2.0);
-            let pts = [
-                [-w * 0.8, -h],
-                [w * 0.8, -h],
-                [w, -h * 0.6],
-                [w, h],
-                [-w, h],
-                [-w, -h * 0.6],
-            ];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Triangle / flipped triangle: mermaid renders these via rough.js
-        // `rc.path` (base `tw` == height); the group is translated to centre it.
-        NodeShape::Triangle | NodeShape::FlippedTriangle => {
-            let h = node.height;
-            let pts: [[f64; 2]; 3] = if matches!(node.shape, NodeShape::Triangle) {
-                [[0.0, 0.0], [h, 0.0], [h / 2.0, -h]]
-            } else {
-                [[0.0, -h], [h, -h], [h / 2.0, 0.0]]
-            };
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            let _ = write!(
-                s,
-                r#"<g transform="translate({}, {})" class="outer-path">"#,
-                round(-h / 2.0),
-                round(h / 2.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Sloped rectangle (mermaid `rc.path`). The drawn height spans 1.5·h
-        // (node.height); the shape body uses h = node.height/1.5. Note mermaid's
-        // class has a double space ("basic label-container  outer-path").
-        NodeShape::SlopedRect => {
-            let w = node.width;
-            let h = node.height / 1.5;
-            let (x, y) = (-w / 2.0, -h / 2.0);
-            let pts = [[x, y], [x, y + h], [x + w, y + h], [x + w, y - h / 2.0]];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container  outer-path" transform="translate(0, {})">"#,
-                round(h / 4.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Curved trapezoid (display): mermaid `rc.path` — trapezoid with an arced
-        // left edge (a sampled half-ellipse). Points in mermaid's [0,w]×[0,h]
-        // frame, then centred via `translate(-w/2, -h/2)`.
-        NodeShape::CurvedTrapezoid => {
-            let (w, h) = (node.width, node.height);
-            let radius = h / 2.0;
-            let rw = w - radius;
-            let tw = h / 4.0;
-            let mut pts: Vec<[f64; 2]> =
-                vec![[rw, 0.0], [tw, 0.0], [0.0, h / 2.0], [tw, h], [rw, h]];
-            pts.extend(generate_circle_points(
-                -rw,
-                -h / 2.0,
-                radius,
-                50,
-                270.0,
-                90.0,
-            ));
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate({}, {})">"#,
-                round(-w / 2.0),
-                round(-h / 2.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
             s.push_str("</g>");
         }
         // Filled junction circle (filledCircle, r=7, no label): mermaid
         // `rc.circle` (solid), both paths styled `fill: nodeBorder !important`.
-        NodeShape::FilledCircle if is_hand_drawn(roughness) => {
-            // The hand-drawn filled disc is a SOLID rough circle (node fill +
-            // outline), not a hachure sketch — mermaid does *not* apply the
-            // classic look's `fill: nodeBorder !important` override here. Force
-            // the solid fill style so a tiny disc reads as a filled dot, not a
-            // black hachure smudge.
-            let mut o = rough_options(roughness, pal);
-            o.fill_style = "solid".to_string();
-            let drawable = roughr::Generator::new().circle(0.0, 0.0, node.width, &o);
-            s.push_str("<g>");
-            emit_hd_drawable(s, &drawable, false, &hd_fill, &hd_stroke, &hd_sw, &hd_dash);
-            s.push_str("</g>");
-        }
         NodeShape::FilledCircle => {
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().circle(0.0, 0.0, node.width, &o);
+            let drawable = gen.circle(0.0, 0.0, node.width, &solid);
             s.push_str("<g>");
             let fc_style = format!(r#" style="fill: {} !important;""#, pal.node_border);
             emit_drawable(
@@ -1566,10 +1245,10 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &drawable,
                 false,
                 &fc_style,
-                Some(pal.node_bkg),
-                pal.node_border,
-                "1.3",
-                "0 0",
+                Some(&hd_fill),
+                &hd_stroke,
+                &hd_sw,
+                &hd_dash,
             );
             s.push_str("</g>");
         }
@@ -1577,28 +1256,23 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         // colour, width 2) and a filled inner `rc.circle` (fill/stroke =
         // node border). Inner is nested in its own `<g>`.
         NodeShape::FramedCircle => {
-            let o = rough_options(roughness, pal);
-            let gen = roughr::Generator::new();
-            let mut outer_o = o.clone();
-            outer_o.stroke = pal.line_color.to_string();
-            let outer = gen.circle(0.0, 0.0, node.width, &outer_o);
-            let mut inner_o = o.clone();
-            inner_o.fill = Some(pal.node_border.to_string());
-            inner_o.stroke = pal.node_border.to_string();
-            // The inner disc is a SOLID fill (node border), not a hachure
-            // sketch, in both the classic and hand-drawn looks.
-            inner_o.fill_style = "solid".to_string();
-            let inner = gen.circle(0.0, 0.0, node.width * 5.0 / 14.0, &inner_o);
-            s.push_str(r#"<g class="outer-path">"#);
+            let outer = gen.circle(0.0, 0.0, node.width, &o);
+            // The inner disc is solid in both looks.
+            let inner = gen.circle(0.0, 0.0, node.width * 5.0 / 14.0, &solid);
+            s.push_str(if hd {
+                "<g>"
+            } else {
+                r#"<g class="outer-path">"#
+            });
             emit_drawable(
                 s,
                 &outer,
                 false,
                 &st,
-                Some(pal.node_bkg),
+                Some(&hd_fill),
                 pal.line_color,
                 "2",
-                "0 0",
+                &hd_dash,
             );
             s.push_str("<g>");
             emit_drawable(
@@ -1609,7 +1283,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 Some(pal.node_border),
                 pal.node_border,
                 "2",
-                "0 0",
+                &hd_dash,
             );
             s.push_str("</g></g>");
         }
@@ -1618,8 +1292,6 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         // nested in its own `<g>`.
         NodeShape::CrossedCircle => {
             let r = node.width / 2.0;
-            let o = rough_options(roughness, pal);
-            let gen = roughr::Generator::new();
             let circle = gen.circle(0.0, 0.0, node.width, &o);
             // mermaid's createLine: two diagonals through the ±45° points.
             let a = r * (0.5_f64).sqrt();
@@ -1629,366 +1301,92 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             );
             let line = gen.path(&line_d, &o);
             s.push_str(r#"<g class="outer-path">"#);
-            emit_rough_drawable(s, &circle, false, &st, pal);
+            emit(s, &circle, false);
             s.push_str("<g>");
-            emit_rough_drawable(s, &line, false, &st, pal);
+            emit(s, &line, false);
             s.push_str("</g></g>");
-        }
-        // Odd (rect_left_inv_arrow): rectangle with a notched left edge, mermaid
-        // `rc.path`. The dagre bbox is `w + h/4` (the notch overflows left by
-        // h/4), so recover the inner width `w = node.width - h/4`; the group is
-        // shifted right by `-notch/2 = h/8`.
-        NodeShape::Odd => {
-            let h = node.height;
-            let w = node.width - h / 4.0;
-            let (x, y) = (-w / 2.0, -h / 2.0);
-            let notch = y / 2.0;
-            let pts = [[x + notch, y], [x, 0.0], [x + notch, -y], [-x, -y], [-x, y]];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate({},0)">"#,
-                round(-notch / 2.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Delay (halfRoundedRectangle): rectangle with a rounded right end, drawn
-        // by mermaid via `rc.path` — the right edge is a sampled semicircle.
-        NodeShape::Delay => {
-            let (w, h) = (node.width, node.height);
-            let radius = h / 2.0;
-            let mut pts: Vec<[f64; 2]> = vec![[-w / 2.0, -h / 2.0], [w / 2.0 - radius, -h / 2.0]];
-            pts.extend(generate_circle_points(
-                -w / 2.0 + radius,
-                0.0,
-                radius,
-                50,
-                90.0,
-                270.0,
-            ));
-            pts.push([w / 2.0 - radius, h / 2.0]);
-            pts.push([-w / 2.0, h / 2.0]);
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            s.push_str(r#"<g class="basic label-container outer-path">"#);
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Document: mermaid renders it via rough.js `rc.path` — the outline is a
-        // polyline whose bottom edge is a sampled sine wave (`waveEdgedRectangle`
-        // handler). `roughr` reproduces the fill and stroke; the group carries a
-        // `translate(0, -waveAmplitude/2)`.
-        NodeShape::Document => {
-            let h = node.height / 1.25;
-            let w = node.width;
-            let wave_amp = h / 8.0;
-            let final_h = h + wave_amp;
-            let mut pts: Vec<[f64; 2]> = Vec::with_capacity(54);
-            pts.push([-w / 2.0, final_h / 2.0]);
-            pts.extend(full_sine_wave_points(
-                -w / 2.0,
-                final_h / 2.0,
-                w / 2.0,
-                final_h / 2.0,
-                wave_amp,
-                0.8,
-            ));
-            pts.push([w / 2.0, -final_h / 2.0]);
-            pts.push([-w / 2.0, -final_h / 2.0]);
-            let path_d = path_from_points(&pts);
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_d, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate(0,{})">"#,
-                round(-wave_amp / 2.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
         }
         // Lined document (linedWaveEdgedRect): rectangle with a wavy bottom edge
         // plus a left divider line, all traced by a single mermaid `rc.polygon`
-        // (the polygon doubles back up the divider). The dagre bbox is `1.1·w`
-        // wide (the outline overflows ±w·0.05) and the divider point reaches
-        // `finalH/2·1.1`; recover w/finalH from that. `fill-rule="evenodd"`.
+        // (the polygon doubles back up the divider). `fill-rule="evenodd"`.
         NodeShape::LinedDocument => {
-            let w = node.width / 1.1;
-            let final_h = node.height / 1.1055;
-            let wave_amp = final_h / 9.0; // finalH = h + h/8 = 1.125h -> waveAmp = finalH/9
-            let ext = w / 2.0 * 0.1;
-            let mut pts: Vec<[f64; 2]> = vec![
-                [-w / 2.0 - ext, -final_h / 2.0],
-                [-w / 2.0 - ext, final_h / 2.0],
-            ];
-            pts.extend(full_sine_wave_points(
-                -w / 2.0 - ext,
-                final_h / 2.0,
-                w / 2.0 + ext,
-                final_h / 2.0,
-                wave_amp,
-                0.8,
-            ));
-            pts.push([w / 2.0 + ext, -final_h / 2.0]);
-            pts.push([-w / 2.0 - ext, -final_h / 2.0]);
-            pts.push([-w / 2.0, -final_h / 2.0]);
-            pts.push([-w / 2.0, final_h / 2.0 * 1.1]);
-            pts.push([-w / 2.0, -final_h / 2.0]);
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().polygon(&pts, &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate(0,{})">"#,
-                round(-wave_amp / 2.0),
-            );
-            emit_rough_drawable(s, &drawable, true, &st, pal);
+            s.push_str(&outline_group(node));
+            emit(s, &gen.polygon(&outline(node), &o), true);
             s.push_str("</g>");
         }
-        // Tagged document (taggedWaveEdgedRectangle): a wave-edged document
-        // (rc.path, nested `<g>`) plus a folded-corner tag (rc.path, drawn after).
-        NodeShape::TaggedDocument => {
-            let w = node.width / 1.1;
-            let h = node.height / 1.25;
-            let wave_amp = h / 8.0;
-            let tag_w = 0.2 * w;
-            let tag_h = 0.2 * h;
-            let final_h = h + wave_amp;
-            let ext = w / 2.0 * 0.1;
-            // Document outline (rc.path).
-            let mut doc: Vec<[f64; 2]> = vec![[-w / 2.0 - ext, final_h / 2.0]];
-            doc.extend(full_sine_wave_points(
-                -w / 2.0 - ext,
-                final_h / 2.0,
-                w / 2.0 + ext,
-                final_h / 2.0,
-                wave_amp,
-                0.8,
-            ));
-            doc.push([w / 2.0 + ext, -final_h / 2.0]);
-            doc.push([-w / 2.0 - ext, -final_h / 2.0]);
-            // Tag (rc.path).
-            let x = -w / 2.0 + ext;
-            let y = -final_h / 2.0 - tag_h * 0.4;
-            let mut tag: Vec<[f64; 2]> = vec![
-                [x + w - tag_w, (y + h) * 1.3],
-                [x + w, y + h - tag_h],
-                [x + w, (y + h) * 0.9],
-            ];
-            tag.extend(full_sine_wave_points(
-                x + w,
-                (y + h) * 1.25,
-                x + w - tag_w,
-                (y + h) * 1.3,
-                -h * 0.02,
-                0.5,
-            ));
-            let o = rough_options(roughness, pal);
-            let doc_d = roughr::Generator::new().path(&path_from_points(&doc), &o);
-            let tag_d = roughr::Generator::new().path(&path_from_points(&tag), &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate(0,{})">"#,
-                round(-wave_amp / 2.0),
-            );
+        // Tagged document (taggedWaveEdgedRectangle) and tagged rectangle
+        // (taggedRect): the outline in a nested `<g>`, then a folded-corner tag
+        // that is solid in both looks.
+        NodeShape::TaggedDocument | NodeShape::TaggedRect => {
+            let tag = if node.shape == NodeShape::TaggedDocument {
+                let (w, h) = (node.width / 1.1, node.height / 1.25);
+                let (tag_w, tag_h) = (0.2 * w, 0.2 * h);
+                let x = -w / 2.0 + w / 2.0 * 0.1;
+                let y = -h * 1.125 / 2.0 - tag_h * 0.4;
+                let mut tag: Vec<[f64; 2]> = vec![
+                    [x + w - tag_w, (y + h) * 1.3],
+                    [x + w, y + h - tag_h],
+                    [x + w, (y + h) * 0.9],
+                ];
+                tag.extend(full_sine_wave_points(
+                    x + w,
+                    (y + h) * 1.25,
+                    x + w - tag_w,
+                    (y + h) * 1.3,
+                    -h * 0.02,
+                    0.5,
+                ));
+                tag
+            } else {
+                let tag = 0.2 * node.height; // TAG_RATIO * totalHeight
+                vec![[hw - tag, hh], [hw, hh], [hw, hh - tag]]
+            };
+            s.push_str(&outline_group(node));
             s.push_str("<g>");
-            emit_rough_drawable(s, &doc_d, false, &st, pal);
+            trace(s);
             s.push_str("</g>");
-            emit_rough_drawable(s, &tag_d, false, &st, pal);
+            emit(s, &gen.path(&path_from_points(&tag), &solid), false);
             s.push_str("</g>");
         }
         // Stacked documents (multiWaveEdgedRectangle): an outer wave-edged
-        // "stack" outline plus an inner document, both mermaid `rc.path`. The
-        // dagre bbox is `w + 20` wide and `19h/16 + 20` tall (the outline
-        // overflows by rectOffset=10 and the wave dips waveAmp below); recover
-        // w/h from that. Inner document is nested in its own `<g>`.
+        // "stack" outline plus an inner document in its own `<g>`.
         NodeShape::Documents => {
             let ro = 10.0;
-            let w = node.width - 20.0;
-            let h = (node.height - 20.0) * 16.0 / 19.0;
-            let wave_amp = h / 8.0;
-            let final_h = h + wave_amp / 2.0;
-            let x = -w / 2.0;
-            let y = -final_h / 2.0;
-            let wave = full_sine_wave_points(
-                x - ro,
-                y + final_h + ro,
-                x + w - ro,
-                y + final_h + ro,
-                wave_amp,
-                0.8,
-            );
-            let last = *wave.last().unwrap();
-            let mut outer: Vec<[f64; 2]> = vec![[x - ro, y + ro], [x - ro, y + final_h + ro]];
-            outer.extend_from_slice(&wave);
-            outer.extend_from_slice(&[
-                [x + w - ro, last[1] - ro],
-                [x + w, last[1] - ro],
-                [x + w, last[1] - 2.0 * ro],
-                [x + w + ro, last[1] - 2.0 * ro],
-                [x + w + ro, y - ro],
-                [x + ro, y - ro],
-                [x + ro, y],
-                [x, y],
-                [x, y + ro],
-            ]);
+            let outer = outline(node);
+            let (x, y) = (-node.width / 2.0 + ro, outer[0][1] - ro);
+            let last_y = outer[outer.len() - 10][1];
             let inner = [
                 [x, y + ro],
-                [x + w - ro, y + ro],
-                [x + w - ro, last[1] - ro],
-                [x + w, last[1] - ro],
-                [x + w, y],
+                [-x - ro, y + ro],
+                [-x - ro, last_y - ro],
+                [-x, last_y - ro],
+                [-x, y],
                 [x, y],
             ];
-            let o = rough_options(roughness, pal);
-            let outer_d = roughr::Generator::new().path(&path_from_points(&outer), &o);
-            let inner_d = roughr::Generator::new().path(&path_from_points(&inner), &o);
-            let _ = write!(
-                s,
-                r#"<g class="basic label-container outer-path" transform="translate(0,{})">"#,
-                round(-wave_amp / 2.0),
-            );
-            emit_rough_drawable(s, &outer_d, false, &st, pal);
+            s.push_str(&outline_group(node));
+            trace(s);
             s.push_str("<g>");
-            emit_rough_drawable(s, &inner_d, false, &st, pal);
+            emit(s, &gen.path(&path_from_points(&inner), &o), false);
             s.push_str("</g></g>");
         }
-        // Tagged rectangle (taggedRect): a rectangle (rc.path, nested `<g>`) plus
-        // a folded-corner tag (rc.path, drawn after). The dagre bbox is
-        // `w + tagWidth` wide where tagWidth = 0.2·h; recover `w`.
-        NodeShape::TaggedRect => {
+        NodeShape::HorizontalCylinder if hd => {
             let h = node.height;
-            let tag = 0.2 * h; // TAG_RATIO * totalHeight
-            let w = node.width - tag;
-            let (x, y) = (-w / 2.0, -h / 2.0);
-            let rect_pts = [
-                [x - tag / 2.0, y],
-                [x + w + tag / 2.0, y],
-                [x + w + tag / 2.0, y + h],
-                [x - tag / 2.0, y + h],
-            ];
-            let tag_pts = [
-                [x + w - tag / 2.0, y + h],
-                [x + w + tag / 2.0, y + h],
-                [x + w + tag / 2.0, y + h - tag],
-            ];
-            let o = rough_options(roughness, pal);
-            let rect_d = roughr::Generator::new().path(&path_from_points(&rect_pts), &o);
-            let tag_d = roughr::Generator::new().path(&path_from_points(&tag_pts), &o);
-            s.push_str(r#"<g class="basic label-container outer-path">"#);
-            s.push_str("<g>");
-            emit_rough_drawable(s, &rect_d, false, &st, pal);
-            s.push_str("</g>");
-            emit_rough_drawable(s, &tag_d, false, &st, pal);
-            s.push_str("</g>");
-        }
-        // Bow-tie rectangle (bowTieRect): rectangle with concave (inward-arced)
-        // left/right sides sampled by mermaid via `generateArcPoints`, drawn with
-        // `rc.path`. `ry = h/2`, `rx = ry/(2.5 + h/50)`; the group is shifted
-        // right by `rx/2`.
-        NodeShape::BowTieRect => {
-            let h = node.height;
-            let ry = h / 2.0;
-            let rx = ry / (2.5 + h / 50.0);
-            // The dagre box width is `w + sagitta` (the arced sides sit inside w
-            // but mermaid pads the box by the sagitta); recover the body width.
-            let w = node.width - arc_sagitta(h, rx, ry);
-            let mut pts: Vec<[f64; 2]> = vec![[w / 2.0, -h / 2.0], [-w / 2.0, -h / 2.0]];
-            pts.extend(generate_arc_points(
-                -w / 2.0,
-                -h / 2.0,
-                -w / 2.0,
-                h / 2.0,
-                rx,
-                ry,
-                false,
-            ));
-            pts.push([w / 2.0, h / 2.0]);
-            pts.extend(generate_arc_points(
-                w / 2.0,
-                h / 2.0,
-                w / 2.0,
-                -h / 2.0,
-                rx,
-                ry,
-                true,
-            ));
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
+            let (rx, ry) = (crate::layout::cylinder_ry(h), h / 2.0);
+            let w = node.width - 2.0 * rx; // the body, without the caps
+            let (nw, nh) = (-w, -h);
+            let outer = format!(
+                "M0,0 M{w},0 a{rx},{ry} 0,0,0 0,{nh} l{nw},0 a{rx},{ry} 0,0,0 0,{h} l{w},0"
+            );
+            let end = format!("M{},{} a{rx},{ry} 0,0,0 0,{h}", w / 2.0, -ry);
             let _ = write!(
                 s,
-                r#"<g class="basic label-container outer-path" transform="translate({}, 0)">"#,
-                round(rx / 2.0),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Wave rectangle (flag / paper tape): wavy top and bottom edges, mermaid
-        // `rc.path`. The dagre bbox height is the drawn `finalH = 1.25·h`, so
-        // recover `waveAmplitude = finalH/10` (= h/8). Class is just
-        // "basic label-container" (no outer-path).
-        NodeShape::WaveRect => {
-            let w = node.width;
-            let final_h = node.height;
-            let wave_amp = final_h / 10.0;
-            let mut pts: Vec<[f64; 2]> = vec![[-w / 2.0, final_h / 2.0]];
-            pts.extend(full_sine_wave_points(
+                r#"<g class="basic label-container"{} label-offset-x="{rx}" transform="translate({}, {ry} )">"#,
+                own_style(node),
                 -w / 2.0,
-                final_h / 2.0,
-                w / 2.0,
-                final_h / 2.0,
-                wave_amp,
-                1.0,
-            ));
-            pts.push([w / 2.0, -final_h / 2.0]);
-            pts.extend(full_sine_wave_points(
-                w / 2.0,
-                -final_h / 2.0,
-                -w / 2.0,
-                -final_h / 2.0,
-                wave_amp,
-                -1.0,
-            ));
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            s.push_str(r#"<g class="basic label-container">"#);
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
             );
+            emit(s, &gen.path(&outer, &o), false);
             s.push_str("</g>");
+            emit_sketch_line(s, &gen.path(&end, &o), colors);
         }
         // Horizontal cylinder: a cylinder lying on its side (elliptical ends).
         NodeShape::HorizontalCylinder => {
@@ -2014,61 +1412,28 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             );
         }
         // Lined (disk) cylinder: a vertical cylinder with an inner top-cap line.
-        NodeShape::LinedCylinder if is_hand_drawn(roughness) => {
+        NodeShape::LinedCylinder if hd => {
             let w = node.width;
-            let ry = crate::layout::cylinder_ry(w);
-            let rx = w / 2.0;
-            let body_h = node.height - 2.0 * ry;
-            // Hachure FILL from the open silhouette (single top/bottom arcs),
-            // so roughr fills the body as continuous diagonals rather than
-            // cramming a dense band into a closed top-ellipse loop.
-            let fill_d = cylinder_silhouette(ry, rx, w, body_h);
-            // Outline STROKE from the full cylinder path (top ellipse as two
-            // consecutive arcs) so the ellipse closes at its widest points.
-            let outline_d = format!(
-                "M0,{ry} a{rx},{ry} 0,0,0 {w},0 a{rx},{ry} 0,0,0 {nw},0 \
-                 l0,{body} a{rx},{ry} 0,0,0 {w},0 l0,{nbody}",
-                ry = round(ry),
-                rx = round(rx),
-                w = round(w),
-                nw = round(-w),
-                body = round(body_h),
-                nbody = round(-body_h),
+            let (rx, ry) = (w / 2.0, crate::layout::cylinder_ry(w));
+            let h = node.height - 2.0 * ry; // the body, without the caps
+            let nw = -w;
+            let outer = format!(
+                "M0,{ry} M{w},{ry} a{rx},{ry} 0,0,0 {nw},0 l0,{h} a{rx},{ry} 0,0,0 {w},0 l0,{nh} \
+                 M0,{line} a{rx},{ry} 0,0,0 {w},0",
+                nh = -h,
+                line = ry + h * 0.1,
             );
-            // The "lined" horizontal rim sits `2*ry` below the top, drawn (like
-            // mermaid) in a separate `<g class="line">` in node-centred coords.
-            let line_d = format!(
-                "M{sx},{sy} a{rx},{ry} 0,0,0 {w},0",
-                sx = round(-w / 2.0),
-                sy = round(-node.height / 2.0 + 2.0 * ry),
-                rx = round(rx),
-                ry = round(ry),
-                w = round(w),
-            );
-            let gen = roughr::Generator::new();
-            let o = rough_options(roughness, pal);
-            let fill = gen.path(&fill_d, &o);
-            let mut stroke_o = o.clone();
-            stroke_o.fill = None;
-            let outline = gen.path(&outline_d, &stroke_o);
-            let line = gen.path(&line_d, &stroke_o);
+            let front = format!("M{},{} a{rx},{ry} 0,0,0 {w},0", -rx, -h / 2.0);
             let _ = write!(
                 s,
-                r#"<g class="basic label-container"{} label-offset-y="{}" transform="translate({}, {})">"#,
-                hd_style(&node.shape_style),
-                round(ry),
-                round(-w / 2.0),
-                round(-node.height / 2.0),
+                r#"<g class="basic label-container"{} label-offset-y="{ry}" transform="translate({}, {})">"#,
+                own_style(node),
+                -rx,
+                -hh,
             );
-            let _ = write!(
-                s,
-                r##"<path d="{}" stroke="{}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"##,
-                fill.fill_path(None),
-                hd_fill,
-            );
-            emit_drawable(s, &outline, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
+            emit(s, &gen.path(&outer, &o), false);
             s.push_str(r#"</g><g class="line">"#);
-            emit_drawable(s, &line, false, "", None, &hd_stroke, &hd_sw, &hd_dash);
+            emit(s, &gen.path(&front, &o), false);
             s.push_str("</g>");
         }
         NodeShape::LinedCylinder => {
@@ -2100,29 +1465,18 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         // and stroked in the theme line colour. The shape `<g>` carries no class
         // in the classic look.
         NodeShape::Fork => {
-            let (w, h) = (node.width, node.height);
-            let mut o = rough_options(roughness, pal);
-            o.fill = Some(pal.line_color.to_string());
-            o.stroke = pal.line_color.to_string();
-            let drawable = roughr::Generator::new().rectangle(-w / 2.0, -h / 2.0, w, h, &o);
+            let drawable = gen.rectangle(-hw, -hh, node.width, node.height, &o);
             s.push_str("<g>");
-            emit_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                Some(pal.line_color),
-                pal.line_color,
-                "1.3",
-                "0 0",
-            );
+            let line = pal.line_color;
+            let st = if hd { "" } else { &*st };
+            emit_drawable(s, &drawable, false, st, Some(line), line, &hd_sw, &hd_dash);
             s.push_str("</g>");
         }
         // Text block: a borderless rectangle (label only).
         NodeShape::TextBlock => {
             let _ = write!(
                 s,
-                r#"<rect class="label-container"{st} x="{nx}" y="{ny}" width="{w}" height="{h}"/>"#,
+                r#"<rect class="text"{st} rx="0" ry="0" x="{nx}" y="{ny}" width="{w}" height="{h}"/>"#,
                 st = st,
                 nx = round(-hw),
                 ny = round(-hh),
@@ -2130,61 +1484,23 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 h = round(2.0 * hh),
             );
         }
-        // Hourglass (collate): two triangles meeting at the centre, drawn by
-        // mermaid via `rc.path` on points [(0,0),(w,0),(0,h),(w,h)] with a
-        // centring `translate(-w/2, -h/2)`.
-        NodeShape::Hourglass => {
-            let (w, h) = (node.width, node.height);
-            let pts = [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
+        NodeShape::Bang | NodeShape::Cloud if hd => {
+            let (tw, th) = label_box(&node.label);
+            let (d, w, h) = if node.shape == NodeShape::Bang {
+                let (w, h) = (tw + 75.0, th + 60.0);
+                (crate::layout::mindmap::bang_path(w, w, h), w, h)
+            } else {
+                let (w, h) = (tw + 15.0, th + 15.0);
+                (crate::layout::mindmap::cloud_path(w, h), w, h)
+            };
             let _ = write!(
                 s,
-                r#"<g class="basic label-container outer-path" transform="translate({}, {})">"#,
-                round(-w / 2.0),
-                round(-h / 2.0),
+                r#"<g class="basic label-container"{} transform="translate({}, {})">"#,
+                own_style(node),
+                -w / 2.0,
+                -h / 2.0,
             );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
-            s.push_str("</g>");
-        }
-        // Lightning bolt: a zig-zag drawn by mermaid via `rc.path`. The dagre
-        // bbox height is `2*height`, so recover `height = node.height / 2`; the
-        // group is translated by `(-width/2, -height)`.
-        NodeShape::LightningBolt => {
-            let width = node.width;
-            let height = node.height / 2.0;
-            let gap = 7.0;
-            let pts = [
-                [width, 0.0],
-                [0.0, height + gap / 2.0],
-                [width - 2.0 * gap, height + gap / 2.0],
-                [0.0, 2.0 * height],
-                [width, height - gap / 2.0],
-                [2.0 * gap, height - gap / 2.0],
-            ];
-            let o = rough_options(roughness, pal);
-            let drawable = roughr::Generator::new().path(&path_from_points(&pts), &o);
-            let _ = write!(
-                s,
-                r#"<g class="outer-path" transform="translate({},{})">"#,
-                round(-width / 2.0),
-                round(-height),
-            );
-            emit_look_drawable(
-                s,
-                &drawable,
-                false,
-                &st,
-                roughness,
-                (&hd_fill, &hd_stroke, &hd_sw, &hd_dash),
-            );
+            emit(s, &gen.path(&d, &o), false);
             s.push_str("</g>");
         }
         // Bang / cloud: approximated as an ellipse blob (element + size match).
@@ -2205,313 +1521,494 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         }
         // Curly braces (curlyBraceLeft / Right / curlyBraces): stroke-only brace
         // outline(s) plus an invisible (stroke-opacity 0) rectangle hit-area,
-        // both mermaid `rc.path` with `fill: none`. The dagre bbox adds the brace
-        // arc extent to the body (w = node.width - 10 for one brace, - 12.5 for
-        // both; h = node.height - 10). Wrapper `<g class="text">`.
+        // all mermaid `rc.path` with `fill: none`. Wrapper `<g class="text">`.
         NodeShape::BraceLeft | NodeShape::BraceRight | NodeShape::Braces => {
-            // Both-sided braces get 2.5px more dagre width than a single brace, so
-            // trim an extra 2.5 to recover the body width.
-            let w = node.width
-                - if matches!(node.shape, NodeShape::Braces) {
-                    12.5
-                } else {
-                    10.0
-                };
-            let h = node.height - 10.0;
-            let r = (h * 0.1_f64).max(5.0);
-            let o = rough_options(roughness, pal);
-            let gen = roughr::Generator::new();
-            // A fill:none `rc.path` (only its stroke `<path>` is emitted).
-            let mut none_o = o.clone();
-            none_o.fill = None;
-            // stroke-only emitter wrapped in a `<g>` with optional attrs.
-            let emit_brace = |s: &mut String, pts: &[[f64; 2]], strip_z: bool, gattr: &str| {
-                let mut d = path_from_points(pts);
-                if strip_z {
-                    d = d.replace('Z', "");
-                }
-                let drawable = gen.path(&d, &none_o);
-                let _ = write!(s, "<g{gattr}>");
-                emit_drawable(
-                    s,
-                    &drawable,
-                    false,
-                    &st,
-                    None,
-                    pal.node_border,
-                    "1.3",
-                    "0 0",
-                );
+            let (w, h, r) = brace_body(node);
+            let shift = match node.shape {
+                NodeShape::BraceLeft => r,
+                NodeShape::BraceRight => -r,
+                _ => r - r / 4.0,
+            };
+            let _ = write!(
+                s,
+                r#"<g class="text" transform="translate({}, 0)">"#,
+                round(shift)
+            );
+            let brace = |s: &mut String, d: &str, attr: &str| {
+                let _ = write!(s, "<g{attr}>");
+                let drawable = gen.path(d, &o);
+                let st = if hd { "" } else { &*st };
+                emit_drawable(s, &drawable, false, st, None, &hd_stroke, &hd_sw, &hd_dash);
                 s.push_str("</g>");
             };
-            match node.shape {
-                NodeShape::BraceLeft => {
-                    let mut pts: Vec<[f64; 2]> = Vec::new();
-                    pts.extend(generate_circle_points(w / 2.0, -h / 2.0, r, 30, -90.0, 0.0));
-                    pts.push([-w / 2.0 - r, r]);
-                    pts.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    pts.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    pts.push([-w / 2.0 - r, -h / 2.0]);
-                    pts.extend(generate_circle_points(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
-                    let mut rect: Vec<[f64; 2]> =
-                        vec![[w / 2.0, -h / 2.0 - r], [-w / 2.0, -h / 2.0 - r]];
-                    rect.extend(generate_circle_points(w / 2.0, -h / 2.0, r, 20, -90.0, 0.0));
-                    rect.push([-w / 2.0 - r, -r]);
-                    rect.extend(generate_circle_points(
-                        w / 2.0 + w * 0.1,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    rect.extend(generate_circle_points(
-                        w / 2.0 + w * 0.1,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    rect.push([-w / 2.0 - r, h / 2.0]);
-                    rect.extend(generate_circle_points(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
-                    rect.push([-w / 2.0, h / 2.0 + r]);
-                    rect.push([w / 2.0, h / 2.0 + r]);
-                    let _ = write!(
-                        s,
-                        r#"<g class="text" transform="translate({}, 0)">"#,
-                        round(r)
-                    );
-                    emit_brace(s, &pts, true, "");
-                    emit_brace(s, &rect, false, r#" stroke-opacity="0""#);
-                    s.push_str("</g>");
-                }
-                NodeShape::BraceRight => {
-                    let mut pts: Vec<[f64; 2]> = Vec::new();
-                    pts.extend(generate_circle_points_pos(
-                        w / 2.0,
-                        -h / 2.0,
-                        r,
-                        20,
-                        -90.0,
-                        0.0,
-                    ));
-                    pts.push([w / 2.0 + r, -r]);
-                    pts.extend(generate_circle_points_pos(
-                        w / 2.0 + r * 2.0,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    pts.extend(generate_circle_points_pos(
-                        w / 2.0 + r * 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    pts.push([w / 2.0 + r, h / 2.0]);
-                    pts.extend(generate_circle_points_pos(
-                        w / 2.0,
-                        h / 2.0,
-                        r,
-                        20,
-                        0.0,
-                        90.0,
-                    ));
-                    let mut rect: Vec<[f64; 2]> =
-                        vec![[-w / 2.0, -h / 2.0 - r], [w / 2.0, -h / 2.0 - r]];
-                    rect.extend(generate_circle_points_pos(
-                        w / 2.0,
-                        -h / 2.0,
-                        r,
-                        20,
-                        -90.0,
-                        0.0,
-                    ));
-                    rect.push([w / 2.0 + r, -r]);
-                    rect.extend(generate_circle_points_pos(
-                        w / 2.0 + r * 2.0,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    rect.extend(generate_circle_points_pos(
-                        w / 2.0 + r * 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    rect.push([w / 2.0 + r, h / 2.0]);
-                    rect.extend(generate_circle_points_pos(
-                        w / 2.0,
-                        h / 2.0,
-                        r,
-                        20,
-                        0.0,
-                        90.0,
-                    ));
-                    rect.push([w / 2.0, h / 2.0 + r]);
-                    rect.push([-w / 2.0, h / 2.0 + r]);
-                    let _ = write!(
-                        s,
-                        r#"<g class="text" transform="translate({}, 0)">"#,
-                        round(-r)
-                    );
-                    emit_brace(s, &pts, true, "");
-                    emit_brace(s, &rect, false, r#" stroke-opacity="0""#);
-                    s.push_str("</g>");
-                }
-                _ => {
-                    // Both braces (curlyBraces): right brace, left brace, rect.
-                    let mut left: Vec<[f64; 2]> = Vec::new();
-                    left.extend(generate_circle_points(w / 2.0, -h / 2.0, r, 30, -90.0, 0.0));
-                    left.push([-w / 2.0 - r, r]);
-                    left.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    left.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    left.push([-w / 2.0 - r, -h / 2.0]);
-                    left.extend(generate_circle_points(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
-                    let mut right: Vec<[f64; 2]> = Vec::new();
-                    right.extend(generate_circle_points(
-                        -w / 2.0 + r + r / 2.0,
-                        -h / 2.0,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    right.push([w / 2.0 - r / 2.0, r]);
-                    right.extend(generate_circle_points(
-                        -w / 2.0 - r / 2.0,
-                        -r,
-                        r,
-                        20,
-                        0.0,
-                        90.0,
-                    ));
-                    right.extend(generate_circle_points(
-                        -w / 2.0 - r / 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        0.0,
-                    ));
-                    right.push([w / 2.0 - r / 2.0, -r]);
-                    right.extend(generate_circle_points(
-                        -w / 2.0 + r + r / 2.0,
-                        h / 2.0,
-                        r,
-                        30,
-                        -180.0,
-                        -270.0,
-                    ));
-                    let mut rect: Vec<[f64; 2]> =
-                        vec![[w / 2.0, -h / 2.0 - r], [-w / 2.0, -h / 2.0 - r]];
-                    rect.extend(generate_circle_points(w / 2.0, -h / 2.0, r, 20, -90.0, 0.0));
-                    rect.push([-w / 2.0 - r, -r]);
-                    rect.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        -r,
-                        r,
-                        20,
-                        -180.0,
-                        -270.0,
-                    ));
-                    rect.extend(generate_circle_points(
-                        w / 2.0 + r * 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    rect.push([-w / 2.0 - r, h / 2.0]);
-                    rect.extend(generate_circle_points(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
-                    rect.push([-w / 2.0, h / 2.0 + r]);
-                    rect.push([w / 2.0 - r - r / 2.0, h / 2.0 + r]);
-                    rect.extend(generate_circle_points(
-                        -w / 2.0 + r + r / 2.0,
-                        -h / 2.0,
-                        r,
-                        20,
-                        -90.0,
-                        -180.0,
-                    ));
-                    rect.push([w / 2.0 - r / 2.0, r]);
-                    rect.extend(generate_circle_points(
-                        -w / 2.0 - r / 2.0,
-                        -r,
-                        r,
-                        20,
-                        0.0,
-                        90.0,
-                    ));
-                    rect.extend(generate_circle_points(
-                        -w / 2.0 - r / 2.0,
-                        r,
-                        r,
-                        20,
-                        -90.0,
-                        0.0,
-                    ));
-                    rect.push([w / 2.0 - r / 2.0, -r]);
-                    rect.extend(generate_circle_points(
-                        -w / 2.0 + r + r / 2.0,
-                        h / 2.0,
-                        r,
-                        30,
-                        -180.0,
-                        -270.0,
-                    ));
-                    let _ = write!(
-                        s,
-                        r#"<g class="text" transform="translate({}, 0)">"#,
-                        round(r - r / 4.0)
-                    );
-                    emit_brace(s, &right, true, "");
-                    emit_brace(s, &left, true, "");
-                    emit_brace(s, &rect, false, r#" stroke-opacity="0""#);
-                    s.push_str("</g>");
-                }
+            // A brace's path stays open.
+            let open = |pts: &[[f64; 2]]| path_from_points(pts).replace('Z', "");
+            if node.shape == NodeShape::BraceRight {
+                brace(s, &open(&right_brace_points(w, h, r)), "");
             }
+            if node.shape == NodeShape::Braces {
+                brace(s, &open(&double_brace_right_points(w, h, r)), "");
+            }
+            if node.shape != NodeShape::BraceRight {
+                brace(s, &open(&left_brace_points(w, h, r)), "");
+            }
+            let rect = path_from_points(&outline(node));
+            brace(s, &rect, r#" stroke-opacity="0""#);
+            s.push_str("</g>");
         }
     }
+}
+
+/// The body size and corner radius of a curly-brace shape. The dagre bbox adds
+/// the brace arcs' extent to the body: 10 for one brace, 12.5 for both.
+fn brace_body(node: &PlacedNode) -> (f64, f64, f64) {
+    let arcs = if node.shape == NodeShape::Braces {
+        12.5
+    } else {
+        10.0
+    };
+    let h = node.height - 10.0;
+    (node.width - arcs, h, (h * 0.1).max(5.0))
+}
+
+/// `curlyBraceLeft`'s brace.
+fn left_brace_points(w: f64, h: f64, r: f64) -> Vec<[f64; 2]> {
+    let arc = generate_circle_points;
+    let mut p = arc(w / 2.0, -h / 2.0, r, 30, -90.0, 0.0);
+    p.push([-w / 2.0 - r, r]);
+    p.extend(arc(w / 2.0 + r * 2.0, -r, r, 20, -180.0, -270.0));
+    p.extend(arc(w / 2.0 + r * 2.0, r, r, 20, -90.0, -180.0));
+    p.push([-w / 2.0 - r, -h / 2.0]);
+    p.extend(arc(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
+    p
+}
+
+/// `curlyBraceRight`'s brace.
+fn right_brace_points(w: f64, h: f64, r: f64) -> Vec<[f64; 2]> {
+    let arc = generate_circle_points_pos;
+    let mut p = arc(w / 2.0, -h / 2.0, r, 20, -90.0, 0.0);
+    p.push([w / 2.0 + r, -r]);
+    p.extend(arc(w / 2.0 + r * 2.0, -r, r, 20, -180.0, -270.0));
+    p.extend(arc(w / 2.0 + r * 2.0, r, r, 20, -90.0, -180.0));
+    p.push([w / 2.0 + r, h / 2.0]);
+    p.extend(arc(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
+    p
+}
+
+/// The right-hand brace of `curlyBraces`.
+fn double_brace_right_points(w: f64, h: f64, r: f64) -> Vec<[f64; 2]> {
+    let arc = generate_circle_points;
+    let mut p = arc(-w / 2.0 + r + r / 2.0, -h / 2.0, r, 20, -90.0, -180.0);
+    p.push([w / 2.0 - r / 2.0, r]);
+    p.extend(arc(-w / 2.0 - r / 2.0, -r, r, 20, 0.0, 90.0));
+    p.extend(arc(-w / 2.0 - r / 2.0, r, r, 20, -90.0, 0.0));
+    p.push([w / 2.0 - r / 2.0, -r]);
+    p.extend(arc(-w / 2.0 + r + r / 2.0, h / 2.0, r, 30, -180.0, -270.0));
+    p
+}
+
+/// The points mermaid draws a shape from, in the coordinates it draws them in.
+/// It also cuts edges at this outline. Empty for shapes that are not drawn from
+/// points.
+fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
+    let (nw, nh) = (node.width, node.height);
+    let (hw, hh) = (nw / 2.0, nh / 2.0);
+    match node.shape {
+        // `question`: a square diamond of side `node.width`.
+        NodeShape::Rhombus => vec![[hw, 0.0], [nw, -hw], [hw, -nw], [0.0, -hw]],
+        NodeShape::Hexagon => {
+            let m = nh / 4.0;
+            vec![
+                [m, 0.0],
+                [nw - m, 0.0],
+                [nw, -hh],
+                [nw - m, -nh],
+                [m, -nh],
+                [0.0, -hh],
+            ]
+        }
+        // Slanted shapes: recover the inner width (dagre width minus the h/2
+        // overflow on each side), and lay points out around it.
+        NodeShape::Parallelogram => {
+            let w = nw - nh;
+            vec![[-hh, 0.0], [w, 0.0], [w + hh, -nh], [0.0, -nh]]
+        }
+        NodeShape::LeanLeft => {
+            let w = nw - nh;
+            vec![[0.0, 0.0], [w + hh, 0.0], [w, -nh], [-hh, -nh]]
+        }
+        NodeShape::Trapezoid => {
+            let w = nw - nh;
+            vec![[-hh, 0.0], [w + hh, 0.0], [w, -nh], [0.0, -nh]]
+        }
+        NodeShape::InvTrapezoid => {
+            let w = nw - nh;
+            vec![[0.0, 0.0], [w, 0.0], [w + hh, -nh], [-hh, -nh]]
+        }
+        // Two 8px frames either side of the inner rectangle.
+        NodeShape::Subroutine => {
+            let w = nw - 16.0;
+            vec![
+                [0.0, 0.0],
+                [w, 0.0],
+                [w, -nh],
+                [0.0, -nh],
+                [0.0, 0.0],
+                [-8.0, 0.0],
+                [w + 8.0, 0.0],
+                [w + 8.0, -nh],
+                [-8.0, -nh],
+                [-8.0, 0.0],
+            ]
+        }
+        // `card`: a 12px notch cut from the top-left corner.
+        NodeShape::NotchedRect => {
+            let n = 12.0;
+            vec![
+                [n, -nh],
+                [nw, -nh],
+                [nw, 0.0],
+                [0.0, 0.0],
+                [0.0, -nh + n],
+                [n, -nh],
+            ]
+        }
+        // `trapezoidalPentagon` (loop limit).
+        NodeShape::NotchedPentagon => vec![
+            [-hw * 0.8, -hh],
+            [hw * 0.8, -hh],
+            [hw, -hh * 0.6],
+            [hw, hh],
+            [-hw, hh],
+            [-hw, -hh * 0.6],
+        ],
+        // The triangles' base equals their height.
+        NodeShape::Triangle => vec![[0.0, 0.0], [nh, 0.0], [hh, -nh]],
+        NodeShape::FlippedTriangle => vec![[0.0, -nh], [nh, -nh], [hh, 0.0]],
+        // The drawn height spans 1.5·h; the shape body uses h.
+        NodeShape::SlopedRect => {
+            let h = nh / 1.5;
+            let y = -h / 2.0;
+            vec![[-hw, y], [-hw, y + h], [hw, y + h], [hw, y - h / 2.0]]
+        }
+        // Trapezoid with a sampled arc on the right, in [0,w]×[0,h].
+        NodeShape::CurvedTrapezoid => {
+            let rw = nw - hh;
+            let tw = nh / 4.0;
+            let mut pts = vec![[rw, 0.0], [tw, 0.0], [0.0, hh], [tw, nh], [rw, nh]];
+            pts.extend(generate_circle_points(-rw, -hh, hh, 50, 270.0, 90.0));
+            pts
+        }
+        // `rect_left_inv_arrow`: a rectangle with a notched left edge. The dagre
+        // bbox is `w + h/4` (the notch overflows left by h/4).
+        NodeShape::Odd => {
+            let x = -(nw - nh / 4.0) / 2.0;
+            let notch = -hh / 2.0;
+            vec![
+                [x + notch, -hh],
+                [x, 0.0],
+                [x + notch, hh],
+                [-x, hh],
+                [-x, -hh],
+            ]
+        }
+        // `halfRoundedRectangle`: the right edge is a sampled semicircle.
+        NodeShape::Delay => {
+            let mut pts = vec![[-hw, -hh], [hw - hh, -hh]];
+            pts.extend(generate_circle_points(-hw + hh, 0.0, hh, 50, 90.0, 270.0));
+            pts.extend([[hw - hh, hh], [-hw, hh]]);
+            pts
+        }
+        // Both end caps are 50-point samples, so rough.js sketches one segment
+        // per point rather than two arcs.
+        NodeShape::Stadium => {
+            let r = hh;
+            let mut pts = vec![[-hw + r, -hh], [hw - r, -hh]];
+            pts.extend(generate_circle_points(-hw + r, 0.0, r, 50, 90.0, 270.0));
+            pts.push([hw - r, hh]);
+            pts.extend(generate_circle_points(hw - r, 0.0, r, 50, 270.0, 450.0));
+            pts
+        }
+        // The document family has a sampled sine wave for its bottom edge. It
+        // is `h + h/8` tall, and the wave dips another `h/8` below that.
+        NodeShape::Document | NodeShape::LinedDocument | NodeShape::TaggedDocument => {
+            let h = nh / 1.25;
+            let amp = h / 8.0;
+            let bottom = (h + amp) / 2.0;
+            let wave = full_sine_wave_points(-hw, bottom, hw, bottom, amp, 0.8);
+            let mut pts = Vec::with_capacity(60);
+            if node.shape == NodeShape::LinedDocument {
+                pts.push([-hw, -bottom]);
+            }
+            pts.push([-hw, bottom]);
+            pts.extend(wave);
+            pts.extend([[hw, -bottom], [-hw, -bottom]]);
+            if node.shape == NodeShape::LinedDocument {
+                // The outline overflows the body by 5% each side; the divider
+                // follows the body's left edge.
+                let x = -hw / 1.1;
+                pts.extend([[x, -bottom], [x, bottom * 1.1], [x, -bottom]]);
+            }
+            pts
+        }
+        // The dagre bbox is `w + 20` wide and `19h/16 + 20` tall (the outline
+        // overflows by rectOffset=10 and the wave dips waveAmp below).
+        NodeShape::Documents => {
+            let ro = 10.0;
+            let w = nw - 20.0;
+            let h = (nh - 20.0) * 16.0 / 19.0;
+            let amp = h / 8.0;
+            let final_h = h + amp / 2.0;
+            let (x, y) = (-w / 2.0, -final_h / 2.0);
+            let bottom = y + final_h + ro;
+            let wave = full_sine_wave_points(x - ro, bottom, x + w - ro, bottom, amp, 0.8);
+            let last_y = wave[wave.len() - 1][1];
+            let mut pts = vec![[x - ro, y + ro], [x - ro, bottom]];
+            pts.extend(wave);
+            pts.extend([
+                [x + w - ro, last_y - ro],
+                [x + w, last_y - ro],
+                [x + w, last_y - 2.0 * ro],
+                [x + w + ro, last_y - 2.0 * ro],
+                [x + w + ro, y - ro],
+                [x + ro, y - ro],
+                [x + ro, y],
+                [x, y],
+                [x, y + ro],
+            ]);
+            pts
+        }
+        NodeShape::TaggedRect => vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]],
+        // The outer outline of the stack, offset by 5 per sheet.
+        NodeShape::StackedRect => {
+            let ro = 5.0;
+            let (x, y) = (-hw + ro, -hh + ro);
+            vec![
+                [x - ro, y + ro],
+                [x - ro, -y + ro],
+                [-x - ro, -y + ro],
+                [-x - ro, -y],
+                [-x, -y],
+                [-x, -y - ro],
+                [-x + ro, -y - ro],
+                [-x + ro, y - ro],
+                [x + ro, y - ro],
+                [x + ro, y],
+                [x, y],
+                [x, y + ro],
+            ]
+        }
+        NodeShape::WindowPane => {
+            let ro = 10.0;
+            let (x, y) = (-hw + ro / 2.0, -hh + ro / 2.0);
+            vec![[x - ro, y - ro], [x - ro, -y], [-x, -y], [-x, y - ro]]
+        }
+        // Concave sides, sampled. The dagre box width is `w + sagitta`.
+        NodeShape::BowTieRect => {
+            let rx = crate::layout::cylinder_ry(nh);
+            let x = (nw - rx) / 2.0;
+            let mut pts = vec![[x, -hh], [-x, -hh]];
+            pts.extend(generate_arc_points(-x, -hh, -x, hh, rx, hh, false));
+            pts.push([x, hh]);
+            pts.extend(generate_arc_points(x, hh, x, -hh, rx, hh, true));
+            pts
+        }
+        // Wavy top and bottom edges: `1.25·h` between them, each dipping `h/8`
+        // either way.
+        NodeShape::WaveRect => {
+            let h = nh / 1.5;
+            let (amp, y) = (h / 8.0, h * 1.25 / 2.0);
+            let mut pts = vec![[-hw, y]];
+            pts.extend(full_sine_wave_points(-hw, y, hw, y, amp, 1.0));
+            pts.push([hw, -y]);
+            pts.extend(full_sine_wave_points(hw, -y, -hw, -y, amp, -1.0));
+            pts
+        }
+        // Two triangles meeting at the centre.
+        NodeShape::Hourglass => vec![[0.0, 0.0], [nw, 0.0], [0.0, nh], [nw, nh]],
+        // A zig-zag, twice as tall as mermaid's `height`.
+        NodeShape::LightningBolt => {
+            let gap = 7.0;
+            vec![
+                [nw, 0.0],
+                [0.0, hh + gap / 2.0],
+                [nw - 2.0 * gap, hh + gap / 2.0],
+                [0.0, nh],
+                [nw, hh - gap / 2.0],
+                [2.0 * gap, hh - gap / 2.0],
+            ]
+        }
+        // The braces' hit areas.
+        NodeShape::BraceLeft => {
+            let (w, h, r) = brace_body(node);
+            let arc = generate_circle_points;
+            let mut p = vec![[w / 2.0, -h / 2.0 - r], [-w / 2.0, -h / 2.0 - r]];
+            p.extend(arc(w / 2.0, -h / 2.0, r, 20, -90.0, 0.0));
+            p.push([-w / 2.0 - r, -r]);
+            p.extend(arc(w / 2.0 + w * 0.1, -r, r, 20, -180.0, -270.0));
+            p.extend(arc(w / 2.0 + w * 0.1, r, r, 20, -90.0, -180.0));
+            p.push([-w / 2.0 - r, h / 2.0]);
+            p.extend(arc(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
+            p.extend([[-w / 2.0, h / 2.0 + r], [w / 2.0, h / 2.0 + r]]);
+            p
+        }
+        NodeShape::BraceRight => {
+            let (w, h, r) = brace_body(node);
+            let mut p = vec![[-w / 2.0, -h / 2.0 - r], [w / 2.0, -h / 2.0 - r]];
+            p.extend(right_brace_points(w, h, r));
+            p.extend([[w / 2.0, h / 2.0 + r], [-w / 2.0, h / 2.0 + r]]);
+            p
+        }
+        NodeShape::Braces => {
+            let (w, h, r) = brace_body(node);
+            let arc = generate_circle_points;
+            let mut p = vec![[w / 2.0, -h / 2.0 - r], [-w / 2.0, -h / 2.0 - r]];
+            p.extend(arc(w / 2.0, -h / 2.0, r, 20, -90.0, 0.0));
+            p.push([-w / 2.0 - r, -r]);
+            p.extend(arc(w / 2.0 + r * 2.0, -r, r, 20, -180.0, -270.0));
+            p.extend(arc(w / 2.0 + r * 2.0, r, r, 20, -90.0, -180.0));
+            p.push([-w / 2.0 - r, h / 2.0]);
+            p.extend(arc(w / 2.0, h / 2.0, r, 20, 0.0, 90.0));
+            p.push([-w / 2.0, h / 2.0 + r]);
+            p.push([w / 2.0 - r - r / 2.0, h / 2.0 + r]);
+            p.extend(double_brace_right_points(w, h, r));
+            p
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The `translate` that centres a polygon laid out from its bottom-left corner.
+fn polygon_shift(node: &PlacedNode) -> (f64, f64) {
+    let (w, h) = (node.width, node.height);
+    let x = match node.shape {
+        NodeShape::Parallelogram
+        | NodeShape::LeanLeft
+        | NodeShape::Trapezoid
+        | NodeShape::InvTrapezoid => -(w - h) / 2.0,
+        NodeShape::Subroutine => -(w - 16.0) / 2.0,
+        NodeShape::Rhombus => -w / 2.0 + 0.5,
+        _ => -w / 2.0,
+    };
+    (x, h / 2.0)
+}
+
+/// The opening tag of the group mermaid draws an [`outline`] in.
+fn outline_group(node: &PlacedNode) -> String {
+    let (w, h) = (node.width, node.height);
+    let class = match node.shape {
+        NodeShape::Triangle | NodeShape::FlippedTriangle | NodeShape::LightningBolt => "outer-path",
+        NodeShape::WaveRect => "basic label-container",
+        // mermaid has two spaces here.
+        NodeShape::SlopedRect => "basic label-container  outer-path",
+        _ => "basic label-container outer-path",
+    };
+    // mermaid spaces its `translate`s differently from shape to shape.
+    let (x, sep, y) = match node.shape {
+        NodeShape::Triangle | NodeShape::FlippedTriangle => (-h / 2.0, ", ", h / 2.0),
+        NodeShape::SlopedRect => (0.0, ", ", h / 1.5 / 4.0),
+        NodeShape::CurvedTrapezoid | NodeShape::Hourglass => (-w / 2.0, ", ", -h / 2.0),
+        NodeShape::Document | NodeShape::LinedDocument | NodeShape::TaggedDocument => {
+            (0.0, ",", -h / 1.25 / 16.0)
+        }
+        NodeShape::Documents => (0.0, ",", -(h - 20.0) / 19.0),
+        NodeShape::Odd => (h / 8.0, ",", 0.0),
+        NodeShape::BowTieRect => (crate::layout::cylinder_ry(h) / 2.0, ", ", 0.0),
+        NodeShape::LightningBolt => (-w / 2.0, ",", -h / 2.0),
+        _ => return format!(r#"<g class="{class}">"#),
+    };
+    format!(
+        r#"<g class="{class}" transform="translate({}{sep}{})">"#,
+        round(x),
+        round(y)
+    )
+}
+
+/// The size of a node label's text.
+fn label_box(label: &str) -> (f64, f64) {
+    let lines = crate::text::wrap_label(label, crate::text::WRAP_WIDTH, 16.0);
+    let w = lines
+        .iter()
+        .map(|l| crate::text::line_width(l, 16.0))
+        .fold(0.0_f64, f64::max);
+    (
+        w,
+        LABEL_HEIGHT + (lines.len().max(1) as f64 - 1.0) * LINE_SPACING,
+    )
+}
+
+/// Where a node's label group goes. It is offset up by half the label block's
+/// height, so the (possibly multi-line) text is vertically centred; shapes whose
+/// text belongs off-centre place it themselves. The middle value separates the
+/// `translate`'s numbers, which mermaid does differently for some shapes.
+fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
+    let (tw, th) = label_box(&node.label);
+    let (w, h) = (node.width, node.height);
+    let top = -th / 2.0;
+    // Shapes that place the label also subtract where its box starts (1px down).
+    let at = top - 1.0;
+    let sep = match node.shape {
+        NodeShape::BraceLeft
+        | NodeShape::BraceRight
+        | NodeShape::Braces
+        | NodeShape::Document
+        | NodeShape::LinedDocument
+        | NodeShape::TaggedDocument => ",",
+        _ => ", ",
+    };
+    let (x, y) = match node.shape {
+        NodeShape::Hourglass => (0.0, 0.0),
+        NodeShape::Bang | NodeShape::Cloud => (-tw / 2.0, top),
+        NodeShape::BraceLeft => {
+            let (_, _, r) = brace_body(node);
+            (r - 7.5, at)
+        }
+        NodeShape::BraceRight | NodeShape::Braces => (0.0, at),
+        NodeShape::Cylinder => (0.0, at + 10.0),
+        NodeShape::HorizontalCylinder => (-crate::layout::cylinder_ry(h), at),
+        NodeShape::LinedCylinder => (0.0, at + crate::layout::cylinder_ry(w)),
+        NodeShape::DividedRect => (0.0, at + h / 1.2 * 0.1),
+        NodeShape::Document => (0.0, at - h / 1.25 / 8.0),
+        NodeShape::LinedDocument => (w / 1.1 * 0.025, at - h / 1.25 / 16.0),
+        NodeShape::TaggedDocument => (0.0, at - h / 1.25 / 16.0),
+        NodeShape::Documents => (-10.0, at + 10.0 - (h - 20.0) / 19.0),
+        NodeShape::Triangle => (0.0, h / 2.0 - th - 14.0),
+        NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 8.5),
+        NodeShape::WindowPane => (5.0, at + 5.0),
+        NodeShape::StackedRect => (-5.0, at + 5.0),
+        NodeShape::LinedProcess => (4.0, at),
+        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 14.0),
+        NodeShape::Odd => (h / 8.0, at),
+        _ if node.label.trim().is_empty() => (0.0, 0.0),
+        _ => (0.0, top),
+    };
+    (x, sep, y)
+}
+
+/// The ` style` attribute mermaid gives a hand-drawn shape's group: the node's
+/// own `style` declarations as written (class styles only colour the paths).
+fn own_style(node: &PlacedNode) -> String {
+    format!(r#" style="{}""#, escape(&node.style_text))
+}
+
+/// Only the hachure of a hand-drawn shape.
+fn emit_sketch_fill(s: &mut String, drawable: &roughr::Drawable, fill: &str) {
+    let _ = write!(
+        s,
+        r#"<path d="{}" stroke="{fill}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"#,
+        drawable.fill_path(None),
+    );
+}
+
+/// Only the outline of a hand-drawn shape, in its own group.
+fn emit_sketch_line(
+    s: &mut String,
+    drawable: &roughr::Drawable,
+    (_, stroke, sw, dash): (&str, &str, &str, &str),
+) {
+    s.push_str("<g>");
+    emit_drawable(s, drawable, false, "", None, stroke, sw, dash);
+    s.push_str("</g>");
 }
 
 /// The classic-look `roughr` options for a node shape: solid fill in the theme
@@ -2574,7 +2071,11 @@ fn hand_drawn_colors(shape_style: &str, pal: &Palette) -> (String, String, Strin
     let sw = css_value(shape_style, "stroke-width")
         .map(|w| w.trim_end_matches("px").trim().to_string())
         .unwrap_or_else(|| "1.3".to_string());
-    let dash = css_value(shape_style, "stroke-dasharray").unwrap_or_else(|| "0 0".to_string());
+    // mermaid hands rough.js two numbers, repeating a single one.
+    let dash = css_value(shape_style, "stroke-dasharray").unwrap_or_default();
+    let mut dash = dash.split_whitespace().map(|n| n.parse().unwrap_or(0.0));
+    let on: f64 = dash.next().unwrap_or(0.0);
+    let dash = format!("{on} {}", dash.next().unwrap_or(on));
     (fill, stroke, sw, dash)
 }
 
@@ -2594,7 +2095,7 @@ fn emit_hd_drawable(
 
 /// `true` for the fixed-size icon shapes mermaid renders with no label text.
 /// Their handlers (`forkJoin`, `stateStart`, `filledCircle`, `stateEnd`,
-/// `crossedCircle`, `hourglass`, `lightningBolt`) blank the label and skip
+/// `crossedCircle`, `lightningBolt`) blank the label and skip
 /// `labelHelper`, so the node group emits no `g.label` child.
 fn is_labelless(shape: NodeShape) -> bool {
     matches!(
@@ -2604,98 +2105,27 @@ fn is_labelless(shape: NodeShape) -> bool {
             | NodeShape::FilledCircle
             | NodeShape::FramedCircle
             | NodeShape::CrossedCircle
-            | NodeShape::Hourglass
             | NodeShape::LightningBolt
     )
 }
 
-/// The ` style="…"` attribute that mermaid's hand-drawn shape groups always
-/// carry (empty when the node is unstyled: `style=""`).
-fn hd_style(shape_style: &str) -> String {
-    format!(r#" style="{}""#, escape(shape_style))
-}
-
-/// Emit a hand-drawn polygon shape (rhombus / hexagon / slanted shapes): a
-/// `<g transform=… style=…>` wrapping the rough hachure-fill + outline paths,
-/// built from the same vertex array the classic look uses.
-fn emit_hd_polygon(
-    s: &mut String,
-    points: &[[f64; 2]],
-    tx: f64,
-    ty: f64,
-    shape_style: &str,
-    roughness: f64,
-    pal: &Palette,
-) {
-    let o = rough_options(roughness, pal);
-    let drawable = roughr::Generator::new().polygon(points, &o);
-    let (fill, stroke, sw, dash) = hand_drawn_colors(shape_style, pal);
-    let _ = write!(
-        s,
-        r#"<g transform="translate({}, {})"{}>"#,
-        round(tx),
-        round(ty),
-        hd_style(shape_style),
-    );
-    emit_hd_drawable(s, &drawable, false, &fill, &stroke, &sw, &dash);
-    s.push_str("</g>");
-}
-
-/// The cylinder *silhouette* path `d` in local (top-left origin) coordinates: a
-/// single closed loop tracing the top back arc, the right side, the bottom
-/// front arc, and the left side. Unlike the classic full outline (which draws
-/// the complete top ellipse as two arcs), this has no self-intersecting cap
-/// sub-loop, so roughr's hachure fills it as continuous diagonals across the
-/// whole body — matching mermaid's handDrawn cylinder. `ry`/`rx` are the cap
-/// radii, `w` the width, `body_h` the straight body height.
-fn cylinder_silhouette(ry: f64, rx: f64, w: f64, body_h: f64) -> String {
-    format!(
-        "M0,{ry} a{rx},{ry} 0,0,1 {w},0 l0,{body} a{rx},{ry} 0,0,1 {nw},0 l0,{nbody}",
-        ry = round(ry),
-        rx = round(rx),
-        w = round(w),
-        nw = round(-w),
-        body = round(body_h),
-        nbody = round(-body_h),
-    )
-}
-
-/// An SVG rounded-rectangle path `d`, used by the hand-drawn rounded rectangle
-/// and stadium (which is a rounded rect with `r = height/2`).
-/// mermaid's `stadium` outline: the two straight edges plus a 50-point sample of
-/// each semicircular end cap (`generateCirclePoints`), joined by
-/// `createPathFromPoints`. It deliberately does *not* reuse
-/// `createRoundedRectPathD` — rough.js sketches one segment per sampled point,
-/// so the caps come out as ~100 short strokes rather than two long arcs, and the
-/// resulting `d` (in both looks) is nothing like a rounded rectangle's.
-fn stadium_path(w: f64, h: f64) -> String {
-    let (hw, hh) = (w / 2.0, h / 2.0);
-    let r = hh;
-    let mut pts: Vec<[f64; 2]> = vec![[-hw + r, -hh], [hw - r, -hh]];
-    pts.extend(generate_circle_points_pos(hw - r, 0.0, r, 50, -90.0, 90.0));
-    pts.push([hw - r, hh]);
-    pts.extend(generate_circle_points_pos(-hw + r, 0.0, r, 50, 90.0, 270.0));
-    path_from_points(&pts)
-}
-
+/// mermaid's `createRoundedRectPathD`, used by the hand-drawn rounded rectangle
+/// and cluster.
 fn rounded_rect_path(x: f64, y: f64, w: f64, h: f64, r: f64) -> String {
-    // Same command sequence and start point as mermaid's `createRoundedRectPathD`
-    // — it starts on the *top edge* after the corner radius and runs clockwise.
-    // rough.js samples the path in order, so a different start point (or winding)
-    // yields a different `d` even at roughness 0.
+    // Same command sequence and start point as mermaid's: it starts on the *top
+    // edge* after the corner radius and runs clockwise. rough.js samples the
+    // path in order, so a different start point (or winding) yields a different
+    // `d` even at roughness 0.
     format!(
         "M{xr},{y} H{xwr} A{r},{r} 0 0 1 {xw},{yr} V{yhr} \
          A{r},{r} 0 0 1 {xwr},{yh} H{xr} A{r},{r} 0 0 1 {x},{yhr} V{yr} \
          A{r},{r} 0 0 1 {xr},{y} Z",
-        x = round(x),
-        y = round(y),
-        r = round(r),
-        xr = round(x + r),
-        xwr = round(x + w - r),
-        xw = round(x + w),
-        yr = round(y + r),
-        yhr = round(y + h - r),
-        yh = round(y + h),
+        xr = x + r,
+        xwr = x + w - r,
+        xw = x + w,
+        yr = y + r,
+        yhr = y + h - r,
+        yh = y + h,
     )
 }
 
@@ -2726,38 +2156,15 @@ fn emit_look_drawable(
 }
 
 /// Emit a `roughr` [`Drawable`] as mermaid's rough shape DOM: a fill `<path>`
-/// (theme fill, `stroke="none"`) followed by a stroke `<path>` (theme border,
-/// `fill="none"`). `evenodd` adds `fill-rule="evenodd"` to the fill path
-/// (rc.polygon sets it; rc.path does not). `st` is the node's inline `style`
-/// attribute (empty when unstyled). This is the reusable primitive for scaling
-/// roughr rendering to every shape: build the `Drawable`, wrap it in the shape's
-/// `<g>`, and call this to emit the fill + stroke children.
-///
-/// [`Drawable`]: roughr::Drawable
-fn emit_rough_drawable(
-    s: &mut String,
-    drawable: &roughr::Drawable,
-    evenodd: bool,
-    st: &str,
-    pal: &Palette,
-) {
-    emit_drawable(
-        s,
-        drawable,
-        evenodd,
-        st,
-        Some(pal.node_bkg),
-        pal.node_border,
-        "1.3",
-        "0 0",
-    );
-}
-
-/// General form of [`emit_rough_drawable`] with explicit colours. When `fill` is
+/// followed by a stroke `<path>`. `evenodd` adds `fill-rule="evenodd"` to the
+/// fill path (rc.polygon sets it; rc.path does not). `st` is the paths' ` style`
+/// attribute (empty when unstyled). When `fill` is
 /// `Some`, a fill `<path>` is emitted (even if the drawable has no fill area, in
 /// which case its `d` is empty — matching rough.js, which still emits the element
 /// whenever `options.fill` is set); when `None`, no fill element is emitted
 /// (rough.js creates none for `fill: "none"`). `sw` is the stroke-width attribute.
+///
+/// [`Drawable`]: roughr::Drawable
 #[allow(clippy::too_many_arguments)]
 fn emit_drawable(
     s: &mut String,
@@ -2903,12 +2310,6 @@ fn generate_arc_points(
         .collect()
 }
 
-/// mermaid's arc sagitta (chord depth) used to size the bow-tie's concave sides.
-fn arc_sagitta(chord: f64, rx: f64, ry: f64) -> f64 {
-    let (major, minor) = if rx >= ry { (rx, ry) } else { (ry, rx) };
-    minor * (1.0 - (1.0 - (chord / major / 2.0).powi(2)).sqrt())
-}
-
 /// Port of mermaid's `generateFullSineWavePoints`: sample `50` steps of a sine
 /// wave from `(x1,y1)` to `(x2,y2)` with the given `amplitude` and cycle count.
 fn full_sine_wave_points(
@@ -2949,9 +2350,9 @@ fn path_from_points(pts: &[[f64; 2]]) -> String {
 
 /// Emit a `<polygon class="label-container">` from `points` with a translate and
 /// an optional inline style attribute.
-fn emit_polygon(s: &mut String, points: &[(f64, f64)], tx: f64, ty: f64, style: &str) {
+fn emit_polygon(s: &mut String, points: &[[f64; 2]], tx: f64, ty: f64, style: &str) {
     let _ = write!(s, r#"<polygon class="label-container"{style} points=""#);
-    for (i, (x, y)) in points.iter().enumerate() {
+    for (i, [x, y]) in points.iter().enumerate() {
         if i > 0 {
             s.push(' ');
         }
@@ -2977,7 +2378,7 @@ fn edge_id(edge: &PlacedEdge, _nodes: &[PlacedNode]) -> String {
 
 /// Arrow inset: mermaid shortens the path at the arrow end by this many px so
 /// the arrowhead marker sits flush against the target node border.
-const ARROW_INSET: f64 = 4.0;
+pub(crate) const ARROW_INSET: f64 = 4.0;
 
 /// A flowchart edge's route, cut at its nodes' outlines.
 pub(crate) fn edge_route(edge: &PlacedEdge, nodes: &[PlacedNode]) -> Vec<(f64, f64)> {
@@ -3019,13 +2420,13 @@ pub(crate) fn edge_path_data(edge: &PlacedEdge, mut points: Vec<(f64, f64)>) -> 
     curve_basis(&points)
 }
 
-fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
-    let d = edge_path_data(edge, edge_route(edge, nodes));
-    let marker = format!(
-        "{}{}",
-        marker_ref("Start", edge.arrow_start, edge.stroke.as_deref()),
-        marker_ref("End", edge.arrow_end, edge.stroke.as_deref()),
-    );
+fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], roughness: f64) {
+    let route = edge_route(edge, nodes);
+    if is_hand_drawn(roughness) {
+        emit_sketched_edge(s, edge, nodes, &sketch::edge_path(edge, &route));
+        return;
+    }
+    let d = edge_path_data(edge, route);
     let _ = write!(
         s,
         concat!(
@@ -3038,7 +2439,41 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
         cls = edge_classes(edge.edge_style),
         st = style_attr(&edge.style),
         d = d,
-        marker = marker,
+        marker = edge_markers(edge, edge.stroke.as_deref()),
+    );
+}
+
+/// An edge's ` marker-start` and ` marker-end` attributes.
+fn edge_markers(edge: &PlacedEdge, color: Option<&str>) -> String {
+    format!(
+        "{}{}",
+        marker_ref("Start", edge.arrow_start, color),
+        marker_ref("End", edge.arrow_end, color),
+    )
+}
+
+/// The colour a hand-drawn edge's markers are made for: mermaid passes the
+/// whole declaration, not just its value.
+fn sketched_marker_color(stroke: &str) -> String {
+    format!("stroke:{stroke}")
+}
+
+/// A hand-drawn edge, along the sketched path `d`.
+fn emit_sketched_edge(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], d: &str) {
+    let color = edge.stroke.as_deref().map(sketched_marker_color);
+    let _ = write!(
+        s,
+        concat!(
+            r##"<path d="{d}" stroke="#000" stroke-width="1" fill="none" id="{id}-{eid}" "##,
+            r#"class="{cls} transition" style="{st}" "#,
+            r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="handDrawn"{marker}/>"#,
+        ),
+        d = d,
+        id = ID,
+        eid = edge_id(edge, nodes),
+        cls = edge_classes(edge.edge_style),
+        st = escape(&edge.style),
+        marker = edge_markers(edge, color.as_deref()),
     );
 }
 
@@ -3120,6 +2555,9 @@ fn clip_rounded_rect(c: (f64, f64), w: f64, h: f64, r: f64, toward: (f64, f64)) 
 /// node's actual shape boundary. `None` for rectangular shapes (dagre already
 /// routes to the rect border, matching mermaid).
 pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f64, f64)> {
+    if node.sketch.is_some() {
+        return Some(sketch::intersect(node, toward));
+    }
     let c = (node.cx, node.cy);
     if let NodeShape::Circle = node.shape {
         let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
@@ -3168,20 +2606,7 @@ pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f6
             sx = sw;
             sy = if dx == 0.0 { 0.0 } else { sw * dy / dx };
         }
-        let mut y = sy;
-        // In the cap region (hit the flat top/bottom, or the side beyond the body)
-        // drop the point onto the ellipse: y += ry - sqrt(ry²(1 - x²/rx²)).
-        if hw != 0.0 && (sx.abs() < hw || (sx.abs() == hw && sy.abs() > hh - ry)) {
-            let mut yv = ry * ry * (1.0 - sx * sx / (hw * hw));
-            if yv > 0.0 {
-                yv = yv.sqrt();
-            }
-            yv = ry - yv;
-            if dy > 0.0 {
-                yv = -yv;
-            }
-            y += yv;
-        }
+        let y = sy + cylinder_cut((sx, sy), (hw, hh), (hw, ry), dy > 0.0);
         return Some((c.0 + sx, c.1 + y));
     }
     let poly = shape_boundary(node)?;
@@ -3199,78 +2624,51 @@ pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f6
     }
 }
 
+/// How far mermaid moves an edge's end from a cylinder's bounding box onto the
+/// ellipse of its cap. `at` is the end relative to the centre and `half` the
+/// box's half size, each along the cap and then along the body; `radii` are the
+/// cap's. `far` is whether the edge leaves toward the positive end of the body.
+fn cylinder_cut(at: (f64, f64), half: (f64, f64), radii: (f64, f64), far: bool) -> f64 {
+    let (r, cap) = radii;
+    // Allow for rounding: `at` may be a hair inside the side it lies on.
+    let on_side = at.0.abs() >= half.0 - 1e-9;
+    let on_cap = !on_side || at.1.abs() > half.1 - cap;
+    if r == 0.0 || !on_cap {
+        return 0.0;
+    }
+    let mut v = cap * cap * (1.0 - at.0 * at.0 / (r * r));
+    if v > 0.0 {
+        v = v.sqrt();
+    }
+    v = cap - v;
+    if far {
+        -v
+    } else {
+        v
+    }
+}
+
 /// Absolute polygon vertices of a node's outline (matching render_shape), or
 /// `None` for rectangular shapes.
 fn shape_boundary(node: &PlacedNode) -> Option<Vec<(f64, f64)>> {
-    let (cx, cy, w, h) = (node.cx, node.cy, node.width, node.height);
-    let map = |pts: &[(f64, f64)], tx: f64, ty: f64| -> Vec<(f64, f64)> {
-        pts.iter()
-            .map(|&(x, y)| (x + tx + cx, y + ty + cy))
-            .collect()
-    };
-    match node.shape {
-        NodeShape::Rhombus => {
-            let s = w;
-            Some(map(
-                &[
-                    (s / 2.0, 0.0),
-                    (s, -s / 2.0),
-                    (s / 2.0, -s),
-                    (0.0, -s / 2.0),
-                ],
-                -s / 2.0 + 0.5,
-                s / 2.0,
-            ))
-        }
-        NodeShape::Hexagon => {
-            let m = h / 4.0;
-            Some(map(
-                &[
-                    (m, 0.0),
-                    (w - m, 0.0),
-                    (w, -h / 2.0),
-                    (w - m, -h),
-                    (m, -h),
-                    (0.0, -h / 2.0),
-                ],
-                -w / 2.0,
-                h / 2.0,
-            ))
-        }
-        NodeShape::Parallelogram => {
-            let iw = w - h;
-            Some(map(
-                &[(-h / 2.0, 0.0), (iw, 0.0), (iw + h / 2.0, -h), (0.0, -h)],
-                -iw / 2.0,
-                h / 2.0,
-            ))
-        }
-        NodeShape::LeanLeft => {
-            let iw = w - h;
-            Some(map(
-                &[(0.0, 0.0), (iw + h / 2.0, 0.0), (iw, -h), (-h / 2.0, -h)],
-                -iw / 2.0,
-                h / 2.0,
-            ))
-        }
-        NodeShape::Trapezoid => {
-            let iw = w - h;
-            Some(map(
-                &[(-h / 2.0, 0.0), (iw + h / 2.0, 0.0), (iw, -h), (0.0, -h)],
-                -iw / 2.0,
-                h / 2.0,
-            ))
-        }
-        NodeShape::InvTrapezoid => {
-            let iw = w - h;
-            Some(map(
-                &[(0.0, 0.0), (iw, 0.0), (iw + h / 2.0, -h), (-h / 2.0, -h)],
-                -iw / 2.0,
-                h / 2.0,
-            ))
-        }
-        _ => None,
+    if !matches!(
+        node.shape,
+        NodeShape::Rhombus
+            | NodeShape::Hexagon
+            | NodeShape::Parallelogram
+            | NodeShape::LeanLeft
+            | NodeShape::Trapezoid
+            | NodeShape::InvTrapezoid
+    ) {
+        return None;
     }
+    let (tx, ty) = polygon_shift(node);
+    Some(
+        outline(node)
+            .iter()
+            .map(|p| (p[0] + tx + node.cx, p[1] + ty + node.cy))
+            .collect(),
+    )
 }
 
 /// Intersection point of segments p1→p2 and p3→p4, if they cross.

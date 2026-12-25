@@ -53,7 +53,8 @@ wrapping integer math (`i32::wrapping_mul`, matching JS `Math.imul`). With
   `HachureFiller`, and the `hachure-fill` package's scan-line `hachureLines`.
 - **`generator`** — the public `Generator` (`RoughGenerator`): `line`,
   `rectangle`, `ellipse`, `circle`, `linear_path`, `polygon`, `arc`, `curve`,
-  `path`, plus `opsToPath` serialization and `Drawable`.
+  `path`, plus `opsToPath` serialization, `Drawable`, and the `points-on-path` /
+  `points-on-curve` samplers that `path`'s hachure fill depends on.
 
 ## Public API
 
@@ -82,11 +83,7 @@ rough.js `toPaths`); `Some(n)` rounds each coordinate to `n` decimals.
 
 - **Fill styles**: only `solid` and `hachure` are implemented (mermaid uses only
   these). `zigzag`, `cross-hatch`, `dots`, `dashed`, `zigzag-line` are omitted.
-- **`path` fills**: rough.js uses `points-on-path` (a distance-tolerant bezier
-  sampler) and a `simplification` option to build fill polylines. `roughr`
-  instead flattens the path with fixed cubic-bezier subdivision and does not
-  implement `simplification`. Path *stroke* output (`svgPath`) and *solid* fill
-  (the merged single-subpath shape) are faithful.
+- **`path` fills**: the `simplification` option is not implemented.
 - **`curve` fills**: hachure fill on `curve` is omitted (it needs the
   `points-on-curve` sampler); stroke and solid fill are supported.
 - **Number formatting**: `opsToPath` uses Rust's shortest-round-trip float

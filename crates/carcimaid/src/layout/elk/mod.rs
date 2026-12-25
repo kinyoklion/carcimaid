@@ -22,7 +22,7 @@ pub mod layered;
 
 use std::collections::HashMap;
 
-use super::{node_size, LaidOutFlowchart, PlacedCluster, PlacedNode};
+use super::{LaidOutFlowchart, PlacedCluster, PlacedNode};
 use crate::ir::{ArrowType, Direction, Flowchart, LayoutEngine};
 use layered::{CycleBreaking, FixedPort, InEdge, InNode, NodeKind, Side, Spacing};
 
@@ -474,11 +474,12 @@ fn abs_to_int(dir: Direction, (x, y): (f64, f64), (aw, ah): (f64, f64)) -> (f64,
 
 /// Lay out a flowchart with ELK.
 pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
-    let sizes: Vec<(f64, f64)> = chart
-        .nodes
-        .iter()
-        .map(|n| node_size(&n.label, n.shape, chart.direction))
-        .collect();
+    let nominal = super::node_sizes(chart);
+    let sketches = super::sketch_nodes(chart, &nominal);
+    let sizes: Vec<(f64, f64)> = match &sketches {
+        Some(sketches) => sketches.iter().map(|s| s.size).collect(),
+        None => nominal.clone(),
+    };
     let ctx = Ctx::new(chart, &sizes);
     let root = ctx.level(None);
 
@@ -497,7 +498,10 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .map(|(k, &(i, x, y))| {
             node_at[i] = k;
             let (w, h) = sizes[i];
-            super::placed_node(chart, i, x + w / 2.0, y + h / 2.0, w, h, None)
+            let (nw, nh) = nominal[i];
+            let mut n = super::placed_node(chart, i, x + w / 2.0, y + h / 2.0, nw, nh, None);
+            n.sketch = sketches.as_ref().map(|s| s[i]);
+            n
         })
         .collect();
     let mut cluster_box: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
@@ -594,8 +598,13 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         } else {
             0.0
         };
-        bb.add(n.cx - n.width / 2.0 + dx, n.cy - n.height / 2.0);
-        bb.add(n.cx + n.width / 2.0 + dx, n.cy + n.height / 2.0);
+        let (w, h) = (n.width / 2.0, n.height / 2.0);
+        let (x0, y0, x1, y1) = match n.sketch {
+            Some(s) => s.bounds,
+            None => (dx - w, -h, dx + w, h),
+        };
+        bb.add(n.cx + x0, n.cy + y0);
+        bb.add(n.cx + x1, n.cy + y1);
     }
     for c in &clusters {
         bb.add(c.cx - c.width / 2.0, c.cy - c.height / 2.0);
@@ -691,12 +700,15 @@ enum Shape<'a> {
 impl Shape<'_> {
     fn rect(&self) -> Rect {
         match self {
-            Shape::Node(n) => Rect {
-                x: n.cx,
-                y: n.cy,
-                w: n.width,
-                h: n.height,
-            },
+            Shape::Node(n) => {
+                let (w, h) = n.layout_size();
+                Rect {
+                    x: n.cx,
+                    y: n.cy,
+                    w,
+                    h,
+                }
+            }
             Shape::Group(r) => *r,
         }
     }
@@ -711,7 +723,7 @@ impl Shape<'_> {
         match self {
             // mermaid intersects the diamond as drawn in its own box (the
             // half-pixel render offset of the polygon doesn't apply).
-            Shape::Node(n) if n.shape == crate::ir::NodeShape::Rhombus => {
+            Shape::Node(n) if n.sketch.is_none() && n.shape == crate::ir::NodeShape::Rhombus => {
                 let (cx, cy, hw, hh) = (n.cx, n.cy, n.width / 2.0, n.height / 2.0);
                 let poly = [(cx, cy - hh), (cx + hw, cy), (cx, cy + hh), (cx - hw, cy)];
                 intersect_polygon((cx, cy), p, &poly).unwrap_or((cx, cy))

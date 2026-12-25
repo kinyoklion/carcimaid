@@ -252,11 +252,9 @@ impl Generator {
     }
 
     /// rough.js `path`. Stroke via `svgPath`; solid fill via the merged
-    /// single-subpath shape; hachure fill via a flattened polyline of the path.
+    /// single-subpath shape; hachure fill via [`points_on_path`]'s polylines.
     ///
-    /// Simplifications vs rough.js: the `simplification` option and the
-    /// `points-on-path` distance-tolerant sampler are not implemented. Fill
-    /// polylines are produced by fixed cubic-bezier subdivision.
+    /// The `simplification` option is not implemented.
     pub fn path(&self, d: &str, options: &Options) -> Drawable {
         let mut o = Self::prep(options);
         let mut paths = Vec::new();
@@ -273,7 +271,7 @@ impl Generator {
         };
         let has_stroke = o.stroke != Options::NONE;
 
-        let sets = flatten_path(&d_clean);
+        let sets = points_on_path(&d_clean, 1.0, (1.0 + o.roughness) / 2.0);
         let shape = renderer::svg_path(&d_clean, &mut o);
 
         if has_fill {
@@ -318,89 +316,148 @@ fn merged_shape(input: Vec<Op>) -> Vec<Op> {
         .collect()
 }
 
-/// Flatten an SVG path `d` into polylines (one per subpath), sampling cubic
-/// beziers into short line segments. Used only to feed the fill routines.
-///
-/// The subdivision must be fine enough that the flattened boundary is smooth
-/// where the hachure scan-lines cross it: a coarse polyline's facets make the
-/// rotated scan-line fill drop segments, tearing the hachure with vertical
-/// white gaps (visible on the cylinder silhouette, whose top/bottom are
-/// half-ellipse arcs). A *fixed* step count can't do this — a large arc still
-/// facets coarsely — so we sample adaptively, ~1 segment per `SEG_LEN` px of
-/// (control-polygon-estimated) curve length, like rough.js's distance-based
-/// `pointsOnPath` sampler.
-fn flatten_path(d: &str) -> Vec<Vec<Point>> {
-    // Target segment length in px; must stay well under the hachure gap (~5px)
-    // so no scan-line straddles a single facet. Clamped so tiny curves keep a
-    // smooth minimum and huge ones don't explode the edge count.
-    const SEG_LEN: f64 = 2.0;
-    const MIN_STEPS: usize = 16;
-    const MAX_STEPS: usize = 512;
-    let segs = normalize(&absolutize(&parse_path(d)));
+/// `points-on-path`'s `pointsOnPath`: an SVG path as polylines, one per
+/// subpath. Curves are split until flat within `tolerance`, then each polyline
+/// is simplified to within `distance`.
+fn points_on_path(d: &str, tolerance: f64, distance: f64) -> Vec<Vec<Point>> {
     let mut sets: Vec<Vec<Point>> = Vec::new();
-    let mut cur: Vec<Point> = Vec::new();
-    let mut current: Point = [0.0, 0.0];
-    let mut first: Point = [0.0, 0.0];
-    for seg in &segs {
-        let dd = &seg.data;
+    let mut current: Vec<Point> = Vec::new();
+    let mut start: Point = [0.0, 0.0];
+    // Consecutive curves are sampled together.
+    let mut curve: Vec<Point> = Vec::new();
+    fn flush(curve: &mut Vec<Point>, current: &mut Vec<Point>, tolerance: f64) {
+        if curve.len() >= 4 {
+            current.extend(points_on_bezier_curves(curve, tolerance));
+        }
+        curve.clear();
+    }
+    for seg in normalize(&absolutize(&parse_path(d))) {
+        let v = &seg.data;
         match seg.key {
             'M' => {
-                if !cur.is_empty() {
-                    sets.push(std::mem::take(&mut cur));
+                flush(&mut curve, &mut current, tolerance);
+                if !current.is_empty() {
+                    sets.push(std::mem::take(&mut current));
                 }
-                current = [dd[0], dd[1]];
-                first = current;
-                cur.push(current);
+                start = [v[0], v[1]];
+                current.push(start);
             }
             'L' => {
-                current = [dd[0], dd[1]];
-                cur.push(current);
+                flush(&mut curve, &mut current, tolerance);
+                current.push([v[0], v[1]]);
             }
             'C' => {
-                let p0 = current;
-                let c1 = [dd[0], dd[1]];
-                let c2 = [dd[2], dd[3]];
-                let p3 = [dd[4], dd[5]];
-                // Control-polygon length is a cheap upper bound on the arc
-                // length; one segment per SEG_LEN px of it keeps facets short
-                // regardless of the curve's absolute size.
-                let poly_len = dist(p0, c1) + dist(c1, c2) + dist(c2, p3);
-                let steps = ((poly_len / SEG_LEN).ceil() as usize).clamp(MIN_STEPS, MAX_STEPS);
-                for s in 1..=steps {
-                    let t = s as f64 / steps as f64;
-                    cur.push(cubic_point(p0, c1, c2, p3, t));
+                if curve.is_empty() {
+                    curve.push(current.last().copied().unwrap_or(start));
                 }
-                current = p3;
+                curve.extend([[v[0], v[1]], [v[2], v[3]], [v[4], v[5]]]);
             }
             'Z' => {
-                cur.push(first);
-                current = first;
+                flush(&mut curve, &mut current, tolerance);
+                current.push(start);
             }
             _ => {}
         }
     }
-    if !cur.is_empty() {
-        sets.push(cur);
+    flush(&mut curve, &mut current, tolerance);
+    if !current.is_empty() {
+        sets.push(current);
     }
-    sets
+    sets.iter()
+        .map(|set| {
+            let mut out = Vec::new();
+            simplify(set, distance, &mut out);
+            out
+        })
+        .collect()
 }
 
-fn dist(a: Point, b: Point) -> f64 {
-    let dx = a[0] - b[0];
-    let dy = a[1] - b[1];
-    (dx * dx + dy * dy).sqrt()
+/// `points-on-curve`'s `pointsOnBezierCurves` for a chain of cubic beziers
+/// (`1 + 3n` points).
+fn points_on_bezier_curves(points: &[Point], tolerance: f64) -> Vec<Point> {
+    let mut out = Vec::new();
+    for i in 0..(points.len() - 1) / 3 {
+        let p = &points[i * 3..];
+        split_bezier([p[0], p[1], p[2], p[3]], tolerance, &mut out);
+    }
+    out
 }
 
-fn cubic_point(p0: Point, c1: Point, c2: Point, p3: Point, t: f64) -> Point {
-    let mt = 1.0 - t;
-    let a = mt * mt * mt;
-    let b = 3.0 * mt * mt * t;
-    let c = 3.0 * mt * t * t;
-    let dd = t * t * t;
-    [
-        a * p0[0] + b * c1[0] + c * c2[0] + dd * p3[0],
-        a * p0[1] + b * c1[1] + c * c2[1] + dd * p3[1],
-    ]
+/// `points-on-curve`'s `getPointsOnBezierCurveWithSplitting`.
+fn split_bezier(p: [Point; 4], tolerance: f64, out: &mut Vec<Point>) {
+    // A NaN flatness must not recurse forever.
+    let flat = flatness(&p);
+    if flat < tolerance || !flat.is_finite() {
+        if out
+            .last()
+            .is_none_or(|&l| distance_sq(l, p[0]).sqrt() > 1.0)
+        {
+            out.push(p[0]);
+        }
+        out.push(p[3]);
+        return;
+    }
+    let q1 = lerp(p[0], p[1], 0.5);
+    let q2 = lerp(p[1], p[2], 0.5);
+    let q3 = lerp(p[2], p[3], 0.5);
+    let r1 = lerp(q1, q2, 0.5);
+    let r2 = lerp(q2, q3, 0.5);
+    let mid = lerp(r1, r2, 0.5);
+    split_bezier([p[0], q1, r1, mid], tolerance, out);
+    split_bezier([mid, r2, q3, p[3]], tolerance, out);
+}
+
+/// `points-on-curve`'s `flatness`.
+fn flatness(p: &[Point; 4]) -> f64 {
+    let axis = |i: usize| {
+        let u = 3.0 * p[1][i] - 2.0 * p[0][i] - p[3][i];
+        let v = 3.0 * p[2][i] - 2.0 * p[3][i] - p[0][i];
+        (u * u).max(v * v)
+    };
+    axis(0) + axis(1)
+}
+
+/// `points-on-curve`'s `simplifyPoints` (Ramer-Douglas-Peucker).
+fn simplify(points: &[Point], epsilon: f64, out: &mut Vec<Point>) {
+    let (first, last) = (points[0], points[points.len() - 1]);
+    let mut max_sq = 0.0;
+    let mut max_at = 1;
+    for (i, &p) in points.iter().enumerate().skip(1) {
+        if i + 1 == points.len() {
+            break;
+        }
+        let d = distance_to_segment_sq(p, first, last);
+        if d > max_sq {
+            max_sq = d;
+            max_at = i;
+        }
+    }
+    if max_sq.sqrt() > epsilon {
+        simplify(&points[..=max_at], epsilon, out);
+        simplify(&points[max_at..], epsilon, out);
+    } else {
+        if out.is_empty() {
+            out.push(first);
+        }
+        out.push(last);
+    }
+}
+
+fn distance_sq(a: Point, b: Point) -> f64 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+fn distance_to_segment_sq(p: Point, v: Point, w: Point) -> f64 {
+    let l2 = distance_sq(v, w);
+    if l2 == 0.0 {
+        return distance_sq(p, v);
+    }
+    let t = ((p[0] - v[0]) * (w[0] - v[0]) + (p[1] - v[1]) * (w[1] - v[1])) / l2;
+    distance_sq(p, lerp(v, w, t.clamp(0.0, 1.0)))
+}
+
+fn lerp(a: Point, b: Point, t: f64) -> Point {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
 /// rough.js `opsToPath`. `fixed_decimals` = `Some(n)` rounds each number to `n`
@@ -456,6 +513,42 @@ fn fmt_num(d: f64) -> String {
         };
     }
     format!("{}", d)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn straight_paths_keep_their_corners() {
+        // Collinear points go; the closing point stays.
+        let sets = points_on_path("M0,0 L5,0 L10,0 L10,10 Z", 1.0, 0.85);
+        assert_eq!(
+            sets,
+            [vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 0.0]]]
+        );
+    }
+
+    #[test]
+    fn curves_are_sampled_onto_the_curve() {
+        let sets = points_on_path("M-50,0 A50,50 0 0 1 50,0", 1.0, 0.85);
+        assert_eq!(sets.len(), 1);
+        assert!(sets[0].len() > 4);
+        for p in &sets[0] {
+            assert!(
+                ((p[0] * p[0] + p[1] * p[1]).sqrt() - 50.0).abs() < 0.1,
+                "{p:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_subpath_is_a_set() {
+        assert_eq!(
+            points_on_path("M0,0 M5,5 L9,9 M1,1 L2,2", 1.0, 0.85).len(),
+            3
+        );
+    }
 }
 
 #[cfg(test)]

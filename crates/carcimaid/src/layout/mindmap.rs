@@ -395,7 +395,7 @@ fn n(v: f64) -> String {
 }
 
 /// The `cloud` shape's path, `w` × `h`.
-fn cloud_path(w: f64, h: f64) -> String {
+pub(crate) fn cloud_path(w: f64, h: f64) -> String {
     let r1 = 0.15 * w;
     let r2 = 0.25 * w;
     let r3 = 0.35 * w;
@@ -426,7 +426,7 @@ fn cloud_path(w: f64, h: f64) -> String {
 
 /// The `bang` shape's path: radius from the padded width `w`, size
 /// `ew` × `eh`.
-fn bang_path(w: f64, ew: f64, eh: f64) -> String {
+pub(crate) fn bang_path(w: f64, ew: f64, eh: f64) -> String {
     let r = 0.15 * w;
     let r8 = r * 0.8;
     format!(

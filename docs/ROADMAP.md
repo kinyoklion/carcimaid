@@ -25,7 +25,7 @@ ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 208 | 82 |
+| flowchart | 208 | 130 |
 | sequence  | 156 | 22 |
 | class     | 111 | 91 |
 | state     | 81  | 81 |
@@ -74,8 +74,10 @@ exactly. Text is measured with DejaVu Sans via `ttf-parser` (mermaid's headless
 Chromium resolves its font stack to DejaVu); labels wrap into per-word `tspan`
 rows; `classDef`/`class`/`style`/`linkStyle`/`click` directives and `:::class`
 suffixes are handled; a node with a `click` URL is wrapped in `<a>`, and its
-tooltip becomes the node's `title`. `look: handDrawn` shapes render via the `roughr` crate
-(rough.js port) — non-deterministic in mermaid, so `d` can't byte-match.
+tooltip becomes the node's `title`. `look: handDrawn` nodes, clusters and edges
+are drawn by the `roughr` crate (rough.js port): with the oracle's
+`handDrawnSeed: 1` the sketches match mermaid's, and nodes are laid out at their
+sketched size.
 
 The bottleneck is **structural coverage, not geometry**: once a diagram uses a
 feature we don't model, child counts diverge and everything downstream compares

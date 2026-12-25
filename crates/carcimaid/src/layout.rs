@@ -7,7 +7,7 @@
 //! sizes as input, this reproduces mermaid's node coordinates, edge waypoints,
 //! and overall dimensions. See `ATTRIBUTION.md` for the dagre/font references.
 
-use crate::ir::{Diagram, Direction, Flowchart, LayoutEngine, NodeShape};
+use crate::ir::{Diagram, Direction, Flowchart, LayoutEngine, Look, NodeShape};
 use crate::Result;
 
 use dagre::graph::{Graph, GraphOptions};
@@ -137,8 +137,12 @@ pub struct PlacedNode {
     pub cy: f64,
     pub width: f64,
     pub height: f64,
+    /// What the node measures as drawn by hand (`None` in the classic look).
+    pub sketch: Option<Sketch>,
     /// The enclosing extracted subgraph (render scope), or `None` for the root.
     pub home: Option<usize>,
+    /// The node's own `style` declarations as written, joined with commas.
+    pub style_text: String,
     /// Inline `style` for the node shape (resolved from `style`/`class`).
     pub shape_style: String,
     /// Inline `style` for the node label text (color/font).
@@ -147,6 +151,23 @@ pub struct PlacedNode {
     pub classes: Vec<String>,
     /// Link and tooltip from `click` statements.
     pub click: crate::ir::NodeClick,
+}
+
+impl PlacedNode {
+    /// The size the node was laid out at.
+    pub(crate) fn layout_size(&self) -> (f64, f64) {
+        self.sketch.map_or((self.width, self.height), |s| s.size)
+    }
+}
+
+/// The measurements of a node in the hand-drawn look, whose sketched lines
+/// overshoot the shape. mermaid lays the diagram out with these.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sketch {
+    /// Width and height of the drawn shape.
+    pub size: (f64, f64),
+    /// Left, top, right and bottom of the drawn shape, from the node's centre.
+    pub bounds: (f64, f64, f64, f64),
 }
 
 /// An edge routed as a polyline through `points` (dagre's waypoints, from the
@@ -251,7 +272,10 @@ fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
         .iter()
         .map(|l| crate::text::line_width(l, FONT_SIZE))
         .fold(0.0_f64, f64::max);
-    let extra = (line_count - 1.0) * LINE_SPACING;
+    // The label's height comes from `getBBox`, in single precision. Too small to
+    // see, but a hachure's scan lines round it either way.
+    let one_line = 19.0;
+    let extra = f64::from((one_line + (line_count - 1.0) * LINE_SPACING) as f32) - one_line;
 
     match shape {
         // DataStore is a plain rectangle (dashed sides at render time), so it is
@@ -265,9 +289,9 @@ fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
             let s = text_w + 49.0 + extra;
             (s, s)
         }
-        // Circle: 2r ≈ measured text width + 14.8; box is 2r × 2r.
+        // Circle: 2r = text width + padding(15); box is 2r × 2r.
         NodeShape::Circle => {
-            let s = text_w + 14.8 + extra;
+            let s = text_w + 15.0 + extra;
             (s, s)
         }
         // Polygon shapes: box height 34 (bbox.height + padding) for a single
@@ -275,11 +299,11 @@ fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
         // render::render_shape for the matching point geometry.
         NodeShape::Hexagon => {
             let h = POLY_H + extra;
-            (text_w + h / 2.0 + 14.72, h) // w = bbox.w + 2*(h/4) + pad
+            (text_w + h / 2.0 + 15.0, h) // w = bbox.w + 2*(h/4) + pad
         }
         NodeShape::Subroutine => {
             let h = POLY_H + extra;
-            (text_w + 16.0 + 14.65, h) // + 2*FRAME_WIDTH(8) + pad
+            (text_w + 16.0 + 15.0, h) // + 2*FRAME_WIDTH(8) + pad
         }
         // Slanted shapes overflow their label box by h/2 on each side, so the
         // dagre box (and viewBox/centering) must include that: width = label
@@ -344,18 +368,28 @@ fn node_size(label: &str, shape: NodeShape, dir: Direction) -> (f64, f64) {
         NodeShape::CrossedCircle => (60.0, 60.0),
         // Delay: rect + rounded right end. w/h = bbox + 2·pad.
         NodeShape::Delay => (text_w + 30.0, NODE_HEIGHT + extra),
-        // Document family: wavy bottom adds ~25% height. lin/tag add a left line /
-        // corner tag width.
+        // Document family: the wavy bottom adds 25% height. lin/tag overflow the
+        // body by 5% each side.
         NodeShape::Document => (text_w + 30.0, (NODE_HEIGHT + extra) * 1.25),
-        NodeShape::LinedDocument => (text_w + 38.0, (NODE_HEIGHT + extra) * 1.25),
-        NodeShape::TaggedDocument => (text_w + 39.0, (NODE_HEIGHT + extra) * 1.25),
+        NodeShape::LinedDocument | NodeShape::TaggedDocument => {
+            ((text_w + 30.0) * 1.1, (NODE_HEIGHT + extra) * 1.25)
+        }
         // Stacked documents: extra width/height for the offset stack.
-        NodeShape::Documents => (text_w + 50.0, (NODE_HEIGHT + extra) * 1.96),
-        // Tagged rect: bbox + 2·pad + tag fold (~TAG_RATIO·h).
-        NodeShape::TaggedRect => (text_w + 39.0, NODE_HEIGHT + extra),
+        NodeShape::Documents => (
+            text_w + 50.0,
+            (NODE_HEIGHT + 15.0 + extra) * 19.0 / 16.0 + 20.0,
+        ),
+        // Tagged rect: bbox + 2·pad + tag fold (TAG_RATIO·h).
+        NodeShape::TaggedRect => {
+            let h = NODE_HEIGHT + extra;
+            (text_w + 30.0 + 0.2 * h, h)
+        }
         // Bow-tie rect: bbox + 2·pad + arc sagitta; height = bbox + pad.
-        NodeShape::BowTieRect => (text_w + 35.0, POLY_H + extra),
-        // Wave rectangle (flag): wavy top+bottom grows height ~1.5×.
+        NodeShape::BowTieRect => {
+            let h = POLY_H + extra;
+            (text_w + 30.0 + cylinder_ry(h), h)
+        }
+        // Wave rectangle (flag): wavy top+bottom grows height 1.5×.
         NodeShape::WaveRect => (text_w + 30.0, (POLY_H + extra) * 1.5),
         // Text block: borderless rect, bbox + pad.
         NodeShape::TextBlock => (text_w + 15.0, POLY_H + extra),
@@ -635,8 +669,8 @@ fn layout_scope(
             g.set_node(
                 format!("s{s}"),
                 Some(NodeLabel {
-                    width: (opts.extracted_size)(s, c.own_w, c.own_h).0,
-                    height: (opts.extracted_size)(s, c.own_w, c.own_h).1,
+                    width: opts.extracted_box(s, c).0,
+                    height: opts.extracted_box(s, c).1,
                     ..Default::default()
                 }),
             );
@@ -768,7 +802,7 @@ fn layout_scope(
             // Merge the child's contents in this frame, aligning its own cluster
             // centre to where dagre placed the collapsed node.
             let c = &sub[&s];
-            let (sx, sy) = (opts.extracted_shift)(s);
+            let (_, _, sx, sy) = opts.extracted_box(s, c);
             let (ox, oy) = (px - c.own_cx + sx, py - c.own_cy + sy);
             offsets[s] = (ox, oy);
             for &(ni, x, y) in &c.nodes {
@@ -842,14 +876,18 @@ pub(crate) fn edge_label_size(label: &str) -> (f64, f64) {
 
 fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     // Our node sizes (used both as dagre input and as the rendered box sizes).
-    let sizes: Vec<(f64, f64)> = chart
-        .nodes
-        .iter()
-        .map(|n| node_size(&n.label, n.shape, chart.direction))
-        .collect();
+    let sizes = node_sizes(chart);
+    let sketches = sketch_nodes(chart, &sizes);
+    let laid_out_sizes: Vec<(f64, f64)> = match &sketches {
+        Some(sketches) => sketches.iter().map(|s| s.size).collect(),
+        None => sizes.clone(),
+    };
+    let palette = chart.theme.palette();
+    let sketched_cluster =
+        |c, w, h| crate::render::sketch::cluster_bounds(c, w, h, chart.look, &palette);
     let mut laid = layout_flowchart_sized(
         chart,
-        &sizes,
+        &laid_out_sizes,
         &SizedLayout {
             label_size: &edge_label_size,
             extracted_shift: &|_| (0.0, 0.0),
@@ -857,10 +895,44 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             lead_nodes: 0,
             extracted: None,
             order: None,
+            sketched_cluster: sketches.as_ref().map(|_| &sketched_cluster as _),
         },
     );
+    if let Some(sketches) = &sketches {
+        // The nodes were placed at their sketched sizes, but are drawn at their
+        // own.
+        for n in &mut laid.nodes {
+            if let Some(i) = chart.node_index(&n.id) {
+                (n.width, n.height) = sizes[i];
+                n.sketch = Some(sketches[i]);
+            }
+        }
+    }
     place_edge_labels(&mut laid);
     laid
+}
+
+/// Each node's box size, before any sketching.
+fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
+    chart
+        .nodes
+        .iter()
+        .map(|n| node_size(&n.label, n.shape, chart.direction))
+        .collect()
+}
+
+/// Each node's measurements in the hand-drawn look (`None` in the classic look),
+/// given their box sizes.
+fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)]) -> Option<Vec<Sketch>> {
+    if chart.look != Look::HandDrawn {
+        return None;
+    }
+    let palette = chart.theme.palette();
+    let measure = |(i, &(w, h))| {
+        let node = placed_node(chart, i, 0.0, 0.0, w, h, None);
+        crate::render::sketch::measure(&node, chart.look, &palette)
+    };
+    Some(sizes.iter().enumerate().map(measure).collect())
 }
 
 /// Put each edge label where mermaid does: at dagre's label point, unless the
@@ -875,16 +947,33 @@ fn place_edge_labels(laid: &mut LaidOutFlowchart) {
         laid.origin_x + laid.width - MARGIN,
         laid.origin_y + laid.height - MARGIN,
     );
+    let sketched = laid.look == Look::HandDrawn && !laid.nodes.is_empty();
+    if sketched {
+        (x0, y0, x1, y1) = crate::render::sketch::extent(laid);
+    }
     for (e, rel) in laid.edges.iter_mut().zip(&edges) {
-        let Some(label) = &e.label else { continue };
+        if e.label.is_none() && !sketched {
+            continue;
+        }
+        let (dx, dy) = e.home.map_or((0.0, 0.0), |s| laid.scope_offsets[s]);
         let route = crate::render::edge_route(rel, &nodes);
+        let d = if sketched {
+            let d = crate::render::sketch::edge_path(rel, &route);
+            let b = crate::render::sketch::edge_bounds(&d);
+            x0 = x0.min(b.0 + dx);
+            y0 = y0.min(b.1 + dy);
+            x1 = x1.max(b.2 + dx);
+            y1 = y1.max(b.3 + dy);
+            d
+        } else {
+            crate::render::edge_path_data(rel, route.clone())
+        };
+        let Some(label) = &e.label else { continue };
         let mid = route[route.len() / 2];
-        let d = crate::render::edge_path_data(rel, route.clone());
         let (rx, ry) = match rel.dagre_label_pos {
             Some(p) if crate::render::class::label_coordinate_in_path(mid, &d) => p,
             _ => midpoint_by_length(&route),
         };
-        let (dx, dy) = e.home.map_or((0.0, 0.0), |s| laid.scope_offsets[s]);
         let (x, y) = (rx + dx, ry + dy);
         e.label_pos = Some((x, y));
         let (w, h) = edge_label_size(label);
@@ -924,7 +1013,35 @@ pub(crate) struct SizedLayout<'a> {
     /// as a sort key (default: `lead_nodes`, then the subgraphs in reverse,
     /// then the other nodes).
     pub order: Option<&'a dyn Fn(Member) -> usize>,
+    /// Measures a cluster's box in the hand-drawn look, which then sizes a
+    /// separately laid-out subgraph instead of `extracted_size`.
+    pub sketched_cluster: Option<SketchedCluster<'a>>,
 }
+
+impl SizedLayout<'_> {
+    /// The size a separately laid-out subgraph takes in its parent's layout, and
+    /// how far its contents move from centring its cluster box there.
+    fn extracted_box(&self, s: usize, c: &Scope) -> (f64, f64, f64, f64) {
+        let (sx, sy) = (self.extracted_shift)(s);
+        let Some(sketch) = self.sketched_cluster else {
+            let (w, h) = (self.extracted_size)(s, c.own_w, c.own_h);
+            return (w, h, sx, sy);
+        };
+        // mermaid puts the scope's (8, 8), its graph margin, at the corner of
+        // the collapsed node, whatever part of the sketch lies beyond it.
+        let (x0, y0, x1, y1) = sketch((c.own_cx, c.own_cy), c.own_w, c.own_h);
+        let (w, h) = (x1 - x0, y1 - y0);
+        (
+            w,
+            h,
+            sx + c.own_cx - MARGIN - w / 2.0,
+            sy + c.own_cy - MARGIN - h / 2.0,
+        )
+    }
+}
+
+/// The bounds of a sketched cluster box, given its centre, width and height.
+type SketchedCluster<'a> = &'a dyn Fn((f64, f64), f64, f64) -> (f64, f64, f64, f64);
 
 /// A member of a layout scope: a node or a subgraph (by index).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1111,7 +1228,9 @@ fn placed_node(
         cy,
         width: w,
         height: h,
+        sketch: None,
         home,
+        style_text: n.styles.join(","),
         shape_style: st.shape,
         label_style: st.label,
         classes: n.classes.clone(),

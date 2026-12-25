@@ -250,7 +250,15 @@ fn parse_style(rest: &str, chart: &mut Flowchart) {
     };
     let decls = split_css(props);
     if let Some(idx) = chart.node_index(id.trim()) {
-        chart.nodes[idx].styles.extend(decls);
+        // mermaid repeats a hand-drawn node's declarations as written, so keep
+        // the space after each comma.
+        let written = props.trim_start().split(',').map(|p| {
+            let p = p.replace("!important", "");
+            p.trim_end().trim_end_matches(';').trim_end().to_string()
+        });
+        chart.nodes[idx]
+            .styles
+            .extend(written.filter(|p| !p.trim().is_empty()));
     } else if let Some(sg) = chart.subgraphs.iter_mut().find(|s| s.id == id.trim()) {
         sg.styles.extend(decls);
     }

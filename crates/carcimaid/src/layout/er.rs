@@ -1042,6 +1042,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
             lead_nodes: 0,
             extracted: None,
             order: None,
+            sketched_cluster: None,
         },
     );
 

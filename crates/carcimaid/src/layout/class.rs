@@ -472,6 +472,7 @@ pub fn layout(d: &ClassDiagram) -> LaidOutClass {
             lead_nodes: empty.len(),
             extracted: None,
             order: None,
+            sketched_cluster: None,
         },
     );
     // mermaid's viewBox is the getBBox of everything drawn, so content that

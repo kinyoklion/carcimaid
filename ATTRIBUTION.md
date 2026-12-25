@@ -237,8 +237,9 @@ SOFTWARE.
 ### rough.js — MIT — **ported (derivative work)**
 - Repository: <https://github.com/rough-stuff/rough> — © 2019 Preet Shihn, MIT.
 - `crates/roughr` is a partial Rust port of rough.js 4.6.6 (the subset mermaid
-  uses for its hand-drawn `look`), including the bundled `path-data-parser` and
-  `hachure-fill` packages by the same author (also MIT). A verbatim copy of the
+  uses for its hand-drawn `look`), including the bundled `path-data-parser`,
+  `hachure-fill`, `points-on-path` and `points-on-curve` packages by the same
+  author (also MIT). A verbatim copy of the
   rough.js license is vendored at `crates/roughr/LICENSE-ROUGHJS`; see
   `crates/roughr/README.md` for exactly what was ported and where we
   deliberately deviate (deterministic seeding).
