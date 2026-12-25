@@ -234,10 +234,12 @@ fn rows(s: &mut String, l: &Label, extra: &str) {
         }
         s.push('>');
         for (j, w) in words.iter().enumerate() {
+            if j > 0 {
+                s.push(' ');
+            }
             let _ = write!(
                 s,
-                r#"<tspan font-style="normal" class="text-inner-tspan" font-weight="normal">{}{}</tspan>"#,
-                if j == 0 { "" } else { " " },
+                r#"<tspan font-style="normal" class="text-inner-tspan" font-weight="normal">{}</tspan>"#,
                 escape(w),
             );
         }

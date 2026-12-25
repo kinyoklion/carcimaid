@@ -49,7 +49,7 @@ fn text(s: &str) -> String {
 }
 
 /// Render a laid-out sankey diagram.
-pub fn to_svg(d: &LaidOutSankey, background: &Background) -> String {
+pub fn to_svg(d: &LaidOutSankey, background: &Background, librsvg: bool) -> String {
     let mut s = String::new();
     let bg = match background {
         Background::Default => "background-color: white;".to_string(),
@@ -157,7 +157,13 @@ pub fn to_svg(d: &LaidOutSankey, background: &Background) -> String {
                 js_num(l.y),
                 if l.end { "end" } else { "start" }
             );
-            s.push_str(&text(&l.text));
+            if librsvg {
+                // It drops the line break before the value, where a browser
+                // shows a space.
+                s.push_str(&text(&l.text.replace('\n', " ")));
+            } else {
+                s.push_str(&text(&l.text));
+            }
             s.push_str("</text>");
         }
     }

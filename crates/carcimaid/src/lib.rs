@@ -80,6 +80,18 @@ pub struct RenderOptions {
     /// `after`/`until` references to tasks that do not exist. Set it to render
     /// such charts reproducibly.
     pub now: Option<std::time::SystemTime>,
+    /// Depart from mermaid's SVG where librsvg would draw it wrong. Off by
+    /// default: the output then no longer matches mermaid's element for
+    /// element, though a browser draws it (nearly) the same.
+    ///
+    /// Changes journey and `textPlacement: fo` C4 labels (SVG text instead of
+    /// `foreignObject`), timeline labels (no `dy` on the text as well as on
+    /// its rows), sankey labels (a space instead of a line break before the
+    /// value) and dash patterns (not `!important`).
+    ///
+    /// Text icons in architecture diagrams (`service a "Text"`) are still
+    /// `foreignObject`s, which librsvg does not draw.
+    pub librsvg: bool,
 }
 
 /// Render mermaid source text to an SVG string.
@@ -114,5 +126,9 @@ pub fn render_to_svg_with(source: &str, options: &RenderOptions) -> Result<Strin
         });
     }
     let laid_out = layout::layout(&diagram)?;
-    Ok(render::to_svg(&laid_out, &options.background))
+    Ok(if options.librsvg {
+        render::to_librsvg_svg(&laid_out, &options.background)
+    } else {
+        render::to_svg(&laid_out, &options.background)
+    })
 }

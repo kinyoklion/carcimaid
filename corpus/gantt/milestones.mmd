@@ -1,0 +1,14 @@
+gantt
+  title Harbor rebuild
+  dateFormat YYYY-MM-DD
+  excludes weekends
+  todayMarker off
+  section Design
+    Survey the pier      :done, survey, 2024-03-04, 4d
+    Draw the plans       :active, plans, after survey, 6d
+    Plans approved       :milestone, approved, after plans, 0d
+  section Build
+    Pour foundations     :crit, pour, after approved, 5d
+    Lay the deck planks  :deck, after pour, 7d
+  section Launch
+    Open to boats        :crit, milestone, open.day, after deck, 0d

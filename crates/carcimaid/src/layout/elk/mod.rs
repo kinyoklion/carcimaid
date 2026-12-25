@@ -39,8 +39,6 @@ const TITLE_GAP: f64 = 5.0;
 const EXT_PORT_OFFSET: f64 = 7.5;
 /// mermaid's viewBox padding around the diagram's bounding box.
 const VIEW_PADDING: f64 = 8.0;
-/// mermaid's subgraph `padding`, used to widen a cluster to fit its title.
-const CLUSTER_PADDING: f64 = 8.0;
 /// Corner radius of mermaid's `rounded` edge curve.
 const CORNER_RADIUS: f64 = 5.0;
 
@@ -512,7 +510,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         .map(|&(s, x, y, w, h)| {
             cluster_box.insert(s, (x, y, w, h));
             // mermaid widens the drawn rect (about its ELK centre) to fit the title.
-            let drawn = w.max(title_width(&chart.subgraphs[s]) + CLUSTER_PADDING);
+            let drawn = w.max(title_width(&chart.subgraphs[s]) + super::CLUSTER_PADDING);
             let mut c =
                 super::placed_cluster(chart, s, x + w / 2.0, y + h / 2.0, drawn, h, order[s]);
             c.extracted = false;
@@ -548,7 +546,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                 Item::Node(n) => Shape::Node(&nodes[node_at[n]]),
                 Item::Cluster(s) => {
                     let (x, y, w, h) = cluster_box[&s];
-                    let gw = w.max(title_width(&chart.subgraphs[s]) + CLUSTER_PADDING);
+                    let gw = w.max(title_width(&chart.subgraphs[s]) + super::CLUSTER_PADDING);
                     Shape::Group(Rect {
                         x: x + w / 2.0,
                         y: y + h / 2.0,
@@ -605,6 +603,10 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         };
         bb.add(n.cx + x0, n.cy + y0);
         bb.add(n.cx + x1, n.cy + y1);
+        if let Some((x0, y0, x1, y1)) = crate::render::label_bounds(n) {
+            bb.add(n.cx + x0, n.cy + y0);
+            bb.add(n.cx + x1, n.cy + y1);
+        }
     }
     for c in &clusters {
         bb.add(c.cx - c.width / 2.0, c.cy - c.height / 2.0);

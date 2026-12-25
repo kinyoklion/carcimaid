@@ -87,7 +87,7 @@ pub(super) fn shown(s: &str) -> String {
 }
 
 /// Render a laid-out timeline.
-pub fn to_svg(t: &LaidOutTimeline, background: &Background) -> String {
+pub fn to_svg(t: &LaidOutTimeline, background: &Background, librsvg: bool) -> String {
     let prefix = if t.vertical { "undefined" } else { ID };
     let marker = if t.vertical {
         "url(#arrowhead)".to_string()
@@ -151,7 +151,7 @@ pub fn to_svg(t: &LaidOutTimeline, background: &Background) -> String {
     if t.vertical {
         // The lowered axis.
         if let Some(axis) = items.next() {
-            item(&mut s, axis, prefix, &marker, t.neo);
+            item(&mut s, axis, prefix, &marker, t.neo, librsvg);
         }
     }
     s.push_str("<style>");
@@ -166,13 +166,13 @@ pub fn to_svg(t: &LaidOutTimeline, background: &Background) -> String {
         prefix = prefix,
     );
     for it in items {
-        item(&mut s, it, prefix, &marker, t.neo);
+        item(&mut s, it, prefix, &marker, t.neo, librsvg);
     }
     s.push_str("</svg>");
     s
 }
 
-fn item(s: &mut String, it: &TimelineItem, prefix: &str, marker: &str, neo: bool) {
+fn item(s: &mut String, it: &TimelineItem, prefix: &str, marker: &str, neo: bool, librsvg: bool) {
     match it {
         TimelineItem::Node {
             class,
@@ -189,7 +189,7 @@ fn item(s: &mut String, it: &TimelineItem, prefix: &str, marker: &str, neo: bool
                 js_num(*x),
                 js_num(*y)
             );
-            draw_node(s, n, prefix, neo);
+            draw_node(s, n, prefix, neo, librsvg);
             s.push_str("</g>");
         }
         TimelineItem::Line {
@@ -229,8 +229,10 @@ fn item(s: &mut String, it: &TimelineItem, prefix: &str, marker: &str, neo: bool
     }
 }
 
-/// `drawNode`: the background path and its underline, then the text.
-fn draw_node(s: &mut String, n: &TimelineNode, prefix: &str, neo: bool) {
+/// `drawNode`: the background path and its underline, then the text. Its first
+/// row's `dy` replaces the text's own in a browser, but librsvg adds the two, so
+/// for `librsvg` the text has none.
+fn draw_node(s: &mut String, n: &TimelineNode, prefix: &str, neo: bool, librsvg: bool) {
     let (w, h) = (n.width, n.height);
     let _ = write!(
         s,
@@ -239,9 +241,10 @@ fn draw_node(s: &mut String, n: &TimelineNode, prefix: &str, neo: bool) {
             r#"<path id="{prefix}-node-{id}" class="node-bkg node-undefined" "#,
             r#"d="M0 {a} v{b} q0,-5,5,-5 h{c} q5,0,5,5 v{a} H0 Z"/>"#,
             r#"<line class="node-line-{sec}" x1="0" y1="{h}" x2="{w}" y2="{h}"/></g>"#,
-            r#"<g transform="translate({tx}, {ty})"><text dy="1em" "#,
+            r#"<g transform="translate({tx}, {ty})"><text{dy} "#,
             r#"alignment-baseline="middle" dominant-baseline="middle" text-anchor="middle">"#,
         ),
+        dy = if librsvg { "" } else { r#" dy="1em""# },
         sec = n.section,
         look = if neo { r#" data-look="neo""# } else { "" },
         prefix = prefix,

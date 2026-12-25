@@ -7,9 +7,9 @@
 
 use std::fmt::Write;
 
-use super::{background_attr, escape, ID};
+use super::{background_attr, escape, round, ID};
 use crate::ir::Theme;
-use crate::layout::gantt::{Axis, LaidOutGantt};
+use crate::layout::gantt::{Axis, LaidOutGantt, TaskShape};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
@@ -23,6 +23,45 @@ fn stylesheet(theme: Theme) -> &'static str {
         Theme::Dark => include_str!("../../resources/gantt/dark.css"),
         Theme::Neutral => include_str!("../../resources/gantt/neutral.css"),
     }
+}
+
+/// mermaid turns a milestone's square into a diamond with a CSS transform, which
+/// relies on the element's `transform-origin` attribute. librsvg knows no
+/// `transform-origin` and turns the square about the corner of the chart
+/// instead. So each milestone gets a rule of its own with the same transform
+/// written about its centre, which draws the same everywhere. (A `transform`
+/// attribute would do too, but mermaid's elements have none.)
+fn milestone_rules(s: &mut String, tasks: &[TaskShape]) {
+    // `rotate(45deg) scale(0.8, 0.8)`
+    const A: f64 = 0.8 * std::f64::consts::FRAC_1_SQRT_2;
+    for t in tasks {
+        let milestone = t.class.split(' ').any(|c| c == "milestone");
+        // Tasks can share an id, and a rule would then place them all alike.
+        if !milestone || tasks.iter().filter(|o| o.id == t.id).count() > 1 {
+            continue;
+        }
+        let (cx, cy) = (t.x + t.width / 2.0, t.y + t.height / 2.0);
+        let _ = write!(
+            s,
+            "#{ID} #{ID}-{}{{transform:matrix({A:.6},{A:.6},-{A:.6},{A:.6},{},{});transform-origin:0 0;}}",
+            css_ident(&t.id),
+            round(cx - A * cx + A * cy),
+            round(cy - A * cx - A * cy),
+        );
+    }
+}
+
+/// `id` as part of a CSS identifier.
+fn css_ident(id: &str) -> String {
+    let mut out = String::new();
+    for c in id.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') || !c.is_ascii() {
+            out.push(c);
+        } else {
+            let _ = write!(out, "\\{:x} ", c as u32);
+        }
+    }
+    out
 }
 
 /// Escape element text the way the DOM serialiser does (`&`, `<`, `>`).
@@ -106,6 +145,7 @@ pub fn to_svg(c: &LaidOutGantt, background: &Background) -> String {
     }
     s.push_str("<style>");
     s.push_str(stylesheet(c.theme));
+    milestone_rules(&mut s, &c.tasks);
     s.push_str("</style><g/>");
 
     if let Some(rects) = &c.excludes {
@@ -254,5 +294,45 @@ mod tests {
         assert!(
             svg.ends_with(r#"<text x="392" y="25" class="titleText">A Gantt Diagram</text></svg>"#)
         );
+    }
+
+    /// Each milestone's own transform maps its centre to itself, whatever the
+    /// renderer makes of `transform-origin`.
+    #[test]
+    fn milestones_turn_about_their_centre() {
+        let render = |src: &str| {
+            let opts = RenderOptions {
+                now: Some(std::time::UNIX_EPOCH),
+                ..RenderOptions::default()
+            };
+            render_to_svg_with(src, &opts).unwrap()
+        };
+        let svg = render(
+            "gantt\n dateFormat YYYY-MM-DD\n Dig :d, 2024-03-04, 4d\n Dug :milestone, m.1, after d, 0d\n Fill :f, after d, 9d\n Full :crit, milestone, m2, after f, 0d\n",
+        );
+        for (id, selector) in [("m.1", "m\\2e 1"), ("m2", "m2")] {
+            let rect = &svg[svg.find(&format!("<rect id=\"my-svg-{id}\"")).unwrap()..];
+            let origin = rect.split("transform-origin=\"").nth(1).unwrap();
+            let origin: Vec<f64> = origin[..origin.find('"').unwrap()]
+                .split(' ')
+                .map(|v| v.trim_end_matches("px").parse().unwrap())
+                .collect();
+            let rule = format!("#my-svg #my-svg-{selector}{{transform:matrix(");
+            let m = &svg[svg.find(&rule).expect(&rule) + rule.len()..];
+            let m: Vec<f64> = m[..m.find(')').unwrap()]
+                .split(',')
+                .map(|v| v.parse().unwrap())
+                .collect();
+            let (x, y) = (origin[0], origin[1]);
+            assert!((m[0] * x + m[2] * y + m[4] - x).abs() < 0.01);
+            assert!((m[1] * x + m[3] * y + m[5] - y).abs() < 0.01);
+            assert!((m[0].hypot(m[1]) - 0.8).abs() < 1e-4);
+        }
+        assert!(!svg.contains("#my-svg-f{"));
+        // Two milestones with one id: no rule can place both.
+        let twins = render(
+            "gantt\n dateFormat YYYY-MM-DD\n A :milestone, m, 2024-03-04, 0d\n B :milestone, m, 2024-03-09, 0d\n",
+        );
+        assert!(!twins.contains("#my-svg-m{"));
     }
 }

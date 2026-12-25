@@ -18,6 +18,7 @@ use super::{escape, ID};
 use crate::ir::{JourneyTextPlacement, Theme};
 use crate::layout::journey::{split_breaks, JourneyItem, LaidOutJourney, MAX_HEIGHT};
 use crate::layout::xychart::js_num;
+use crate::text::{line_height, wrap_label_advance};
 use crate::Background;
 
 /// mermaid's journey stylesheet per theme, as the oracle emits it (for the
@@ -98,6 +99,7 @@ fn label(
     w: f64,
     h: f64,
     class: &str,
+    librsvg: bool,
 ) {
     let conf = &j.config;
     let cx = js_num(x + w / 2.0);
@@ -128,6 +130,7 @@ fn label(
         }
     };
     match conf.text_placement {
+        JourneyTextPlacement::Fo if librsvg => html_label_as_text(s, j, text, x, y, w, h, class),
         JourneyTextPlacement::Fo => {
             let _ = write!(
                 s,
@@ -160,8 +163,54 @@ fn label(
     }
 }
 
+/// The label's `foreignObject` as SVG text, which librsvg can draw: in the same
+/// font and colour, wrapped to the box's width and centred in it.
+#[allow(clippy::too_many_arguments)]
+fn html_label_as_text(
+    s: &mut String,
+    j: &LaidOutJourney,
+    text: &str,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    class: &str,
+) {
+    const SIZE: f64 = 16.0;
+    const RULE: &str = "#my-svg .label{color:";
+    let css = stylesheet(j.theme);
+    let colour = css
+        .rfind(RULE)
+        .and_then(|i| css[i + RULE.len()..].split([';', '}']).next())
+        .unwrap_or("#333");
+    let cx = js_num(x + w / 2.0);
+    let rows: Vec<String> = split_breaks(text)
+        .iter()
+        .flat_map(|line| wrap_label_advance(line, w, SIZE))
+        .map(|words| words.join(" "))
+        .collect();
+    let step = line_height(SIZE).round();
+    let _ = write!(
+        s,
+        concat!(
+            r#"<text x="{cx}" y="{cy}" dominant-baseline="central" class="{class}" "#,
+            r#"style="text-anchor: middle; fill: {colour};">"#,
+        ),
+        cx = cx,
+        cy = js_num(y + h / 2.0 - step * (rows.len().max(1) - 1) as f64 / 2.0),
+        class = class,
+        colour = colour,
+    );
+    for (i, row) in rows.iter().enumerate() {
+        let dy = if i == 0 { 0.0 } else { step };
+        let attrs = format!(r#" x="{cx}" dy="{}""#, js_num(dy));
+        s.push_str(&element("tspan", &attrs, row));
+    }
+    s.push_str("</text>");
+}
+
 /// Render a laid-out user journey.
-pub fn to_svg(j: &LaidOutJourney, background: &Background) -> String {
+pub fn to_svg(j: &LaidOutJourney, background: &Background, librsvg: bool) -> String {
     let conf = &j.config;
     let extra = if j.title.is_some() { 70.0 } else { 0.0 };
     let view_box = format!(
@@ -292,6 +341,7 @@ pub fn to_svg(j: &LaidOutJourney, background: &Background) -> String {
                     sec.width,
                     conf.height,
                     &class,
+                    librsvg,
                 );
                 s.push_str("</g>");
             }
@@ -391,6 +441,7 @@ pub fn to_svg(j: &LaidOutJourney, background: &Background) -> String {
                     conf.width,
                     conf.height,
                     "task",
+                    librsvg,
                 );
                 s.push_str("</g>");
             }

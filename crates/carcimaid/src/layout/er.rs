@@ -660,18 +660,19 @@ fn fit(line: Vec<Word>, width: f64, font: Font) -> Vec<Vec<Word>> {
     let mut cur: Vec<Word> = Vec::new();
     let mut words: std::collections::VecDeque<Word> = line.into();
     while let Some(w) = words.pop_front() {
-        let mut cand = cur.clone();
-        cand.push(w.clone());
-        if line_advance(&cand, font) <= width {
-            cur = cand;
-            continue;
-        }
         if !cur.is_empty() {
-            lines.push(std::mem::take(&mut cur));
-            words.push_front(w);
+            let mut cand = cur.clone();
+            cand.push(w.clone());
+            if line_advance(&cand, font) <= width {
+                cur = cand;
+            } else {
+                lines.push(std::mem::take(&mut cur));
+                words.push_front(w);
+            }
             continue;
         }
-        // Split the word: as many characters as fit (at least one).
+        // On a line of its own, split the word: as many characters as fit (at
+        // least one). Measuring only up to there keeps long words cheap.
         let chars: Vec<char> = w.text.chars().collect();
         let mut n = 0;
         while n < chars.len() {
@@ -684,6 +685,10 @@ fn fit(line: Vec<Word>, width: f64, font: Font) -> Vec<Vec<Word>> {
                 break;
             }
             n += 1;
+        }
+        if n == chars.len() {
+            cur.push(w);
+            continue;
         }
         let n = n.max(1);
         lines.push(vec![Word {

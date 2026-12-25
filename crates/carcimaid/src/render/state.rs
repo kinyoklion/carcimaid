@@ -789,15 +789,13 @@ fn text_el(s: &mut String, lines: &[Vec<String>], anchor: bool, style: &str, ext
             i as f64 * 1.1 - 0.1
         );
         for (j, word) in words.iter().enumerate() {
-            let text = if j == 0 {
-                word.clone()
-            } else {
-                format!(" {word}")
-            };
+            if j > 0 {
+                s.push(' ');
+            }
             let _ = write!(
                 s,
                 r#"<tspan font-style="normal" class="text-inner-tspan" font-weight="normal">{}</tspan>"#,
-                escape(&text)
+                escape(word)
             );
         }
         s.push_str("</tspan>");

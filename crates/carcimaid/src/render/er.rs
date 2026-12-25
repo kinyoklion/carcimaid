@@ -525,11 +525,9 @@ fn text(s: &mut String, l: &Label, anchor: bool, style: &str, extra: &str) {
             s.push_str(&escape(&words[0].text));
         } else {
             for (j, w) in words.iter().enumerate() {
-                let text = if j == 0 {
-                    w.text.clone()
-                } else {
-                    format!(" {}", w.text)
-                };
+                if j > 0 {
+                    s.push(' ');
+                }
                 let _ = write!(
                     s,
                     r#"<tspan font-style="{}" class="text-inner-tspan" font-weight="{}">{}</tspan>"#,
@@ -543,7 +541,7 @@ fn text(s: &mut String, l: &Label, anchor: bool, style: &str, extra: &str) {
                     } else {
                         "normal"
                     },
-                    escape(&text)
+                    escape(&w.text)
                 );
             }
         }

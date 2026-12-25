@@ -107,6 +107,8 @@ pub struct PlacedCluster {
     pub title: String,
     /// Whether the title is a markdown string.
     pub markdown: bool,
+    /// The width the title wraps at (see [`title_label`]).
+    pub title_wrap: f64,
     /// Center of the cluster box.
     pub cx: f64,
     pub cy: f64,
@@ -155,6 +157,13 @@ pub struct PlacedNode {
     pub classes: Vec<String>,
     /// Link and tooltip from `click` statements.
     pub click: crate::ir::NodeClick,
+}
+
+impl PlacedCluster {
+    /// The title, wrapped as it is drawn.
+    pub(crate) fn title_label(&self) -> er::Label {
+        crate::label::label(&self.title, self.markdown, self.title_wrap)
+    }
 }
 
 impl PlacedNode {
@@ -229,6 +238,8 @@ const NODE_SEP: f64 = 50.0;
 const RANK_SEP: f64 = 50.0;
 const EDGE_SEP: f64 = 20.0;
 const MARGIN: f64 = 8.0;
+/// mermaid's subgraph `padding`, used to widen a cluster to fit its title.
+const CLUSTER_PADDING: f64 = 8.0;
 
 /// Lay out a diagram.
 pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
@@ -858,6 +869,28 @@ fn layout_scope(
     out
 }
 
+/// The width a subgraph's title wraps at, given the width its contents need. A
+/// plain title stays on one row and a markdown one wraps at that width, but
+/// with ELK they wrap as nodes' labels do.
+fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
+    match (chart.layout, chart.subgraphs[s].markdown) {
+        (LayoutEngine::Elk, _) => crate::label::WRAP,
+        (_, true) => width,
+        (_, false) => f64::INFINITY,
+    }
+}
+
+/// How wide a flowchart's subgraph is drawn, given the width its contents need:
+/// mermaid widens it (about its centre) to fit its title.
+fn titled_width(chart: &Flowchart, s: usize, width: f64) -> f64 {
+    let sg = &chart.subgraphs[s];
+    if sg.title.is_empty() {
+        return width;
+    }
+    let title = crate::label::label(&sg.title, sg.markdown, title_wrap(chart, s, width));
+    width.max(title.width + CLUSTER_PADDING)
+}
+
 /// A flowchart edge's label.
 pub(crate) fn edge_label(label: &str, markdown: bool) -> er::Label {
     crate::label::centered(label, markdown, crate::label::WRAP)
@@ -887,13 +920,16 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         &SizedLayout {
             label_size: &edge_label_size,
             extracted_shift: &|_| (0.0, 0.0),
-            extracted_size: &|_, w, h| (w, h),
+            extracted_size: &|s, w, h| (titled_width(chart, s, w), h),
             lead_nodes: 0,
             extracted: None,
             order: None,
             sketched_cluster: sketches.as_ref().map(|_| &sketched_cluster as _),
         },
     );
+    for c in &mut laid.clusters {
+        c.width = titled_width(chart, c.sg_index, c.width);
+    }
     if let Some(sketches) = &sketches {
         // The nodes were placed at their sketched sizes, but are drawn at their
         // own.
@@ -904,7 +940,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             }
         }
     }
-    place_edge_labels(&mut laid);
+    place_labels(&mut laid);
     laid
 }
 
@@ -939,8 +975,9 @@ fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)]) -> Option<Vec<Sketch>> 
 
 /// Put each edge label where mermaid does: at dagre's label point, unless the
 /// route's middle point is not on the drawn path (then at the route's midpoint
-/// by length). The labels' boxes count toward the diagram's bounds.
-fn place_edge_labels(laid: &mut LaidOutFlowchart) {
+/// by length). The boxes of all labels, and of clusters widened to fit theirs,
+/// count toward the diagram's bounds.
+fn place_labels(laid: &mut LaidOutFlowchart) {
     // The check compares rounded coordinates, so it has to see the ones that
     // are drawn: relative to the edge's own scope.
     let (nodes, edges, _) = crate::render::scope_relative(laid);
@@ -952,6 +989,18 @@ fn place_edge_labels(laid: &mut LaidOutFlowchart) {
     let sketched = laid.look == Look::HandDrawn && !laid.nodes.is_empty();
     if sketched {
         (x0, y0, x1, y1) = crate::render::sketch::extent(laid);
+    }
+    for c in &laid.clusters {
+        x0 = x0.min(c.cx - c.width / 2.0);
+        x1 = x1.max(c.cx + c.width / 2.0);
+    }
+    for n in &laid.nodes {
+        if let Some(b) = crate::render::label_bounds(n) {
+            x0 = x0.min(n.cx + b.0);
+            y0 = y0.min(n.cy + b.1);
+            x1 = x1.max(n.cx + b.2);
+            y1 = y1.max(n.cy + b.3);
+        }
     }
     for (e, rel) in laid.edges.iter_mut().zip(&edges) {
         if e.label.is_none() && !sketched {
@@ -1032,12 +1081,14 @@ impl SizedLayout<'_> {
         };
         // mermaid puts the scope's (8, 8), its graph margin, at the corner of
         // the collapsed node, whatever part of the sketch lies beyond it.
-        let (x0, y0, x1, y1) = sketch((c.own_cx, c.own_cy), c.own_w, c.own_h);
+        // The cluster itself is widened about its centre to fit its title.
+        let (drawn_w, _) = (self.extracted_size)(s, c.own_w, c.own_h);
+        let (x0, y0, x1, y1) = sketch((c.own_cx, c.own_cy), drawn_w, c.own_h);
         let (w, h) = (x1 - x0, y1 - y0);
         (
             w,
             h,
-            sx + c.own_cx - MARGIN - w / 2.0,
+            sx + c.own_cx - MARGIN - w / 2.0 + (drawn_w - c.own_w) / 2.0,
             sy + c.own_cy - MARGIN - h / 2.0,
         )
     }
@@ -1259,6 +1310,7 @@ fn placed_cluster(
         id: sg.id.clone(),
         title: sg.title.clone(),
         markdown: sg.markdown,
+        title_wrap: title_wrap(chart, s, w),
         cx,
         cy,
         width: w,
@@ -1423,6 +1475,27 @@ mod tests {
         let (_, h) = edge_label_size(e.label.as_deref().unwrap(), false);
         assert!(h > f.nodes[0].height);
         assert!((f.height - (h + 2.0 * MARGIN)).abs() < 1e-6, "{}", f.height);
+    }
+
+    #[test]
+    fn bounds_include_text_outside_its_shape() {
+        // mermaid's viewBox is `0.5 -15.04 110.36 334.32`.
+        let f = flowchart(
+            "flowchart TD\n a((one<br>two<br>three<br>four<br>five)) --> \
+             b{{x<br>y}} --> c{a<br>b<br>c}",
+        );
+        assert!((f.origin_y + 15.04).abs() < 0.1, "{}", f.origin_y);
+        assert!((f.height - 334.32).abs() < 0.1, "{}", f.height);
+    }
+
+    #[test]
+    fn subgraphs_fit_their_titles() {
+        let f = flowchart(
+            "flowchart TD\n subgraph one [\"Authentication and user management service\"]\n \
+             a\n end",
+        );
+        assert!((f.clusters[0].width - 375.3).abs() < 0.1);
+        assert!((f.width - 391.3).abs() < 0.1, "{}", f.width);
     }
 
     #[test]

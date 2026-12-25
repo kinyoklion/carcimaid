@@ -42,6 +42,9 @@ cargo run -p carcimaid-cli -- input.mmd -o out.svg
 # or via stdin/stdout
 echo 'flowchart TD
   A[Start] --> B[End]' | cargo run -p carcimaid-cli
+# For viewers that draw with librsvg (GNOME, Emacs, rsvg-convert), which get
+# some of mermaid's SVG wrong; the output then differs from mermaid's
+cargo run -p carcimaid-cli -- --librsvg input.mmd -o out.svg
 
 # Run the compliance suite (needs Docker/Podman for the oracle)
 cargo run -p compliance -- --corpus corpus --artifacts artifacts

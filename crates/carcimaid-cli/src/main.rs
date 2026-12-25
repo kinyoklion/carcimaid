@@ -20,6 +20,12 @@ struct Cli {
     /// Output SVG file. Writes to stdout when omitted or `-`.
     #[arg(short, long)]
     output: Option<PathBuf>,
+
+    /// Write SVG that librsvg draws correctly, where mermaid's own does not
+    /// (journey, C4, timeline and sankey labels, and some dashed lines).
+    /// Text icons in architecture diagrams are still missing.
+    #[arg(long)]
+    librsvg: bool,
 }
 
 fn main() -> ExitCode {
@@ -35,7 +41,11 @@ fn main() -> ExitCode {
 
 fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
     let source = read_input(cli.input.as_deref())?;
-    let svg = carcimaid::render_to_svg(&source)?;
+    let options = carcimaid::RenderOptions {
+        librsvg: cli.librsvg,
+        ..Default::default()
+    };
+    let svg = carcimaid::render_to_svg_with(&source, &options)?;
     write_output(cli.output.as_deref(), &svg)?;
     Ok(())
 }

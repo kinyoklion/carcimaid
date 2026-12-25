@@ -215,12 +215,16 @@ fn split_css(props: &str) -> Vec<String> {
 }
 
 /// `classDef <names> <props>` — one or more comma-separated class names sharing
-/// a CSS declaration list.
+/// a CSS declaration list. Here `\,` is a comma within a value; mermaid knows no
+/// such escape in `style` and `linkStyle`.
 fn parse_class_def(rest: &str, chart: &mut Flowchart) {
     let Some((names, props)) = rest.split_once(char::is_whitespace) else {
         return;
     };
-    let decls = split_css(props);
+    let decls: Vec<String> = split_css(&props.replace("\\,", "\0"))
+        .iter()
+        .map(|d| d.replace('\0', ","))
+        .collect();
     for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         chart
             .class_defs
@@ -1163,6 +1167,13 @@ mod tests {
         // Labels are extracted without the delimiters.
         assert_eq!(chart.nodes[0].label, "H");
         assert_eq!(chart.nodes[6].label, "C");
+    }
+
+    #[test]
+    fn class_def_escaped_commas() {
+        let c =
+            parse("flowchart TD\n A:::d\n classDef d stroke-dasharray:9\\,5,stroke:red").unwrap();
+        assert_eq!(c.class_defs["d"], ["stroke-dasharray:9,5", "stroke:red"]);
     }
 
     #[test]

@@ -329,7 +329,13 @@ fn boundary(s: &mut String, c: &LaidOutC4, b: &PlacedC4Boundary) {
 }
 
 /// Render a laid-out C4 diagram.
-pub fn to_svg(c: &LaidOutC4, background: &Background) -> String {
+pub fn to_svg(c: &LaidOutC4, background: &Background, librsvg: bool) -> String {
+    if librsvg && c.config.text_placement == C4TextPlacement::Fo {
+        // The text mermaid falls back to where there is no `foreignObject`.
+        let mut c = c.clone();
+        c.config.text_placement = C4TextPlacement::Tspan;
+        return to_svg(&c, background, librsvg);
+    }
     let conf = &c.config;
     let extra = if c.title.is_some() { 60.0 } else { 0.0 };
     let view_box = format!(

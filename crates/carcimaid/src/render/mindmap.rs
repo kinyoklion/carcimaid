@@ -337,11 +337,9 @@ pub(super) fn text_rows(s: &mut String, l: &Label, style: &str) {
         }
         s.push('>');
         for (j, w) in words.iter().enumerate() {
-            let t = if j == 0 {
-                w.text.clone()
-            } else {
-                format!(" {}", w.text)
-            };
+            if j > 0 {
+                s.push(' ');
+            }
             let _ = write!(
                 s,
                 r#"<tspan font-style="{}" class="text-inner-tspan" font-weight="{}">{}</tspan>"#,
@@ -355,7 +353,7 @@ pub(super) fn text_rows(s: &mut String, l: &Label, style: &str) {
                 } else {
                     "normal"
                 },
-                text(&t)
+                text(&w.text)
             );
         }
         s.push_str("</tspan>");

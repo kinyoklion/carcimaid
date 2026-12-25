@@ -302,13 +302,20 @@ er/self-relationships	0
 er/theme-base	0
 er/theme-dark	0
 er/theme-neutral	0
+flowchart/classdef-escaped-comma	0
 flowchart/decision	0
 flowchart/label-breaks	0
 flowchart/label-edges	0
 flowchart/label-escapes	0
 flowchart/label-metadata	0
+flowchart/label-nbsp	0
 flowchart/label-subgraphs	0
 flowchart/label-tags	0
+flowchart/label-tall-circle	0
+flowchart/label-wide-title	0
+flowchart/label-wide-title-edges	0
+flowchart/label-wide-title-handdrawn	0
+flowchart/label-wide-title-nested	0
 flowchart/lr-edge-styles	0
 flowchart/markdown-nodes	0
 flowchart/mermaid/demo-dataflowchart_000	0
@@ -443,7 +450,7 @@ flowchart/mermaid/flowchart-v2_008	0
 flowchart/mermaid/flowchart-v2_009	0
 flowchart/mermaid/flowchart-v2_012	0
 flowchart/mermaid/flowchart-v2_013	11
-flowchart/mermaid/flowchart-v2_015	17
+flowchart/mermaid/flowchart-v2_015	18
 flowchart/mermaid/flowchart-v2_016	5
 flowchart/mermaid/flowchart-v2_017	2
 flowchart/mermaid/flowchart-v2_018	4
@@ -566,6 +573,7 @@ gantt/mermaid/gantt_040	0
 gantt/mermaid/gantt_041	0
 gantt/mermaid/gantt_042	0
 gantt/mermaid/theme_006	0
+gantt/milestones	0
 git/mermaid/appli_000	0
 git/mermaid/demo-git_000	0
 git/mermaid/demo-git_001	0

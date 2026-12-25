@@ -321,13 +321,18 @@ fn sanitize(s: &str) -> String {
     out
 }
 
+fn decode_references(s: &str) -> String {
+    crate::text::decode_html_entities(&s.replace("&nbsp;", "\u{a0}"))
+}
+
 /// Text as a browser serializes it.
 fn push_text(out: &mut String, text: &str) {
     out.push_str(
-        &crate::text::decode_html_entities(text)
+        &decode_references(text)
             .replace('&', "&amp;")
             .replace('<', "&lt;")
-            .replace('>', "&gt;"),
+            .replace('>', "&gt;")
+            .replace('\u{a0}', "&nbsp;"),
     );
 }
 
@@ -360,7 +365,7 @@ fn parse_attrs(mut s: &str) -> Option<(Vec<(String, String)>, &str)> {
             }
         }
         if attrs.iter().all(|(n, _)| *n != name) {
-            attrs.push((name, crate::text::decode_html_entities(value)));
+            attrs.push((name, decode_references(value)));
         }
     }
 }
@@ -375,7 +380,11 @@ fn push_attrs(out: &mut String, tag: &str, attrs: &[(String, String)]) {
             _ => true,
         };
         if known && safe {
-            let value = value.trim().replace('&', "&amp;").replace('"', "&quot;");
+            let value = value
+                .trim()
+                .replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('\u{a0}', "&nbsp;");
             out.push_str(&format!(r#" {name}="{value}""#));
         }
     }
@@ -449,6 +458,8 @@ mod tests {
             "<a>y</a>"
         );
         assert_eq!(sanitize("a & b > c"), "a & b > c");
+        // A no-break space stays one, spelled out, as mermaid prints it.
+        assert_eq!(sanitize("a&nbsp;b&#160;c<br/>d"), "a&nbsp;b&nbsp;c<br>d");
         // Unfinished tags and odd characters.
         assert_eq!(sanitize("é<b"), "é");
         assert_eq!(sanitize("<b é='ü' =>ß"), "<b>ß</b>");
