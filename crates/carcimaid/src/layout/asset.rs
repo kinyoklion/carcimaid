@@ -43,8 +43,9 @@ impl AssetBox {
             .max(sides.1.unwrap_or(ICON_SIZE));
         let icon_height = unknown_icon_height(icon_size);
         let body = if asset.img.is_some() {
-            // A label makes its image at least as wide as a label can be.
-            let least = if label.is_empty() {
+            // A label makes its image at least as wide as a label can be, unless
+            // that would change the image's aspect ratio.
+            let least = if label.is_empty() || asset.constrained {
                 0.0
             } else {
                 crate::label::WRAP
@@ -205,6 +206,11 @@ mod tests {
         let both = sized(Some(60.0), Some(40.0));
         assert_eq!(body(&both, ""), (60.0, 40.0));
         assert_eq!(body(&both, "x"), (200.0, 40.0));
+        let constrained = Asset {
+            constrained: true,
+            ..both
+        };
+        assert_eq!(body(&constrained, "x"), (60.0, 40.0));
         assert_eq!(body(&sized(None, Some(40.0)), ""), (40.0, 40.0));
         assert_eq!(body(&sized(None, None), ""), (100.0, 100.0));
     }

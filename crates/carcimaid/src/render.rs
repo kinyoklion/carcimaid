@@ -2695,7 +2695,7 @@ pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f6
         return Some(sketch::intersect(node, toward));
     }
     let c = (node.cx, node.cy);
-    if let NodeShape::Circle = node.shape {
+    if let NodeShape::Circle | NodeShape::DoubleCircle = node.shape {
         let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
         let len = (dx * dx + dy * dy).sqrt();
         if len == 0.0 {

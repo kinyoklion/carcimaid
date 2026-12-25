@@ -971,7 +971,11 @@ fn set_node_metadata(node: &mut Node, metadata: Vec<(String, String)>) {
         if text.is_empty() {
             continue;
         }
-        let number = || text.parse::<f64>().ok().filter(|n| *n > 0.0);
+        let number = || {
+            text.parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n > 0.0)
+        };
         match key.as_str() {
             "shape" => node.shape = map_shape(&text),
             "label" | "title" => {
@@ -1121,7 +1125,7 @@ fn parse_metadata(inner: &str) -> Vec<(String, String)> {
     }
     let entries = parts.iter().filter_map(|part| part.split_once(':'));
     entries
-        .map(|(key, value)| (unquote(key).to_string(), parse_scalar(value.trim())))
+        .map(|(key, value)| (parse_scalar(key.trim()), parse_scalar(value.trim())))
         .collect()
 }
 
@@ -1722,6 +1726,16 @@ mod tests {
         assert_eq!(f.nodes[1].label, "It's");
         assert_eq!(f.nodes[2].label, "Kept");
         assert_eq!(f.nodes[2].classes, ["k"]);
+        // Keys can be quoted either way, and a size has to be finite.
+        let quoted =
+            parse("flowchart LR\n a@{ 'icon': x, \"form\": 'circle', 'w': inf, h: 1e400 }");
+        let quoted = quoted.unwrap().nodes[0].asset.clone().map(|a| *a);
+        let expected = Asset {
+            icon: Some("x".into()),
+            form: IconForm::Circle,
+            ..Default::default()
+        };
+        assert_eq!(quoted, Some(expected));
         // A size alone changes nothing.
         assert_eq!(asset(3), None);
         assert_eq!(f.nodes[3].label, "an @{ in quotes }");
