@@ -305,6 +305,12 @@ er/theme-dark	0
 er/theme-neutral	0
 flowchart/classdef-escaped-comma	0
 flowchart/decision	0
+flowchart/edge-curves	0
+flowchart/edge-ids	0
+flowchart/edge-invisible	0
+flowchart/icon-shapes	0
+flowchart/icon-shapes-handdrawn	0
+flowchart/image-shapes	0
 flowchart/label-breaks	0
 flowchart/label-edges	0
 flowchart/label-escapes	0
@@ -356,7 +362,7 @@ flowchart/mermaid/demo-flowchart_033	0
 flowchart/mermaid/demo-flowchart_034	1
 flowchart/mermaid/demo-flowchart_035	1
 flowchart/mermaid/demo-flowchart_036	2
-flowchart/mermaid/demo-flowchart_037	16
+flowchart/mermaid/demo-flowchart_037	2
 flowchart/mermaid/demo-flowchart_038	0
 flowchart/mermaid/demo-flowchart_039	0
 flowchart/mermaid/demo-flowchart_040	0
@@ -385,7 +391,7 @@ flowchart/mermaid/flowchart-elk_056	7
 flowchart/mermaid/flowchart-elk_058	0
 flowchart/mermaid/flowchart-elk_059	0
 flowchart/mermaid/flowchart-elk_060	0
-flowchart/mermaid/flowchart-elk_061	13
+flowchart/mermaid/flowchart-elk_061	0
 flowchart/mermaid/flowchart-elk_062	35
 flowchart/mermaid/flowchart-elk_063	9
 flowchart/mermaid/flowchart-elk_064	18
@@ -429,7 +435,7 @@ flowchart/mermaid/flowchart-handDrawn_044	13
 flowchart/mermaid/flowchart-handDrawn_045	0
 flowchart/mermaid/flowchart-handDrawn_046	0
 flowchart/mermaid/flowchart-handDrawn_047	0
-flowchart/mermaid/flowchart-handDrawn_048	15
+flowchart/mermaid/flowchart-handDrawn_048	0
 flowchart/mermaid/flowchart-hdlook_000	0
 flowchart/mermaid/flowchart-hdlook_001	0
 flowchart/mermaid/flowchart-hdlook_002	0
@@ -437,9 +443,9 @@ flowchart/mermaid/flowchart-hdlook_003	0
 flowchart/mermaid/flowchart-hdlook_004	0
 flowchart/mermaid/flowchart-icon_000	0
 flowchart/mermaid/flowchart-icon_001	0
-flowchart/mermaid/flowchart-icon_002	4
-flowchart/mermaid/flowchart-icon_003	11
-flowchart/mermaid/flowchart-icon_004	11
+flowchart/mermaid/flowchart-icon_002	0
+flowchart/mermaid/flowchart-icon_003	0
+flowchart/mermaid/flowchart-icon_004	0
 flowchart/mermaid/flowchart-v2_001	0
 flowchart/mermaid/flowchart-v2_002	0
 flowchart/mermaid/flowchart-v2_003	0
@@ -463,7 +469,7 @@ flowchart/mermaid/flowchart-v2_023	0
 flowchart/mermaid/flowchart-v2_024	0
 flowchart/mermaid/flowchart-v2_025	0
 flowchart/mermaid/flowchart-v2_026	4
-flowchart/mermaid/flowchart-v2_027	14
+flowchart/mermaid/flowchart-v2_027	0
 flowchart/mermaid/flowchart-v2_028	0
 flowchart/mermaid/flowchart-v2_029	0
 flowchart/mermaid/flowchart-v2_032	0
@@ -481,7 +487,7 @@ flowchart/mermaid/flowchart-v2_044	0
 flowchart/mermaid/flowchart-v2_045	0
 flowchart/mermaid/flowchart-v2_046	0
 flowchart/mermaid/flowchart-v2_047	0
-flowchart/mermaid/flowchart-v2_048	8
+flowchart/mermaid/flowchart-v2_048	0
 flowchart/mermaid/flowchart-v2_049	0
 flowchart/mermaid/flowchart-v2_050	0
 flowchart/mermaid/flowchart-v2_051	0
@@ -510,9 +516,9 @@ flowchart/mermaid/flowchart-v2_077	0
 flowchart/mermaid/flowchart-v2_078	0
 flowchart/mermaid/flowchart-v2_079	0
 flowchart/mermaid/flowchart-v2_080	0
-flowchart/mermaid/flowchart-v2_081	48
+flowchart/mermaid/flowchart-v2_081	0
 flowchart/mermaid/flowchart-v2_082	0
-flowchart/mermaid/flowchart-v2_083	12
+flowchart/mermaid/flowchart-v2_083	0
 flowchart/mermaid/flowchart_049	0
 flowchart/mermaid/flowchart_050	0
 flowchart/mermaid/flowchart_051	10

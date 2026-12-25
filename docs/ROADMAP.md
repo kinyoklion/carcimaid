@@ -19,13 +19,13 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1420 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1426 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 225 | 191 |
+| flowchart | 231 | 206 |
 | sequence  | 156 | 22 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
@@ -48,7 +48,7 @@ ones). All 23 types are implemented:
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
-| **total compared** | 1437 | **1207** |
+| **total compared** | 1443 | **1222** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -79,6 +79,15 @@ tooltip becomes the node's `title`. `look: handDrawn` nodes, clusters and edges
 are drawn by the `roughr` crate (rough.js port): with the oracle's
 `handDrawnSeed: 1` the sketches match mermaid's, and nodes are laid out at their
 sketched size.
+
+Edges can have ids (`A id@--> B`), by which `class` and `@{ curve, animate,
+animation }` apply to them, and `~~~` edges only take part in the layout. The
+`config.flowchart.curve` and `linkStyle … interpolate` curves are not applied yet.
+
+A node's `@{ icon: … }` is always drawn as mermaid's unknown icon (a `?`), as the
+CLI does too with no icon packs. `@{ img: … }` links to the image. mermaid sizes
+one without a `w` or `h` by loading it; we make it a 100px square, or as wide as
+it is high.
 
 Self-loops are split into three edges through two hidden "cyclic-special"
 nodes, and edges to or from a subgraph go through a port of mermaid-graphlib's

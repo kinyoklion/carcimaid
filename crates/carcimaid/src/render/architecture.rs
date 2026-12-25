@@ -49,7 +49,7 @@ const ICONIFY_PREFIX: &str = "IconifyId1a28f272ccad433f7";
 /// `getIconSVG`: the icon `name` (a bare name, or `prefix:name`; only the
 /// built-in pack is known) as an `<svg>` `size` pixels square, its ids
 /// renamed by Iconify's page-wide counter.
-fn icon_svg(s: &mut String, name: &str, size: f64, counter: &mut usize) {
+pub(super) fn icon_svg(s: &mut String, name: &str, size: f64, counter: &mut usize) {
     let known = if name.contains(':') {
         name.strip_prefix("mermaid-architecture:").unwrap_or("")
     } else {

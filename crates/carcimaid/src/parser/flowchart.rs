@@ -3,17 +3,19 @@
 //! This is deliberately a hand-written subset that grows as the compliance
 //! corpus exercises more syntax. It currently handles: the direction header,
 //! node definitions with the common shape brackets, edge chains
-//! (`A --> B --> C`), the main edge operators, and `-->|label|` edge labels.
+//! (`A --> B --> C`), the edge operators and their labels and ids, `@{ … }`
+//! metadata, `&` groups, subgraphs, and the styling and `click` statements.
 //!
-//! Not yet handled (tracked for future work): subgraphs, `classDef`/`class`/
-//! `style`, `&` multi-node statements, and the `A -- text --> B`
-//! inline-label form. These are recognised loosely and skipped rather than
-//! erroring, so partially-supported diagrams still produce output.
+//! What it does not know is skipped rather than reported, so partially-supported
+//! diagrams still produce output.
 
 use std::collections::HashMap;
 
 use super::class::quoted_args;
-use crate::ir::{ArrowType, Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, Subgraph};
+use crate::ir::{
+    ArrowType, Asset, Curve, Direction, Edge, EdgeAnimation, EdgeStyle, Flowchart, IconForm, Node,
+    NodeShape, Subgraph,
+};
 use crate::Result;
 
 /// Parse a flowchart from full source (including its header line).
@@ -110,6 +112,14 @@ pub fn parse(source: &str) -> Result<Flowchart> {
 
     for node in &mut chart.nodes {
         node.click.tooltip = tooltips.remove(&node.id);
+        if let Some(asset) = &node.asset {
+            if asset.icon.is_some() || asset.img.is_some() {
+                // It replaces the shape, and its box is a rectangle.
+                node.shape = NodeShape::Rectangle;
+            } else {
+                node.asset = None;
+            }
+        }
     }
     resolve_subgraph_refs(&mut chart);
     Ok(chart)
@@ -439,8 +449,13 @@ fn parse_click(rest: &str, chart: &mut Flowchart, tooltips: &mut HashMap<String,
     }
 }
 
-/// Add a class name to a node (or subgraph) by id.
+/// Add a class name to a node (or subgraph) and an edge by id.
 fn add_class(chart: &mut Flowchart, id: &str, name: &str) {
+    if let Some(edge) = edge_with_id(chart, id) {
+        if !edge.classes.iter().any(|c| c == name) {
+            edge.classes.push(name.to_string());
+        }
+    }
     if let Some(idx) = chart.node_index(id) {
         if !chart.nodes[idx].classes.iter().any(|c| c == name) {
             chart.nodes[idx].classes.push(name.to_string());
@@ -496,15 +511,19 @@ fn parse_direction(token: &str) -> Option<Direction> {
 /// The ids of the nodes are added to `mentions`, if in a subgraph.
 fn parse_statement(stmt: &str, chart: &mut Flowchart, mentions: Option<&mut Vec<String>>) {
     let (endpoints, ops) = split_chain(stmt);
-    let groups: Vec<Vec<usize>> = endpoints
-        .iter()
-        .map(|ep| {
-            split_group(ep)
-                .iter()
-                .map(|n| ensure_node(chart, n))
-                .collect()
-        })
-        .collect();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for ep in &endpoints {
+        let mut group = Vec::new();
+        for token in split_group(ep) {
+            let ep = parse_endpoint(&token);
+            // On its own, `id@{ … }` can be about an edge.
+            match edge_with_id(chart, &ep.id).filter(|_| ops.is_empty()) {
+                Some(edge) => set_edge_metadata(edge, &ep.metadata),
+                None => group.push(ensure_node(chart, ep)),
+            }
+        }
+        groups.push(group);
+    }
 
     if let Some(mentions) = mentions {
         mentions.extend(groups.iter().flatten().map(|&n| chart.nodes[n].id.clone()));
@@ -516,8 +535,19 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, mentions: Option<&mut Vec<
     }
 
     for (i, op) in ops.iter().enumerate() {
-        for &from in &groups[i] {
-            for &to in &groups[i + 1] {
+        for (j, &from) in groups[i].iter().enumerate() {
+            for (k, &to) in groups[i + 1].iter().enumerate() {
+                // Of the edges between two groups, the id is for the one from
+                // the last node of the first to the first of the second. The
+                // first edge to use an id keeps it.
+                let own_id = op
+                    .id
+                    .as_ref()
+                    .filter(|_| j + 1 == groups[i].len() && k == 0)
+                    .filter(|id| edge_with_id(chart, id).is_none());
+                let id = own_id
+                    .cloned()
+                    .unwrap_or_else(|| chart.default_edge_id(from, to, &chart.edges));
                 chart.edges.push(Edge {
                     from,
                     to,
@@ -528,10 +558,47 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, mentions: Option<&mut Vec<
                     arrow_end: op.end,
                     link_style: Vec::new(),
                     min_len: op.length,
-                    id: None,
+                    id: Some(id),
+                    ..Default::default()
                 });
             }
         }
+    }
+}
+
+fn edge_with_id<'a>(chart: &'a mut Flowchart, id: &str) -> Option<&'a mut Edge> {
+    chart.edges.iter_mut().find(|e| e.id.as_deref() == Some(id))
+}
+
+/// Apply the `@{ … }` metadata of an edge.
+fn set_edge_metadata(edge: &mut Edge, metadata: &[(String, String)]) {
+    for (key, value) in metadata {
+        match (key.as_str(), value.as_str()) {
+            ("animate", "true") => edge.animation = edge.animation.or(Some(EdgeAnimation::Fast)),
+            ("animation", "fast") => edge.animation = Some(EdgeAnimation::Fast),
+            ("animation", "slow") => edge.animation = Some(EdgeAnimation::Slow),
+            ("curve", name) => edge.curve = map_curve(name),
+            _ => {}
+        }
+    }
+}
+
+/// The curve called `name`; mermaid draws any other name as `basis`.
+fn map_curve(name: &str) -> Curve {
+    match name {
+        "bumpX" => Curve::BumpX,
+        "bumpY" => Curve::BumpY,
+        "cardinal" => Curve::Cardinal,
+        "catmullRom" => Curve::CatmullRom,
+        "linear" => Curve::Linear,
+        "monotoneX" => Curve::MonotoneX,
+        "monotoneY" => Curve::MonotoneY,
+        "natural" => Curve::Natural,
+        "rounded" => Curve::Rounded,
+        "step" => Curve::Step,
+        "stepAfter" => Curve::StepAfter,
+        "stepBefore" => Curve::StepBefore,
+        _ => Curve::Basis,
     }
 }
 
@@ -581,6 +648,8 @@ struct EdgeOp {
     markdown: bool,
     /// Rank span (dagre `minlen`) from the dash/dot count; see [`Edge::min_len`].
     length: usize,
+    /// The edge's own id (`A id@--> B`).
+    id: Option<String>,
 }
 
 /// Split a statement into endpoint strings and the operators between them,
@@ -593,6 +662,8 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
     let mut cur = String::new();
     let mut depth = 0i32;
     let mut in_quote = false;
+    // An `id@` seen before the operator to come.
+    let mut id = None;
 
     // `i` is always a byte offset on a char boundary: we only ever advance by
     // a whole char's UTF-8 length or by an (ASCII) operator's byte length.
@@ -623,6 +694,11 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                 depth -= 1;
                 cur.push(c);
                 i += clen;
+            }
+            '@' if depth == 0 && edge_id_start(&cur, &stmt[i + 1..]).is_some() => {
+                let start = edge_id_start(&cur, &stmt[i + 1..]).unwrap_or_default();
+                id = Some(cur.split_off(start));
+                i = stmt.len() - stmt[i + 1..].trim_start().len();
             }
             _ if depth == 0 => {
                 // `o`/`x` start arrows are only valid at a token boundary, else
@@ -660,6 +736,7 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                         label: (!label.is_empty()).then_some(label),
                         markdown,
                         length,
+                        id: id.take(),
                     });
                 } else {
                     // The odd/flag shape `id>text]` opens with `>` and closes
@@ -682,6 +759,18 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
     (endpoints, ops)
 }
 
+/// Where in `before` the id of an edge starts, if `before` and `after` are what
+/// surrounds the `@` of `A id@--> B`: a word of its own, right before a link.
+fn edge_id_start(before: &str, after: &str) -> Option<usize> {
+    let (space, c) = before
+        .char_indices()
+        .rfind(|(_, c)| c.is_whitespace())
+        .filter(|(space, _)| !before[..*space].trim().is_empty())?;
+    let start = space + c.len_utf8();
+    let is_id = start < before.len() && detect_link(after.trim_start(), true).is_some();
+    is_id.then_some(start)
+}
+
 /// Detect an edge link at the start of `s`, returning its byte length, style,
 /// start/end arrow types, any `-- text --` middle label, and the edge's rank
 /// span (`minlen`). Handles solid (`--`), thick (`==`), and dotted (`-.-`)
@@ -702,6 +791,13 @@ fn detect_link(
 )> {
     let b = s.as_bytes();
     let mut i = 0;
+
+    // Invisible link, which has no arrows and spans ranks like `---` does.
+    let tildes = b.iter().take_while(|&&c| c == b'~').count();
+    if tildes >= 3 {
+        let none = ArrowType::None;
+        return Some((tildes, EdgeStyle::Invisible, none, none, None, tildes - 2));
+    }
 
     // Optional start arrow. `x`/`o` are only arrows at a token boundary (else
     // they'd match the last letter of an id like `foo-->`); `<` always is.
@@ -827,43 +923,86 @@ fn detect_link(
     ))
 }
 
-/// Ensure a node parsed from `endpoint` exists in the chart, returning its
-/// index. If the endpoint carries a shape/label, it updates the existing node.
-fn ensure_node(chart: &mut Flowchart, endpoint: &str) -> usize {
-    let (id, shape, label, class) = parse_endpoint(endpoint);
-    let idx = if let Some(idx) = chart.node_index(&id) {
-        if let Some((label, markdown)) = label {
-            chart.nodes[idx].label = label;
-            chart.nodes[idx].markdown = markdown;
-        }
-        // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
-        // retargets the shape without touching the label.
-        if let Some(shape) = shape {
-            chart.nodes[idx].shape = shape;
-        }
-        idx
-    } else {
-        let (label, markdown) = label.unwrap_or_else(|| (id.clone(), false));
+/// Ensure the node `endpoint` names exists in the chart, returning its index.
+/// If the endpoint carries a shape/label, it updates the existing node.
+fn ensure_node(chart: &mut Flowchart, endpoint: Endpoint) -> usize {
+    let Endpoint {
+        id,
+        shape,
+        label,
+        class,
+        metadata,
+    } = endpoint;
+    let idx = chart.node_index(&id).unwrap_or_else(|| {
         chart.nodes.push(Node {
+            label: id.clone(),
             id,
-            label,
-            markdown,
-            shape: shape.unwrap_or(NodeShape::Rectangle),
-            subgraph: None,
-            classes: Vec::new(),
-            styles: Vec::new(),
-            subgraph_ref: None,
-            click: Default::default(),
+            ..Default::default()
         });
         chart.nodes.len() - 1
-    };
+    });
+    let node = &mut chart.nodes[idx];
+    if let Some((label, markdown)) = label {
+        node.label = label;
+        node.markdown = markdown;
+    }
+    // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
+    // retargets the shape without touching the label.
+    if let Some(shape) = shape {
+        node.shape = shape;
+    }
+    set_node_metadata(node, metadata);
     // Inline `id:::className` class assignment.
     if let Some(class) = class {
-        if !chart.nodes[idx].classes.contains(&class) {
-            chart.nodes[idx].classes.push(class);
+        if !node.classes.contains(&class) {
+            node.classes.push(class);
         }
     }
     idx
+}
+
+/// Apply the `@{ … }` metadata of a node.
+fn set_node_metadata(node: &mut Node, metadata: Vec<(String, String)>) {
+    let mut asset = node.asset.take().unwrap_or_default();
+    let mut labelled = false;
+    let mut pictured = false;
+    for (key, text) in metadata {
+        // mermaid skips empty values.
+        if text.is_empty() {
+            continue;
+        }
+        let number = || text.parse::<f64>().ok().filter(|n| *n > 0.0);
+        match key.as_str() {
+            "shape" => node.shape = map_shape(&text),
+            "label" | "title" => {
+                labelled = !text.trim().is_empty();
+                // Labels given this way are always markdown.
+                (node.label, node.markdown) = (text, true);
+            }
+            "icon" => (asset.icon, pictured) = (Some(text), true),
+            "img" => (asset.img, pictured) = (Some(text), true),
+            "form" => {
+                asset.form = match text.as_str() {
+                    "square" => IconForm::Square,
+                    "rounded" => IconForm::Rounded,
+                    "circle" => IconForm::Circle,
+                    _ => IconForm::Plain,
+                }
+            }
+            "pos" => asset.label_on_top = text == "t",
+            "w" => asset.width = number(),
+            "h" => asset.height = number(),
+            "constraint" => asset.constrained = text == "on",
+            _ => {}
+        }
+    }
+    // A picture stands for itself: its node's id is not shown as a label.
+    if pictured && !labelled && node.label == node.id {
+        node.label.clear();
+    }
+    if *asset != Asset::default() {
+        node.asset = Some(asset);
+    }
 }
 
 /// Split a trailing `:::className` (inline class assignment) at bracket depth 0,
@@ -951,73 +1090,104 @@ fn map_shape(name: &str) -> NodeShape {
     }
 }
 
-/// Parse the body of a v11 `@{ … }` node-metadata block, e.g.
-/// `shape: datastore, label: "Datastore"`, into (shape, optional label).
-fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<LabelText>) {
-    let mut shape = None;
-    let mut label = None;
-    let mut cur = String::new();
-    let mut in_quote = false;
-    let mut parts = Vec::new();
+/// Parse the body of a v11 `@{ … }` metadata block, e.g.
+/// `shape: datastore, label: "Datastore"`, with its entries on one line or on
+/// one line each.
+fn parse_metadata(inner: &str) -> Vec<(String, String)> {
+    let mut parts = vec![String::new()];
+    let mut quote = None;
     let mut escaped = false;
     for c in inner.chars() {
-        match c {
-            _ if escaped => {
-                escaped = false;
-                cur.push(c);
+        match (c, quote) {
+            (',' | '\n', None) => {
+                parts.push(String::new());
+                continue;
             }
-            '\\' if in_quote => {
-                escaped = true;
-                cur.push(c);
-            }
-            '"' => {
-                in_quote = !in_quote;
-                cur.push(c);
-            }
-            ',' if !in_quote => parts.push(std::mem::take(&mut cur)),
-            _ => cur.push(c),
-        }
-    }
-    parts.push(cur);
-    for part in parts {
-        if let Some((k, v)) = part.split_once(':') {
-            let raw = v.trim();
-            let v = unquote(raw);
-            match k.trim() {
-                "shape" => shape = Some(map_shape(v)),
-                "label" | "title" => {
-                    let text = if raw.starts_with('"') {
-                        yaml_unescape(v)
-                    } else {
-                        v.to_string()
-                    };
-                    // Labels given this way are always markdown.
-                    label = Some((text, true));
+            ('"' | '\'', None) => {
+                // A quote inside a bare word is part of it.
+                let part = parts.last().map_or("", |p| p.trim_end());
+                if part.is_empty() || part.ends_with(':') {
+                    quote = Some(c);
                 }
-                _ => {}
             }
+            (_, Some(_)) if escaped => escaped = false,
+            ('\\', Some('"')) => escaped = true,
+            (_, Some(q)) if c == q => quote = None,
+            _ => {}
+        }
+        if let Some(part) = parts.last_mut() {
+            part.push(c);
         }
     }
-    (shape, label)
+    let entries = parts.iter().filter_map(|part| part.split_once(':'));
+    entries
+        .map(|(key, value)| (unquote(key).to_string(), parse_scalar(value.trim())))
+        .collect()
 }
 
-/// Parse an endpoint token into (id, shape, optional label). The shape is
-/// `None` when the token carries no shape spec (a bare `A`, or an `@{…}` block
-/// without a `shape:` key) — a later mention must not reset an earlier shape.
-fn parse_endpoint(
-    endpoint: &str,
-) -> (String, Option<NodeShape>, Option<LabelText>, Option<String>) {
-    let (endpoint, class) = split_class(endpoint.trim());
-    // mermaid v11 `id@{ shape: …, label: "…" }` node-metadata syntax.
-    if let Some(at) = endpoint.find("@{") {
-        let id = endpoint[..at].trim().to_string();
-        let inner = endpoint[at + 2..]
-            .trim()
-            .strip_suffix('}')
-            .unwrap_or(&endpoint[at + 2..]);
-        let (shape, label) = parse_at_metadata(inner);
-        return (id, shape, label, class);
+/// A YAML scalar's value.
+fn parse_scalar(raw: &str) -> String {
+    let within = |q: char| raw.strip_prefix(q).and_then(|r| r.strip_suffix(q));
+    if raw.starts_with('"') {
+        yaml_unescape(unquote(raw))
+    } else if let Some(inner) = within('\'') {
+        inner.replace("''", "'")
+    } else {
+        raw.to_string()
     }
+}
+
+/// Split a node token at its `@{ … }` block, if it has one, into what is before
+/// it, the block's body and what is after it.
+fn split_metadata(token: &str) -> Option<(&str, &str, &str)> {
+    let mut depth = 0i32;
+    let mut in_quote = false;
+    for (i, c) in token.char_indices() {
+        match c {
+            '"' => in_quote = !in_quote,
+            _ if in_quote => {}
+            '@' if depth == 0 && token[i + 1..].starts_with('{') => {
+                let rest = &token[i + 2..];
+                let end = rest.rfind('}').unwrap_or(rest.len());
+                return Some((&token[..i], &rest[..end], rest.get(end + 1..).unwrap_or("")));
+            }
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// What one mention of a node (or `id@{ … }` of an edge) says about it.
+#[derive(Default)]
+struct Endpoint {
+    id: String,
+    /// `None` when the token carries no shape brackets — a later mention must
+    /// not reset an earlier shape.
+    shape: Option<NodeShape>,
+    label: Option<LabelText>,
+    class: Option<String>,
+    /// The entries of its `@{ … }` block.
+    metadata: Vec<(String, String)>,
+}
+
+fn parse_endpoint(token: &str) -> Endpoint {
+    let token = token.trim();
+    let (named, body, after) = split_metadata(token).unwrap_or((token, "", ""));
+    let (id, shape, label, class) = parse_shape(named);
+    Endpoint {
+        id,
+        shape,
+        label,
+        class: class.or_else(|| split_class(after).1),
+        metadata: parse_metadata(body),
+    }
+}
+
+/// Parse a node token without metadata into (id, shape, label, class).
+fn parse_shape(endpoint: &str) -> (String, Option<NodeShape>, Option<LabelText>, Option<String>) {
+    let (endpoint, class) = split_class(endpoint.trim());
     // Odd/flag shape `id>text]`: a `>` opener (before any normal bracket) with a
     // `]` closer. mermaid renders it as a notched-left path; we approximate it.
     if let Some(gt) = endpoint.find('>') {
@@ -1035,11 +1205,13 @@ fn parse_endpoint(
 
     let id = endpoint[..open].trim().to_string();
     let rest = &endpoint[open..];
-    // Two-character delimiters are checked before single-character ones. The
+    // Longer delimiters are checked before shorter ones. The
     // `[/…/]`, `[/…\]`, `[\…\]`, `[\…/]` forms share an opener, so the closer
     // disambiguates.
     let strip = |pre: &str, suf: &str| rest.strip_prefix(pre).and_then(|r| r.strip_suffix(suf));
-    let (shape, inner) = if let Some(inner) = strip("((", "))") {
+    let (shape, inner) = if let Some(inner) = strip("(((", ")))") {
+        (NodeShape::DoubleCircle, inner)
+    } else if let Some(inner) = strip("((", "))") {
         (NodeShape::Circle, inner)
     } else if let Some(inner) = strip("{{", "}}") {
         (NodeShape::Hexagon, inner)
@@ -1449,5 +1621,109 @@ mod tests {
         assert_eq!(edge(1), (Some("*i* | j"), true));
         assert_eq!(edge(2), (Some("d"), false));
         assert_eq!(edge(3), (None, false));
+    }
+
+    #[test]
+    fn invisible_links() {
+        let f = parse("flowchart LR\n A ~~~ B ~~~~|x| C\n D~~~A").unwrap();
+        let ids: Vec<&str> = f.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "C", "D"]);
+        assert!(f.edges.iter().all(|e| e.style == EdgeStyle::Invisible));
+        let lens: Vec<usize> = f.edges.iter().map(|e| e.min_len).collect();
+        assert_eq!(lens, [1, 2, 1]);
+        assert_eq!(f.edges[1].label.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn edge_ids() {
+        let f = parse(
+            "flowchart LR\n A[x] e1@--> B e2@-- hi --> C\n A & B e3@x--x C & D\n A e1@ ==> B\n \
+             me@home --> A",
+        )
+        .unwrap();
+        let ids: Vec<&str> = f.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "C", "D", "me@home"]);
+        assert_eq!(f.nodes[0].label, "x");
+        let ids: Vec<&str> = f.edges.iter().filter_map(|e| e.id.as_deref()).collect();
+        assert_eq!(
+            ids,
+            [
+                "e1",
+                "e2",
+                "L_A_C_0",
+                "L_A_D_0",
+                // Of a group, the last to the first. (B --> C is there already.)
+                "e3",
+                "L_B_D_0",
+                // An id is only used once.
+                "L_A_B_2",
+                "L_me@home_A_0",
+            ]
+        );
+        assert_eq!(f.edges[1].label.as_deref(), Some("hi"));
+        assert_eq!(f.edges[4].arrow_start, ArrowType::Cross);
+        assert_eq!(f.edges[6].style, EdgeStyle::Thick);
+    }
+
+    #[test]
+    fn edge_metadata_and_classes() {
+        let f = parse(
+            "flowchart LR\n A e1@--> B --> C --> D\n e1@{ curve: stepAfter, animate: true }\n \
+             L_B_C_0@{ animation: slow }\n L_C_D_0@{ animate: false }\n class e1,A hot",
+        )
+        .unwrap();
+        assert_eq!(f.nodes.len(), 4);
+        assert_eq!(f.edges[0].curve, Curve::StepAfter);
+        let animations: Vec<_> = f.edges.iter().map(|e| e.animation).collect();
+        assert_eq!(
+            animations,
+            [Some(EdgeAnimation::Fast), Some(EdgeAnimation::Slow), None]
+        );
+        assert_eq!(f.edges[0].classes, ["hot"]);
+        assert_eq!(f.nodes[0].classes, ["hot"]);
+    }
+
+    #[test]
+    fn double_circles() {
+        let f = parse("flowchart LR\n A(((text))) --> B((x))").unwrap();
+        assert_eq!(f.nodes[0].shape, NodeShape::DoubleCircle);
+        assert_eq!(f.nodes[0].label, "text");
+        assert_eq!(f.nodes[1].shape, NodeShape::Circle);
+    }
+
+    #[test]
+    fn icons_and_images() {
+        let f = parse(concat!(
+            "flowchart LR\n",
+            " a@{ icon: \"fa:user\", form: \"square\", pos: \"t\", h: 60 }\n",
+            " b@{\n  img: 'https://x.org/a,b.png'\n  label: \"It's\"\n  w: 80\n  constraint: \"on\"\n }\n",
+            " c[Kept]:::k@{ icon: x }\n",
+            " d[\"an @{ in quotes }\"]@{ w: 3 }\n",
+        ))
+        .unwrap();
+        let asset = |i: usize| f.nodes[i].asset.clone().map(|a| *a);
+        let expected = Asset {
+            icon: Some("fa:user".into()),
+            form: IconForm::Square,
+            label_on_top: true,
+            height: Some(60.0),
+            ..Default::default()
+        };
+        assert_eq!(asset(0), Some(expected));
+        // An icon's node does not show its id.
+        assert_eq!(f.nodes[0].label, "");
+        let expected = Asset {
+            img: Some("https://x.org/a,b.png".into()),
+            width: Some(80.0),
+            constrained: true,
+            ..Default::default()
+        };
+        assert_eq!(asset(1), Some(expected));
+        assert_eq!(f.nodes[1].label, "It's");
+        assert_eq!(f.nodes[2].label, "Kept");
+        assert_eq!(f.nodes[2].classes, ["k"]);
+        // A size alone changes nothing.
+        assert_eq!(asset(3), None);
+        assert_eq!(f.nodes[3].label, "an @{ in quotes }");
     }
 }

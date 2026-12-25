@@ -478,6 +478,20 @@ impl Flowchart {
     pub fn node_index(&self, id: &str) -> Option<usize> {
         self.nodes.iter().position(|n| n.id == id)
     }
+
+    /// The id mermaid gives an edge without one of its own, `L_<from>_<to>_<n>`,
+    /// where `earlier` are the edges before it. The first edge between two nodes
+    /// is number 0, and each repeat `existing + 1` (so 0, 2, 3, …).
+    pub fn default_edge_id(&self, from: usize, to: usize, earlier: &[Edge]) -> String {
+        let ids = |from: usize, to: usize| (&self.nodes[from].id, &self.nodes[to].id);
+        let (a, b) = ids(from, to);
+        let repeats = earlier.iter().filter(|e| ids(e.from, e.to) == (a, b));
+        let n = match repeats.count() {
+            0 => 0,
+            n => n + 1,
+        };
+        format!("L_{a}_{b}_{n}")
+    }
 }
 
 /// A `subgraph … end` grouping (rendered as a dagre cluster). Membership is
@@ -611,7 +625,7 @@ pub enum NodeShape {
 }
 
 /// A flowchart node.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Node {
     /// The identifier used in the source (e.g. `A`).
     pub id: String,
@@ -633,6 +647,38 @@ pub struct Node {
     pub subgraph_ref: Option<usize>,
     /// What a `click` statement attached to the node.
     pub click: NodeClick,
+    /// The icon or image the node shows instead of its shape (`@{ icon: … }`,
+    /// `@{ img: … }`).
+    pub asset: Option<Box<Asset>>,
+}
+
+/// The icon or image of a node.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Asset {
+    /// `icon:` — an icon's name (`pack:name`).
+    pub icon: Option<String>,
+    /// `form:` — the outline drawn around an icon.
+    pub form: IconForm,
+    /// `img:` — an image's URL. A node with both shows the image.
+    pub img: Option<String>,
+    /// `pos: t` — the label goes above rather than below.
+    pub label_on_top: bool,
+    /// `w:` and `h:`.
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    /// `constraint: on` — keep an image's aspect ratio.
+    pub constrained: bool,
+}
+
+/// The outline around an icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IconForm {
+    /// No outline.
+    #[default]
+    Plain,
+    Square,
+    Rounded,
+    Circle,
 }
 
 /// The parts of a node's `click` statements that are drawn.
@@ -656,6 +702,35 @@ pub enum EdgeStyle {
     Dotted,
     /// `==>` thick line.
     Thick,
+    /// `~~~` — takes part in the layout, but is not drawn.
+    Invisible,
+}
+
+/// How an edge's line bends through its waypoints: a d3 curve, or mermaid's own
+/// `rounded`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Curve {
+    #[default]
+    Basis,
+    BumpX,
+    BumpY,
+    Cardinal,
+    CatmullRom,
+    Linear,
+    MonotoneX,
+    MonotoneY,
+    Natural,
+    Rounded,
+    Step,
+    StepAfter,
+    StepBefore,
+}
+
+/// The speed of an edge's moving dashes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeAnimation {
+    Fast,
+    Slow,
 }
 
 /// An arrowhead type at an edge end (mermaid's `>` / `x` / `o`).
@@ -673,7 +748,7 @@ pub enum ArrowType {
 }
 
 /// A directed (or plain) connection between two nodes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edge {
     /// Index into [`Flowchart::nodes`].
     pub from: usize,
@@ -694,8 +769,15 @@ pub struct Edge {
     /// of dashes/dots: `-->` is 1, `--->` is 2, `---->` is 3, etc. Extra
     /// dashes make an edge span more ranks, stretching the layout.
     pub min_len: usize,
-    /// The edge's id when drawn, if not the usual `L_<from>_<to>_<n>`.
+    /// The edge's id: the one it was given (`A id@--> B`), or
+    /// [`Flowchart::default_edge_id`] if `None`.
     pub id: Option<String>,
+    /// Class names applied to the edge by its id.
+    pub classes: Vec<String>,
+    /// `id@{ curve: … }`.
+    pub curve: Curve,
+    /// `id@{ animate: true }` or `id@{ animation: … }`.
+    pub animation: Option<EdgeAnimation>,
 }
 
 // ---------------------------------------------------------------------------

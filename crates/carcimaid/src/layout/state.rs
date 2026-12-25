@@ -334,7 +334,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: sref,
-        click: Default::default(),
+        ..Default::default()
     };
     for n in &d.nodes {
         if sg_of.contains_key(n.id.as_str()) {
@@ -370,7 +370,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
-            id: None,
+            ..Default::default()
         });
         edge_of.push(*i);
         cut.push((fc.clone(), tc.clone()));

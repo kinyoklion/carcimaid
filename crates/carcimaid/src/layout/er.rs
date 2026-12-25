@@ -1062,7 +1062,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
         classes: Vec::new(),
         styles: Vec::new(),
         subgraph_ref: None,
-        click: Default::default(),
+        ..Default::default()
     };
     for (i, e) in d.entities.iter().enumerate() {
         let (node_style, label_style) = styles(d, e);
@@ -1102,7 +1102,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
             arrow_end: crate::ir::ArrowType::None,
             link_style: Vec::new(),
             min_len: 1,
-            id: None,
+            ..Default::default()
         };
         if k == er_edges.len() {
             edges.push(edge);
