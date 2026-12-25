@@ -379,7 +379,14 @@ fn parse_link_style(rest: &str, chart: &mut Flowchart) {
             .split_once(char::is_whitespace)
             .map_or("", |(_, p)| p)
     });
-    let decls = split_css(props);
+    // Keep the spaces around each declaration: mermaid names an edge's coloured
+    // markers after its stroke as written.
+    let decls: Vec<String> = props
+        .trim_start()
+        .split(',')
+        .map(|p| p.replace("!important", ""))
+        .filter(|p| !p.trim().is_empty())
+        .collect();
     if decls.is_empty() {
         return;
     }

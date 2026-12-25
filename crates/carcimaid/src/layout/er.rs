@@ -70,6 +70,17 @@ pub struct Label {
     pub height: f64,
 }
 
+impl Label {
+    /// The height, or `blank` for a label without text.
+    pub(crate) fn height_or(&self, blank: f64) -> f64 {
+        if self.height == 0.0 {
+            blank
+        } else {
+            self.height
+        }
+    }
+}
+
 /// An entity's box geometry, relative to its centre.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EntityShape {
@@ -710,7 +721,7 @@ fn fit(line: Vec<Word>, width: f64, font: Font) -> Vec<Vec<Word>> {
 
 /// Measure label lines: the union of the rows' boxes, and the rows' height
 /// as Chromium's `getBBox` reports it.
-fn measure(lines: Vec<Vec<Word>>, raw_first: bool, font: Font) -> Label {
+pub(crate) fn measure(lines: Vec<Vec<Word>>, raw_first: bool, font: Font) -> Label {
     let blank = lines
         .iter()
         .all(|l| l.iter().all(|w| w.text.trim().is_empty()));

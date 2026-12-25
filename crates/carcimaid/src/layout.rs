@@ -228,8 +228,9 @@ pub struct PlacedEdge {
     pub dagre_label_pos: Option<(f64, f64)>,
     /// Inline `style` for the edge path (resolved from `linkStyle`), or empty.
     pub style: String,
-    /// Edge stroke colour (from `linkStyle`), which selects a colour-matched
-    /// arrow marker. `None` for the default marker.
+    /// Edge stroke colour (from `linkStyle`), which selects colour-matched
+    /// markers. `None` for the default ones. It is as written, since mermaid
+    /// names the markers after it, spaces included.
     pub stroke: Option<String>,
     /// Inline `style` for the edge label (color/font), or empty.
     pub label_style: String,
@@ -289,13 +290,13 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
 /// padding, derived empirically from mermaid's output (plain rect +60, rounded
 /// +30). Other shapes are approximated pending dedicated shape sizing.
 fn node_size(label: &er::Label, shape: NodeShape, dir: Direction) -> (f64, f64) {
-    // The widest line drives node width and the line count drives extra height
-    // (1.1em ≈ 17.6px per additional line).
+    // The widest line drives node width; more lines (1.1em each) or a larger
+    // font drive extra height, which is negative in a small font.
     let text_w = label.width;
     // The label's height comes from `getBBox`, in single precision. Too small to
     // see, but a hachure's scan lines round it either way.
     let one_line = 19.0;
-    let extra = f64::from(label.height.max(one_line) as f32) - one_line;
+    let extra = f64::from(label.height_or(one_line) as f32) - one_line;
 
     match shape {
         // DataStore is a plain rectangle (dashed sides at render time), so it is
@@ -1254,18 +1255,17 @@ fn cut_edges(laid: &mut LaidOutFlowchart, cuts: &[(Option<usize>, Option<usize>)
 
 /// Each node's box size, before any sketching.
 fn node_sizes(chart: &Flowchart) -> Vec<(f64, f64)> {
-    chart
-        .nodes
-        .iter()
-        .map(|n| match &n.asset {
-            Some(asset) => asset::AssetBox::new(asset, &n.label, n.markdown).outer(),
-            None => node_size(
-                &crate::label::node(&n.label, n.markdown),
-                n.shape,
-                chart.direction,
-            ),
-        })
-        .collect()
+    let size = |n: &Node| {
+        let style = node_style(chart, n).label;
+        match &n.asset {
+            Some(asset) => asset::AssetBox::new(asset, &n.label, n.markdown, &style).outer(),
+            None => {
+                let label = crate::label::node(&n.label, n.markdown, &style);
+                node_size(&label, n.shape, chart.direction)
+            }
+        }
+    };
+    chart.nodes.iter().map(size).collect()
 }
 
 /// Each node's measurements in the hand-drawn look (`None` in the classic look),
@@ -1577,6 +1577,10 @@ pub(crate) fn layout_flowchart_sized(
     }
 }
 
+fn node_style(chart: &Flowchart, n: &Node) -> crate::style::Resolved {
+    crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true)
+}
+
 /// A [`PlacedNode`] for chart node `i` (styles resolved) at the given box.
 fn placed_node(
     chart: &Flowchart,
@@ -1588,7 +1592,7 @@ fn placed_node(
     home: Option<usize>,
 ) -> PlacedNode {
     let n = &chart.nodes[i];
-    let st = crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true);
+    let st = node_style(chart, n);
     PlacedNode {
         id: n.id.clone(),
         label: n.label.clone(),
@@ -1662,28 +1666,32 @@ fn placed_edge(
     // Resolve linkStyle. The effective declarations are the global
     // `linkStyle default` decls followed, for an edge with its own
     // per-index linkStyle, by those decls plus `fill:none` (mermaid only
-    // adds fill:none to an edge's own style, not to the default). The
-    // last `stroke:`/`color:` win — stroke selects a colour-matched arrow
-    // marker, color paints the edge label.
+    // adds fill:none to an edge's own style, not to the default).
     let mut decls = chart.link_style_default.clone();
     if !e.link_style.is_empty() {
         decls.extend(e.link_style.iter().cloned());
         decls.push("fill:none".into());
     }
-    let mut stroke = decls
-        .iter()
-        .rev()
-        .find_map(|d| d.strip_prefix("stroke:").map(|v| v.trim().to_string()));
     let label_style = crate::style::resolve(&chart.class_defs, &e.classes, &decls, false).label;
     // Classes given to the edge's id style its label, and come before the
     // linkStyle on its path. But a hand-drawn path does not get them.
     if chart.look == Look::Classic {
         let defs = e.classes.iter().filter_map(|c| chart.class_defs.get(c));
         let class_decls: Vec<String> = defs.flatten().cloned().collect();
-        let class_stroke = class_decls.iter().find_map(|d| d.strip_prefix("stroke:"));
-        stroke = class_stroke.map(|v| v.trim().to_string()).or(stroke);
         decls.splice(0..0, class_decls);
     }
+    // The arrowheads take the first `stroke:`, though the line itself is drawn
+    // with the last. For a hand-drawn edge, mermaid misses one with a space
+    // before it.
+    let stroke = decls
+        .iter()
+        .map(|d| match chart.look {
+            Look::Classic => d.trim_start(),
+            Look::HandDrawn => d,
+        })
+        .filter_map(|d| d.strip_prefix("stroke:"))
+        .find(|v| !v.trim().is_empty())
+        .map(str::to_string);
     let style = decls.join(";");
     PlacedEdge {
         index: i,
@@ -1760,6 +1768,17 @@ mod tests {
                 n.height
             );
         }
+    }
+
+    #[test]
+    fn styled_font_sizes_size_the_node() {
+        // mermaid's circle has a radius of 99.13 (flowchart-v2_033).
+        let f = flowchart(
+            "flowchart TD\n a((I am a circle)):::larger\n b[x]\n style b font-size:10px\n \
+             classDef larger font-size:30px",
+        );
+        assert!((f.nodes[0].width / 2.0 - 99.13).abs() < 0.1);
+        assert!(f.nodes[1].height < NODE_HEIGHT);
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub(super) fn group_classes(asset: &Asset) -> &'static str {
 }
 
 fn boxes(node: &PlacedNode, asset: &Asset) -> AssetBox {
-    AssetBox::new(asset, &node.label, node.markdown)
+    AssetBox::new(asset, &node.label, node.markdown, &node.label_style)
 }
 
 /// The outline of the picture, centred on it, and the box round the whole node.
@@ -111,13 +111,14 @@ fn label(s: &mut String, node: &PlacedNode, b: &AssetBox) {
     let (w, h) = b.label_size;
     if w == 0.0 {
         s.push_str("<g>");
-        render_no_label(s, false);
+        render_no_label(s, false, "");
     } else {
         let _ = write!(
             s,
-            r#"<g{}><rect class="background" style="stroke: none" x="{}" y="-1" width="{}" height="{}"/>"#,
+            r#"<g{}><rect class="background" style="stroke: none" x="{}" y="{}" width="{}" height="{}"/>"#,
             style_attr(&node.label_style.replace("color:", "fill:")),
             round(b.label_left()),
+            round(crate::label::text_top(crate::label::node_font_size(&node.label_style)) - 2.0),
             round(w),
             round(h),
         );

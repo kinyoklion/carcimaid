@@ -35,7 +35,7 @@ pub(crate) struct AssetBox {
 }
 
 impl AssetBox {
-    pub fn new(asset: &Asset, label: &str, markdown: bool) -> AssetBox {
+    pub fn new(asset: &Asset, label: &str, markdown: bool, style: &str) -> AssetBox {
         let sides = (asset.width, asset.height);
         let icon_size = sides
             .0
@@ -68,11 +68,12 @@ impl AssetBox {
         } else {
             icon_size
         };
-        let text = crate::label::node_within(label, markdown, widest.max(crate::label::WRAP));
+        let wrap = widest.max(crate::label::WRAP);
+        let text = crate::label::node_within(label, markdown, wrap, style);
         let label_size = if text.lines.iter().all(Vec::is_empty) {
             (0.0, 0.0)
         } else {
-            (text.width + 4.0, text.height.max(19.0) + 4.0)
+            (text.width + 4.0, text.height_or(19.0) + 4.0)
         };
         AssetBox {
             body,
@@ -183,13 +184,13 @@ mod tests {
             icon: Some("a:b".into()),
             ..Default::default()
         };
-        assert_eq!(AssetBox::new(&asset, "", true).outer(), (48.0, 48.0));
-        let below = AssetBox::new(&asset, "x", true);
+        assert_eq!(AssetBox::new(&asset, "", true, "").outer(), (48.0, 48.0));
+        let below = AssetBox::new(&asset, "x", true, "");
         assert_eq!(below.outer(), (48.0, 48.0 + 23.0 + 8.0));
         assert_eq!(below.body_shift(), -15.5);
         assert_eq!(below.label_shift().1, 16.5);
         asset.label_on_top = true;
-        let above = AssetBox::new(&asset, "x", true);
+        let above = AssetBox::new(&asset, "x", true, "");
         assert_eq!(above.body_shift(), 15.5);
         assert_eq!(above.label_shift().1, -39.5);
     }
@@ -202,7 +203,7 @@ mod tests {
             height,
             ..Default::default()
         };
-        let body = |a: &Asset, label| AssetBox::new(a, label, true).body;
+        let body = |a: &Asset, label| AssetBox::new(a, label, true, "").body;
         let both = sized(Some(60.0), Some(40.0));
         assert_eq!(body(&both, ""), (60.0, 40.0));
         assert_eq!(body(&both, "x"), (200.0, 40.0));

@@ -13,42 +13,124 @@ pub const WRAP: f64 = crate::text::WRAP_WIDTH;
 
 /// A label wrapped at `width`, measured with its rows starting at x = 0.
 pub fn label(text: &str, markdown: bool, width: f64) -> Label {
-    label_of_clean(&decode_escapes(&sanitize(text)), markdown, width)
+    let text = decode_escapes(&sanitize(text));
+    label_of_clean(&text, markdown, width, Font::default())
 }
 
 /// [`label`], once `text` is sanitized and its escapes are decoded.
-fn label_of_clean(text: &str, markdown: bool, width: f64) -> Label {
+fn label_of_clean(text: &str, markdown: bool, width: f64, font: Font) -> Label {
     let lines = if markdown {
         er::markdown_lines(text)
     } else {
         plain_lines(text)
     };
-    er::label_of(lines, width, Font::default(), decode_angles)
+    er::label_of(lines, width, font, decode_angles)
 }
 
 /// Like [`label`], for text drawn with `text-anchor: middle`: `left` and
 /// `width` are those of the centred rows.
 pub fn centered(text: &str, markdown: bool, width: f64) -> Label {
-    center(label(text, markdown, width))
+    center(label(text, markdown, width), Font::default())
 }
 
-fn center(mut l: Label) -> Label {
-    let (lo, hi) = er::centered_extent(&l, Font::default());
+fn center(mut l: Label, font: Font) -> Label {
+    let (lo, hi) = er::centered_extent(&l, font);
     l.left = lo;
     l.width = ((hi - lo) * 64.0).ceil() / 64.0;
     l
 }
 
-/// A node's label (centred). mermaid sanitizes these again once the escapes
-/// are decoded.
-pub fn node(text: &str, markdown: bool) -> Label {
-    node_within(text, markdown, WRAP)
+/// A node's label (centred), given its label styles. mermaid sanitizes these
+/// again once the escapes are decoded.
+pub fn node(text: &str, markdown: bool, style: &str) -> Label {
+    node_within(text, markdown, WRAP, style)
 }
 
 /// [`node`], for a node whose label wraps at `width`.
-pub fn node_within(text: &str, markdown: bool, width: f64) -> Label {
+pub fn node_within(text: &str, markdown: bool, width: f64, style: &str) -> Label {
     let text = sanitize(&decode_escapes(&sanitize(text)));
-    center(label_of_clean(&text, markdown, width))
+    // Only the size counts: each word sets its own weight.
+    let (group, drawn) = node_fonts(style);
+    let mut l = label_of_clean(&text, markdown, width, group);
+    if drawn != group {
+        l = er::measure(l.lines, l.raw_first, drawn);
+    }
+    center(l, drawn)
+}
+
+/// The fonts of a node label's group and of the text in it. mermaid puts the
+/// label's styles on both, so a relative size counts twice in the text, but the
+/// text is wrapped before it gets them.
+fn node_fonts(style: &str) -> (Font, Font) {
+    let size = |parent: Font| Font {
+        size: font_size(style, parent.size),
+        ..parent
+    };
+    let group = size(Font::default());
+    (group, size(group))
+}
+
+/// The size a node label with these styles is drawn at.
+pub fn node_font_size(style: &str) -> f64 {
+    node_fonts(style).1.size
+}
+
+/// How far below a label's origin its text's box starts: the first baseline is
+/// 1em down, and the box starts an ascent above it.
+pub fn text_top(font_size: f64) -> f64 {
+    font_size - crate::text::ascent_descent(font_size).0
+}
+
+/// The `font-size` in px that `style` gives an element whose parent's is
+/// `parent`.
+fn font_size(style: &str, parent: f64) -> f64 {
+    let value = style
+        .split(';')
+        .filter_map(|d| d.split_once(':'))
+        .rfind(|(k, _)| k.trim() == "font-size")
+        .map(|(_, v)| v.replace("!important", "").trim().to_ascii_lowercase());
+    value
+        .and_then(|v| css_size(&v, parent))
+        .filter(|px| px.is_finite() && *px > 0.0)
+        .unwrap_or(parent)
+}
+
+/// A lower-case CSS font size in px. As in the browser's SVG styles, a number
+/// without a unit is in px.
+fn css_size(value: &str, parent: f64) -> Option<f64> {
+    let keyword = match value {
+        "xx-small" => 9.0,
+        "x-small" => 10.0,
+        "small" => 13.0,
+        "medium" => 16.0,
+        "large" => 18.0,
+        "x-large" => 24.0,
+        "xx-large" => 32.0,
+        "xxx-large" => 48.0,
+        "smaller" => parent / 1.2,
+        "larger" => parent * 1.2,
+        _ => 0.0,
+    };
+    if keyword > 0.0 {
+        return Some(keyword);
+    }
+    let unit_at = value
+        .find(|c: char| c.is_ascii_alphabetic() || c == '%')
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(unit_at);
+    let px = match unit {
+        "" | "px" => 1.0,
+        "pt" => 4.0 / 3.0,
+        "pc" => 16.0,
+        "in" => 96.0,
+        "cm" => 96.0 / 2.54,
+        "mm" => 9.6 / 2.54,
+        "em" => parent,
+        "rem" => 16.0,
+        "%" => parent / 100.0,
+        _ => return None,
+    };
+    number.parse::<f64>().ok().map(|n| n * px)
 }
 
 /// mermaid's `nonMarkdownToLines`: rows end at newlines, literal `\n`s
@@ -474,9 +556,39 @@ mod tests {
     #[test]
     fn escapes_do_not_become_markup() {
         assert_eq!(plain("#lt;b#gt;x &lt;T&gt;"), [["<b>x", "<T>"]]);
-        assert_eq!(rows(&node("#lt;br#gt;", false)), [["<br>"]]);
+        assert_eq!(rows(&node("#lt;br#gt;", false, "")), [["<br>"]]);
         // mermaid shows any other escape's HTML form.
-        assert_eq!(rows(&node("#35;1 #quot;", false)), [["&#35;1", "&quot;"]]);
+        assert_eq!(
+            rows(&node("#35;1 #quot;", false, "")),
+            [["&#35;1", "&quot;"]]
+        );
+    }
+
+    #[test]
+    fn font_sizes_are_read_like_css() {
+        let size = |v: &str| font_size(&format!("color:red;font-size:{v} !important"), 20.0);
+        for (value, px) in [
+            ("30px", 30.0),
+            (" 30 PX", 20.0),
+            ("30", 30.0),
+            ("15pt", 20.0),
+            ("1.5em", 30.0),
+            ("1.5rem", 24.0),
+            ("150%", 30.0),
+            ("large", 18.0),
+            ("larger", 24.0),
+            // Not sizes.
+            ("-3px", 20.0),
+            ("3 px", 20.0),
+            ("1e999px", 20.0),
+            ("huge", 20.0),
+            ("", 20.0),
+        ] {
+            assert!((size(value) - px).abs() < 1e-9, "{value}: {}", size(value));
+        }
+        // Relative sizes count twice.
+        assert_eq!(node_font_size("font-size:2em"), 64.0);
+        assert_eq!(node_font_size("font-weight:bold"), 16.0);
     }
 
     #[test]

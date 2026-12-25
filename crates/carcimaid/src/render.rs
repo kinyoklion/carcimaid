@@ -256,9 +256,9 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             (0.0, 0.0),
         );
     }
-    // Colour-matched point-arrow markers for stroke-coloured edges (unique
-    // (side, colour), first-seen order) — mermaid appends these after g.root.
-    let mut seen: Vec<(&str, String)> = Vec::new();
+    // Colour-matched markers for stroke-coloured edges (one per id, first-seen
+    // order) — mermaid appends these after g.root.
+    let mut seen: Vec<String> = Vec::new();
     for e in &chart.edges {
         let Some(c) = e.stroke.as_deref() else {
             continue;
@@ -268,9 +268,13 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             crate::ir::Look::HandDrawn => sketched_marker_color(c),
         };
         for (side, kind) in [("Start", e.arrow_start), ("End", e.arrow_end)] {
-            if kind == crate::ir::ArrowType::Point && !seen.contains(&(side, c.clone())) {
-                s.push_str(&markers::colored_point(ID, side, &c));
-                seen.push((side, c.clone()));
+            let Some(name) = marker_name(kind) else {
+                continue;
+            };
+            let marker = format!("{name}{side}_{}", markers::color_slug(&c));
+            if !seen.contains(&marker) {
+                s.push_str(&markers::colored(ID, name, side, &c));
+                seen.push(marker);
             }
         }
     }
@@ -889,7 +893,7 @@ fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Pal
     // omitted (the compliance diff drops them from the oracle side too).
     // An hourglass keeps its label group, but empty.
     if node.shape == NodeShape::Hourglass {
-        render_no_label(s, false);
+        render_no_label(s, false, &node.label_style);
     } else {
         render_label(s, &node_label(node), false, &node.label_style);
     }
@@ -2038,19 +2042,19 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
     }
     let (x, _, y) = label_shift(node);
     let x = x + label.left;
-    // The first row's box starts a pixel below the label's origin.
-    let y = y + 1.0 + blank as f64 * 17.6;
+    let size = crate::label::node_font_size(&node.label_style);
+    let y = y + crate::label::text_top(size) + blank as f64 * 1.1 * size;
     Some((x, y, x + label.width, y + label.height))
 }
 
 fn node_label(node: &PlacedNode) -> Label {
-    crate::label::node(&node.label, node.markdown)
+    crate::label::node(&node.label, node.markdown, &node.label_style)
 }
 
 /// The size of a node label's text.
 fn label_box(node: &PlacedNode) -> (f64, f64) {
     let l = node_label(node);
-    (l.width, l.height.max(LABEL_HEIGHT))
+    (l.width, l.height_or(LABEL_HEIGHT))
 }
 
 /// Where a node's label group goes. It is offset up by half the label block's
@@ -2061,8 +2065,9 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
     let (tw, th) = label_box(node);
     let (w, h) = (node.width, node.height);
     let top = -th / 2.0;
-    // Shapes that place the label also subtract where its box starts (1px down).
-    let at = top - 1.0;
+    // Shapes that place the label also subtract where its box starts.
+    let text_top = crate::label::text_top(crate::label::node_font_size(&node.label_style));
+    let at = top - text_top;
     let sep = match node.shape {
         NodeShape::BraceLeft
         | NodeShape::BraceRight
@@ -2088,12 +2093,12 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
         NodeShape::LinedDocument => (w / 1.1 * 0.025, at - h / 1.25 / 16.0),
         NodeShape::TaggedDocument => (0.0, at - h / 1.25 / 16.0),
         NodeShape::Documents => (-10.0, at + 10.0 - (h - 20.0) / 19.0),
-        NodeShape::Triangle => (0.0, h / 2.0 - th - 14.0),
-        NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 8.5),
+        NodeShape::Triangle => (0.0, h / 2.0 - th - 15.0 + text_top),
+        NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 7.5 + text_top),
         NodeShape::WindowPane => (5.0, at + 5.0),
         NodeShape::StackedRect => (-5.0, at + 5.0),
         NodeShape::LinedProcess => (4.0, at),
-        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 14.0),
+        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 15.0 - text_top),
         NodeShape::Odd => (h / 8.0, at),
         _ if tw == 0.0 => (0.0, 0.0),
         _ => (0.0, top),
@@ -2634,16 +2639,12 @@ fn marker_name(kind: ArrowType) -> Option<&'static str> {
     }
 }
 
-/// The ` marker-start`/` marker-end` attribute for an arrow end, or empty. Only
-/// point arrows get a colour-matched variant (matching mermaid's marker set).
+/// The ` marker-start`/` marker-end` attribute for an arrow end, or empty.
 fn marker_ref(side: &str, kind: ArrowType, color: Option<&str>) -> String {
     let Some(name) = marker_name(kind) else {
         return String::new();
     };
-    let suffix = match (kind, color) {
-        (ArrowType::Point, Some(c)) => format!("_{}", markers::color_slug(c)),
-        _ => String::new(),
-    };
+    let suffix = color.map_or(String::new(), |c| format!("_{}", markers::color_slug(c)));
     let attr = if side == "Start" {
         "marker-start"
     } else {
@@ -2887,7 +2888,7 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge) {
                 s,
                 r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
             );
-            render_no_label(s, true);
+            render_no_label(s, true, "");
             s.push_str("</g></g>");
         }
     }
@@ -2953,7 +2954,7 @@ fn render_words(s: &mut String, words: &[Word], weight: &str, attrs: &str) {
 }
 
 /// A `<text>` with a single empty row: mermaid's shape for an absent label.
-fn render_no_label(s: &mut String, anchor: bool) {
+fn render_no_label(s: &mut String, anchor: bool, style: &str) {
     let empty = Label {
         lines: vec![Vec::new()],
         raw_first: false,
@@ -2961,7 +2962,7 @@ fn render_no_label(s: &mut String, anchor: bool) {
         width: 0.0,
         height: 0.0,
     };
-    render_label(s, &empty, anchor, "");
+    render_label(s, &empty, anchor, style);
 }
 
 /// Port of mermaid's `getLineFunctionsWithOffset`: the x/y accessors d3's line
@@ -3155,6 +3156,30 @@ fn escape_attr(s: &str) -> String {
 mod tests {
     use super::plain_dash_arrays;
     use crate::{render_to_svg, render_to_svg_with, Background, RenderOptions, Theme};
+
+    #[test]
+    fn colored_markers_are_named_after_the_stroke_as_written() {
+        let svg = render_to_svg(
+            "flowchart LR\n a --> b\n a --o c\n a --> d\n \
+             linkStyle 0,1 color:orange, stroke: orange\n linkStyle 2 stroke:#D50000,stroke:red",
+        )
+        .unwrap();
+        for (marker, paint) in [
+            ("pointEnd__orange", r#" stroke=" orange" fill=" orange"/>"#),
+            ("circleEnd__orange", r#" stroke=" orange"/>"#),
+            (
+                "pointEnd__D50000",
+                r##" stroke="#D50000" fill="#D50000"/>"##,
+            ),
+        ] {
+            let id = format!("my-svg_flowchart-v2-{marker}");
+            assert_eq!(svg.matches(&format!(r#"id="{id}""#)).count(), 1, "{id}");
+            assert!(svg.contains(&format!(r#"marker-end="url(#{id})""#)), "{id}");
+            let def = &svg[svg.find(&format!(r#"id="{id}""#)).unwrap()..];
+            let def = &def[..def.find("</marker>").unwrap()];
+            assert!(def.ends_with(paint), "{def}");
+        }
+    }
 
     fn with_bg(src: &str, background: Background) -> String {
         render_to_svg_with(

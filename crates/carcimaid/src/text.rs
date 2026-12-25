@@ -683,6 +683,11 @@ mod tests {
         let a = measure_width("i", 16.0);
         let b = measure_width("W", 16.0);
         assert!(a > 0.0 && b > a, "expected W wider than i: {a} vs {b}");
+        // Only a full descender reaches out of its row.
+        for size in [8.0, 10.0, 16.0, 19.0, 30.0] {
+            assert_eq!(descent_overflow("gypjç", size), 0.0, "{size}");
+        }
+        assert_eq!(descent_overflow("a_b", 16.0), 1.0);
         // Empty string measures to zero.
         assert_eq!(measure_width("", 16.0), 0.0);
     }
@@ -706,15 +711,20 @@ mod decode_tests {
     }
 }
 
-/// How far the ink of `text` reaches below the 16px row box mermaid's
-/// `getBBox` gives a label (19px: the rounded 15px ascent plus 4px descent),
-/// in whole pixels.
+/// The furthest below the baseline, in em, that a glyph can reach without
+/// counting as one of the font's full descenders (see [`descent_overflow`]).
+const ORDINARY_DESCENT: f64 = 3.5 / 16.0;
+
+/// How far the ink of `text` reaches below the row box mermaid's `getBBox`
+/// gives a label (19px at 16px: the rounded 15px ascent plus 4px descent), in
+/// whole pixels.
 ///
 /// Chromium unions the line box with the glyphs' rasterised bounds, which
 /// carry about half a pixel of antialiasing margin. Ordinary descenders
-/// (`g`, `p`: 3.3px) stay inside the 4px descent; a glyph reaching the font's
-/// full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label ending in
-/// such a row measures 20px rather than 19px.
+/// (`g`, `p`: 3.3px) stay inside the descent at every size; a glyph reaching
+/// the font's full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label
+/// ending in such a row measures 20px rather than 19px. (At other sizes whether
+/// it does depends on the font's hinting, which this does not model.)
 pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
     let face = face();
     let scale = font_size / face.units_per_em() as f64;
@@ -722,7 +732,9 @@ pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
     text.chars()
         .filter_map(|ch| face.glyph_index(ch))
         .filter_map(|g| face.glyph_bounding_box(g))
-        .map(|b| ((-(b.y_min as f64) * scale + 0.5).ceil() - descent).max(0.0))
+        .map(|b| -(b.y_min as f64))
+        .filter(|depth| *depth > ORDINARY_DESCENT * face.units_per_em() as f64)
+        .map(|depth| ((depth * scale + 0.5).ceil() - descent).max(0.0))
         .fold(0.0, f64::max)
 }
 
