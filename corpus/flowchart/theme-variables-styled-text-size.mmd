@@ -1,0 +1,15 @@
+---
+config:
+  theme: base
+  themeVariables:
+    fontSize: 24px
+---
+flowchart TD
+A[plain] --> B[twice as big]:::big -->|lab_el| C[tiny_]:::small
+C --> D[abs gyp_]:::abs
+E((pct)):::pct --> F@{ icon: "a:b", label: "icon label_" }
+G[/lean\]:::big --> H{dia}:::small
+classDef big font-size:2em
+classDef small font-size:50%
+classDef abs font-size:30px
+classDef pct font-size:150%

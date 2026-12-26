@@ -11,6 +11,8 @@ mod alg;
 
 use std::collections::HashMap;
 
+use crate::text::Font;
+
 use super::{LaidOutFlowchart, PlacedCluster, PlacedNode};
 use crate::ir::{
     ArrowType, Direction, ElkCycleBreaking, ElkModelOrder, Flowchart, LayoutEngine, Look,
@@ -55,7 +57,7 @@ struct ElkInput {
     index: HashMap<Item, usize>,
 }
 
-fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)]) -> ElkInput {
+fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> ElkInput {
     // Subgraphs come before what they contain, siblings in model order.
     let mut items = vec![];
     let mut nodes: Vec<alg::InNode> = vec![];
@@ -76,7 +78,7 @@ fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)]) -> ElkInput {
                         // for a subgraph with nothing in it, so it has no size.
                         if !items_of(chart, Some(s)).is_empty() {
                             if !sg.title.is_empty() {
-                                node.title = Some((title_width(sg), title_height(sg)));
+                                node.title = Some((title_width(sg, font), title_height(sg, font)));
                             }
                             node.dir = sg.direction.map(elk_direction);
                         }
@@ -121,7 +123,7 @@ fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)]) -> ElkInput {
             }
         }
         let label = e.label.as_deref().filter(|l| !l.is_empty());
-        let label = label.map(|l| super::edge_label_size(l, e.markdown));
+        let label = label.map(|l| super::edge_label_size(l, e.markdown, font));
         edges.push(alg::InEdge {
             source,
             target,
@@ -220,27 +222,29 @@ fn bfs_clusters(chart: &Flowchart) -> Vec<usize> {
 }
 
 /// The height mermaid reports to ELK for a subgraph title (`bbox.height - 2`).
-fn title_height(sg: &crate::ir::Subgraph) -> f64 {
-    title_label(sg).height.max(19.0) - 2.0
+fn title_height(sg: &crate::ir::Subgraph, font: Font) -> f64 {
+    title_label(sg, font).height.max(font.block_height(1)) - 2.0
 }
 
-fn title_width(sg: &crate::ir::Subgraph) -> f64 {
-    title_label(sg).width
+fn title_width(sg: &crate::ir::Subgraph, font: Font) -> f64 {
+    title_label(sg, font).width
 }
 
-fn title_label(sg: &crate::ir::Subgraph) -> super::er::Label {
-    crate::label::label(&sg.title, sg.markdown, crate::label::WRAP)
+fn title_label(sg: &crate::ir::Subgraph, font: Font) -> super::er::Label {
+    crate::label::label(&sg.title, sg.markdown, crate::label::WRAP, font)
 }
 
 /// Lay out a flowchart with ELK.
 pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
-    let nominal = super::node_sizes(chart);
-    let sketches = super::sketch_nodes(chart, &nominal);
+    let theme_vars = super::theme_vars(chart);
+    let font = theme_vars.font();
+    let nominal = super::node_sizes(chart, font);
+    let sketches = super::sketch_nodes(chart, &nominal, font);
     let sizes: Vec<(f64, f64)> = match &sketches {
         Some(sketches) => sketches.iter().map(|s| s.size).collect(),
         None => nominal.clone(),
     };
-    let elk = elk_input(chart, &sizes);
+    let elk = elk_input(chart, &sizes, font);
     let out = elk.input.layout(elk_direction(chart.direction));
     let laid_out = |it: Item| out.boxes[elk.index[&it]];
 
@@ -256,6 +260,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             let (w, h) = sizes[i];
             let (nw, nh) = nominal[i];
             let mut n = super::placed_node(chart, i, x + w / 2.0, y + h / 2.0, nw, nh, None);
+            n.font = font;
             n.sketch = sketches.as_ref().map(|s| s[i]);
             n
         })
@@ -274,11 +279,12 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             cluster_box.insert(s, (x, y, w, h));
             // mermaid widens the drawn rect (about its ELK centre) to fit the title.
             // The title wraps at the box, or at its measured width if wider.
-            let inner = w.max(title_width(&chart.subgraphs[s]));
-            let drawn = super::titled_width(chart, s, inner);
+            let inner = w.max(title_width(&chart.subgraphs[s], font));
+            let drawn = super::titled_width(chart, s, inner, font);
             let mut c =
                 super::placed_cluster(chart, s, x + w / 2.0, y + h / 2.0, drawn, h, order[s]);
             c.title_wrap = super::title_wrap(chart, s, inner);
+            c.font = font;
             c
         })
         .collect();
@@ -296,7 +302,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
                 Item::Cluster(s) => {
                     let (x, y, w, h) = cluster_box[&s];
                     // Ends are cut at the box as measured, with a wrapped title.
-                    let gw = w.max(title_width(&chart.subgraphs[s]) + super::CLUSTER_PADDING);
+                    let gw = w.max(title_width(&chart.subgraphs[s], font) + super::CLUSTER_PADDING);
                     Shape::Group(Rect {
                         x: x + w / 2.0,
                         y: y + h / 2.0,
@@ -309,7 +315,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         let points = cut_endpoints(bounds(e.from), bounds(e.to), route);
         let label_pos = match (&e.label, routed.label) {
             (Some(l), Some(alg::V { x: lx, y: ly })) => {
-                let (lw, lh) = super::edge_label_size(l, e.markdown);
+                let (lw, lh) = super::edge_label_size(l, e.markdown, font);
                 let at = (lx + lw / 2.0, ly + lh / 2.0);
                 // mermaid moves the label to the path midpoint when the point
                 // halfway along the point list doesn't appear in the path data.
@@ -383,7 +389,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             bb.add(x, y);
         }
         if let (Some(l), Some((x, y))) = (&e.label, e.label_pos) {
-            let (lw, lh) = super::edge_label_size(l, e.markdown);
+            let (lw, lh) = super::edge_label_size(l, e.markdown, font);
             bb.add(x - lw / 2.0, y - lh / 2.0);
             bb.add(x + lw / 2.0, y + lh / 2.0);
             any_label = true;
@@ -406,6 +412,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         clusters,
         look: chart.look,
         theme: chart.theme,
+        theme_vars,
         title: chart.title.clone(),
         acc_title: chart.acc_title.clone(),
         acc_descr: chart.acc_descr.clone(),

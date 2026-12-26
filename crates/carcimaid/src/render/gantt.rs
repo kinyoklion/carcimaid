@@ -8,22 +8,12 @@
 use std::fmt::Write;
 
 use super::{background_attr, escape, round, ID};
-use crate::ir::Theme;
 use crate::layout::gantt::{Axis, LaidOutGantt, TaskShape};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's gantt stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/gantt/default.css"),
-        Theme::Base => include_str!("../../resources/gantt/base.css"),
-        Theme::Forest => include_str!("../../resources/gantt/forest.css"),
-        Theme::Dark => include_str!("../../resources/gantt/dark.css"),
-        Theme::Neutral => include_str!("../../resources/gantt/neutral.css"),
-    }
-}
+/// mermaid's gantt stylesheet, its colours left as `${variable}`s.
+const STYLE: &str = include_str!("../../resources/gantt/style.css");
 
 /// mermaid turns a milestone's square into a diamond with a CSS transform, which
 /// relies on the element's `transform-origin` attribute. librsvg knows no
@@ -144,7 +134,7 @@ pub fn to_svg(c: &LaidOutGantt, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(c.theme));
+    s.push_str(&c.theme_vars.stylesheet(STYLE));
     milestone_rules(&mut s, &c.tasks);
     s.push_str("</style><g/>");
 
@@ -273,7 +263,34 @@ pub fn to_svg(c: &LaidOutGantt, background: &Background) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::STYLE;
+    use crate::ir::Theme;
+    use crate::theme::ThemeVariables;
     use crate::{render_to_svg_with, RenderOptions};
+
+    /// The stylesheets the oracle emits for each theme, byte for byte.
+    #[test]
+    fn stylesheet_is_mermaids() {
+        for (theme, want) in [
+            (
+                Theme::Default,
+                include_str!("../../resources/gantt/default.css"),
+            ),
+            (Theme::Base, include_str!("../../resources/gantt/base.css")),
+            (
+                Theme::Forest,
+                include_str!("../../resources/gantt/forest.css"),
+            ),
+            (Theme::Dark, include_str!("../../resources/gantt/dark.css")),
+            (
+                Theme::Neutral,
+                include_str!("../../resources/gantt/neutral.css"),
+            ),
+        ] {
+            let vars = ThemeVariables::new(theme, true, &[]);
+            assert_eq!(vars.stylesheet(STYLE), want, "{theme:?}");
+        }
+    }
 
     #[test]
     fn renders_a_gantt_chart() {

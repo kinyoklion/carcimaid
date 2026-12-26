@@ -5,7 +5,8 @@
 //! geometry — they will be layered on next. See `scratchpad/seq_spec.md`.
 
 use crate::ir::{BlockBoundary, NotePlacement, SeqArrow, SeqEvent, SequenceDiagram};
-use crate::text;
+use crate::text::{self, Font};
+use crate::theme::ThemeVariables;
 
 // --- mermaid sequence config defaults (see SequenceDiagramConfig). ---
 const DIAGRAM_MARGIN_X: f64 = 50.0;
@@ -58,6 +59,8 @@ pub struct LaidOutSequence {
     pub title: Option<String>,
     /// Colour theme, carried through to the rendered `<style>` block.
     pub theme: crate::ir::Theme,
+    /// The theme's variables with the diagram's `themeVariables` applied.
+    pub theme_vars: ThemeVariables,
 }
 
 /// A participant with its lifeline x and box width.
@@ -204,6 +207,8 @@ pub struct PlacedNote {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    /// Distance between the lines' tops.
+    pub line_height: f64,
     /// Display lines (already wrapped / `<br>`-split / entity-decoded).
     pub lines: Vec<String>,
 }
@@ -684,6 +689,15 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     //    extra slot for those (keeping later ids aligned).
     let mut cursor = top_y + max_actor_h; // bumpVerticalPos(maxHeight) after actors
     let mut messages = Vec::new();
+    // Only a note is sized from its text as drawn, so in the theme's font (at a
+    // size its inline style fixes). The rest is measured before mermaid's
+    // stylesheet applies.
+    let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
+    let note_line_height = Font {
+        size: LABEL_FONT,
+        ..theme_vars.font()
+    }
+    .block_height(1);
     let mut notes = Vec::new();
     let mut blocks: Vec<PlacedBlock> = Vec::new();
     let mut rects: Vec<PlacedRect> = Vec::new();
@@ -726,7 +740,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 let (nx, nw) = note_geometry(note, &actors);
                 let lines = note_lines(note, nw);
                 let n_lines = lines.len().max(1) as f64;
-                let height = n_lines * SEQ_LINE_HEIGHT + 2.0 * NOTE_MARGIN;
+                let height = n_lines * note_line_height + 2.0 * NOTE_MARGIN;
                 cursor += height;
                 expand_open(&mut open, nx, nx + nw, starty + height);
                 notes.push(PlacedNote {
@@ -735,6 +749,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     y: starty,
                     width: nw,
                     height,
+                    line_height: note_line_height,
                     lines,
                 });
             }
@@ -985,5 +1000,6 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         actor_height: max_actor_h,
         title: d.title.clone(),
         theme: d.theme,
+        theme_vars,
     }
 }

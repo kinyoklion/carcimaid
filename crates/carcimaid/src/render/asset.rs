@@ -24,7 +24,13 @@ pub(super) fn group_classes(asset: &Asset) -> &'static str {
 }
 
 fn boxes(node: &PlacedNode, asset: &Asset) -> AssetBox {
-    AssetBox::new(asset, &node.label, node.markdown, &node.label_style)
+    AssetBox::new(
+        asset,
+        &node.label,
+        node.markdown,
+        node.font,
+        &node.label_style,
+    )
 }
 
 /// The outline of the picture, centred on it, and the box round the whole node.
@@ -118,7 +124,7 @@ fn label(s: &mut String, node: &PlacedNode, b: &AssetBox) {
             r#"<g{}><rect class="background" style="stroke: none" x="{}" y="{}" width="{}" height="{}"/>"#,
             style_attr(&node.label_style.replace("color:", "fill:")),
             round(b.label_left()),
-            round(crate::label::text_top(crate::label::node_font_size(&node.label_style)) - 2.0),
+            round(super::drawn_font(node).box_top() - 2.0),
             round(w),
             round(h),
         );
@@ -220,9 +226,11 @@ mod tests {
     }
 
     #[test]
-    fn styles_come_only_with_what_needs_them() {
+    fn classes_come_only_with_what_needs_them() {
         let plain = render_to_svg("flowchart LR\n a e@--> b").unwrap();
-        assert!(!plain.contains("icon-shape") && !plain.contains("edge-animation"));
+        // (The stylesheet always has the rules for both, as mermaid's does.)
+        let (_, drawn) = plain.split_once("</style>").unwrap();
+        assert!(!drawn.contains("icon-shape") && !drawn.contains("edge-animation"));
         let svg = render_to_svg("flowchart LR\n a e@--> b@{ icon: x }\n e@{ animate: true }");
         let svg = svg.unwrap();
         assert!(svg.contains(r#"class="icon-shape default""#));

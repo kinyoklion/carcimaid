@@ -142,7 +142,8 @@ Early but real: all 23 diagram types render.
   image nodes, edge chains/styles/labels/ids (with their curves and animations), markdown strings, `A & B` groups, subgraphs with per-subgraph direction,
   `style`/`classDef`/`class`/`:::`/`linkStyle` (font sizes resize the node, and arrowheads take
   the edge's colour), `click` links and tooltips, and YAML frontmatter config
-  (`nodeSpacing`/`rankSpacing`, themes). Layout runs the real dagre algorithm
+  (`nodeSpacing`/`rankSpacing`, themes and `themeVariables`, whose font also
+  sizes the labels). Layout runs the real dagre algorithm
   (via the `dagre` crate) with mermaid's parameters and measures text with the
   same font the oracle resolves to (DejaVu Sans), so node coordinates, edge
   `curveBasis` routing, and the viewBox match mermaid exactly on supported
@@ -155,7 +156,8 @@ Early but real: all 23 diagram types render.
   `forceNodeModelOrder`.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
   create/destroy), all message arrow types, activations, `autonumber`, notes,
-  `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels.
+  `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels,
+  themes and `themeVariables`.
 - **Class**: classes with generics, labels, annotations, members/methods
   (visibility, `$` static, `*` abstract), all relation types with cardinality
   labels, notes, lollipop interfaces, namespaces (nested, dotted, and
@@ -196,9 +198,9 @@ Early but real: all 23 diagram types render.
   `excludes`/`includes`/`weekend`, `inclusiveEndDates`, `axisFormat`,
   `tickInterval`/`weekday`, the today marker, `click` classes, compact
   `displayMode`, accessibility text and the `config.gantt` options, in all five
-  themes. Every gantt chart in the corpus matches the oracle. Charts read the
-  clock as mermaid's do (the today marker, dates without a day);
-  `RenderOptions::now` pins it.
+  themes and with `themeVariables`. Every gantt chart in the corpus matches the
+  oracle. Charts read the clock as mermaid's do (the today marker, dates without
+  a day); `RenderOptions::now` pins it.
 - **Block**: `block` / `block-beta` with `columns` (a number or `auto`),
   widths (`id:3`), `space`/`space:n`, nested `block … end` composites (with
   their own ids, widths and columns), every node shape (squares, rounds,

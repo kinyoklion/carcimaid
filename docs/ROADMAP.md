@@ -79,6 +79,10 @@ tooltip becomes the node's `title`. `look: handDrawn` nodes, clusters and edges
 are drawn by the `roughr` crate (rough.js port): with the oracle's
 `handDrawnSeed: 1` the sketches match mermaid's, and nodes are laid out at their
 sketched size.
+The stylesheet and the colours written onto elements come from `theme.rs`, a
+port of mermaid's theme classes, so `themeVariables` and the colours derived
+from them are honoured; `fontFamily` and `fontSize` also size the labels, in
+the faces `text::Family` lists (other families measure as DejaVu Sans).
 
 Edges can have ids (`A id@--> B`), by which `class` and `@{ curve, animate,
 animation }` apply to them, and `~~~` edges only take part in the layout. The
@@ -118,7 +122,8 @@ against the wrong element. Remaining flowchart gaps, by corpus frequency:
 
 Implemented end-to-end (`parser/layout/render/seq_defs`, single ordered event
 walk sharing one vertical cursor; DOM order follows mermaid's `.lower()`). The
-full mermaid sequence CSS is emitted verbatim so renders match visually.
+full mermaid sequence CSS is emitted, with the theme's variables (`theme.rs`)
+and any `themeVariables`, so renders match visually.
 
 Done: `participant`/`actor` (stick figure) declarations · `box` groupings (with
 title-driven width) · all message arrow types incl. the 16 directional arrows
@@ -139,6 +144,10 @@ Remaining:
 - **KaTeX math labels** (`$$…$$`) — out of scope; needs a LaTeX math engine
   (mermaid bundles KaTeX). ReX is the pure-Rust option if visual math is wanted.
 - **`link` popup menus** (`forceMenus`) — niche.
+- **Top-level `fontFamily`/`fontSize`** (and `config.sequence`'s) — mermaid
+  measures actor and message labels with these; carcimaid always uses the
+  default font. `themeVariables` fonts, which only restyle the text and resize
+  notes, are honoured.
 - **`@{type}` shape geometry** — currently visual approximations; exact match
   needs mermaid's browser-`getBBox` label positioning.
 
@@ -318,7 +327,8 @@ reports, with SVG's whitespace collapsing), section titles in JavaScript
 object-key order, excluded-day ranges, d3's time scale, ticks (automatic or
 `tickInterval`, with `weekday`) and `timeFormat` labels on a bottom (and
 `config.gantt.topAxis`) axis, the today marker and its style · the
-`config.gantt` options and the five themes' stylesheets.
+`config.gantt` options, the five themes' stylesheets and `themeVariables`
+(`theme.rs`).
 
 mermaid reads the clock: the today marker, dates whose format has no day
 (`HH:mm`, `ss`), and `after`/`until` references to missing tasks.
@@ -336,7 +346,6 @@ Remaining:
 - Day.js week tokens (`w`, `gggg`) and zone names (`z`) need plugins mermaid
   does not load, so they fail in mermaid; carcimaid treats such dates as
   invalid rather than reproducing each failure.
-- `themeVariables` overrides do not change the stylesheet.
 - Character references in text (`#quot;`) are not decoded the way mermaid's
   `encodeEntities`/`decodeEntities` round trip decodes them.
 

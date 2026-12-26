@@ -18,3 +18,4 @@ dagre = "0.1"
 roughr = { path = "../roughr" }
 
 [dev-dependencies]
+roxmltree = "0.20"

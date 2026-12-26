@@ -6,15 +6,15 @@
 //! SVG label shows HTML tags as text, each as a word of its own; only `<br>`
 //! means anything.
 
-use crate::layout::er::{self, Font, Label, Word, WordType};
+use crate::layout::er::{self, Label, Word, WordType};
+use crate::text::Font;
 
 /// mermaid's `wrappingWidth`, the width node and edge labels wrap at.
 pub const WRAP: f64 = crate::text::WRAP_WIDTH;
 
 /// A label wrapped at `width`, measured with its rows starting at x = 0.
-pub fn label(text: &str, markdown: bool, width: f64) -> Label {
-    let text = decode_escapes(&sanitize(text));
-    label_of_clean(&text, markdown, width, Font::default())
+pub fn label(text: &str, markdown: bool, width: f64, font: Font) -> Label {
+    label_of_clean(&decode_escapes(&sanitize(text)), markdown, width, font)
 }
 
 /// [`label`], once `text` is sanitized and its escapes are decoded.
@@ -24,36 +24,36 @@ fn label_of_clean(text: &str, markdown: bool, width: f64, font: Font) -> Label {
     } else {
         plain_lines(text)
     };
-    er::label_of(lines, width, font, decode_angles)
+    er::label_of(lines, width, font.into(), decode_angles)
 }
 
 /// Like [`label`], for text drawn with `text-anchor: middle`: `left` and
 /// `width` are those of the centred rows.
-pub fn centered(text: &str, markdown: bool, width: f64) -> Label {
-    center(label(text, markdown, width), Font::default())
+pub fn centered(text: &str, markdown: bool, width: f64, font: Font) -> Label {
+    center(label(text, markdown, width, font), font)
 }
 
 fn center(mut l: Label, font: Font) -> Label {
-    let (lo, hi) = er::centered_extent(&l, font);
+    let (lo, hi) = er::centered_extent(&l, font.into());
     l.left = lo;
     l.width = ((hi - lo) * 64.0).ceil() / 64.0;
     l
 }
 
-/// A node's label (centred), given its label styles. mermaid sanitizes these
-/// again once the escapes are decoded.
-pub fn node(text: &str, markdown: bool, style: &str) -> Label {
-    node_within(text, markdown, WRAP, style)
+/// A node's label (centred), given the diagram's font and the node's label
+/// styles. mermaid sanitizes these again once the escapes are decoded.
+pub fn node(text: &str, markdown: bool, font: Font, style: &str) -> Label {
+    node_within(text, markdown, WRAP, font, style)
 }
 
 /// [`node`], for a node whose label wraps at `width`.
-pub fn node_within(text: &str, markdown: bool, width: f64, style: &str) -> Label {
+pub fn node_within(text: &str, markdown: bool, width: f64, font: Font, style: &str) -> Label {
     let text = sanitize(&decode_escapes(&sanitize(text)));
     // Only the size counts: each word sets its own weight.
-    let (group, drawn) = node_fonts(style);
+    let (group, drawn) = node_fonts(font, style);
     let mut l = label_of_clean(&text, markdown, width, group);
     if drawn != group {
-        l = er::measure(l.lines, l.raw_first, drawn);
+        l = er::measure(l.lines, l.raw_first, drawn.into());
     }
     center(l, drawn)
 }
@@ -61,24 +61,19 @@ pub fn node_within(text: &str, markdown: bool, width: f64, style: &str) -> Label
 /// The fonts of a node label's group and of the text in it. mermaid puts the
 /// label's styles on both, so a relative size counts twice in the text, but the
 /// text is wrapped before it gets them.
-fn node_fonts(style: &str) -> (Font, Font) {
+fn node_fonts(font: Font, style: &str) -> (Font, Font) {
     let size = |parent: Font| Font {
         size: font_size(style, parent.size),
         ..parent
     };
-    let group = size(Font::default());
+    let group = size(font);
     (group, size(group))
 }
 
-/// The size a node label with these styles is drawn at.
-pub fn node_font_size(style: &str) -> f64 {
-    node_fonts(style).1.size
-}
-
-/// How far below a label's origin its text's box starts: the first baseline is
-/// 1em down, and the box starts an ascent above it.
-pub fn text_top(font_size: f64) -> f64 {
-    font_size - crate::text::ascent_descent(font_size).0
+/// The font a node label with these styles is drawn in, in a diagram drawn in
+/// `font`.
+pub fn node_font(font: Font, style: &str) -> Font {
+    node_fonts(font, style).1
 }
 
 /// The `font-size` in px that `style` gives an element whose parent's is
@@ -509,14 +504,14 @@ mod tests {
     }
 
     fn plain(text: &str) -> Vec<Vec<String>> {
-        rows(&label(text, false, f64::INFINITY))
+        rows(&label(text, false, f64::INFINITY, Font::default()))
     }
 
     #[test]
     fn plain_labels_break_and_split_like_mermaid() {
         assert_eq!(plain(r"one\ntwo<BR>three"), [["one"], ["two"], ["three"]]);
         // Blank rows are kept, but only count between two others.
-        let l = label("a<br><br>b<br>", false, WRAP);
+        let l = label("a<br><br>b<br>", false, WRAP, Font::default());
         assert_eq!(
             l.lines.iter().map(Vec::len).collect::<Vec<_>>(),
             [1, 0, 1, 0]
@@ -556,10 +551,13 @@ mod tests {
     #[test]
     fn escapes_do_not_become_markup() {
         assert_eq!(plain("#lt;b#gt;x &lt;T&gt;"), [["<b>x", "<T>"]]);
-        assert_eq!(rows(&node("#lt;br#gt;", false, "")), [["<br>"]]);
+        assert_eq!(
+            rows(&node("#lt;br#gt;", false, Font::default(), "")),
+            [["<br>"]]
+        );
         // mermaid shows any other escape's HTML form.
         assert_eq!(
-            rows(&node("#35;1 #quot;", false, "")),
+            rows(&node("#35;1 #quot;", false, Font::default(), "")),
             [["&#35;1", "&quot;"]]
         );
     }
@@ -587,13 +585,29 @@ mod tests {
             assert!((size(value) - px).abs() < 1e-9, "{value}: {}", size(value));
         }
         // Relative sizes count twice.
-        assert_eq!(node_font_size("font-size:2em"), 64.0);
-        assert_eq!(node_font_size("font-weight:bold"), 16.0);
+        let drawn = |size: f64, style: &str| {
+            let font = Font {
+                size,
+                ..Font::default()
+            };
+            node_font(font, style).size
+        };
+        assert_eq!(drawn(16.0, "font-size:2em"), 64.0);
+        assert_eq!(drawn(16.0, "font-weight:bold"), 16.0);
+        // …and are relative to the diagram's font.
+        assert_eq!(drawn(24.0, "font-size:50%"), 6.0);
+        assert_eq!(drawn(24.0, "font-size:10px"), 10.0);
+        assert_eq!(drawn(24.0, ""), 24.0);
     }
 
     #[test]
     fn markdown_labels_style_their_words() {
-        let l = label("**bold** and *it*<br>\\n __x__", true, WRAP);
+        let l = label(
+            "**bold** and *it*<br>\\n __x__",
+            true,
+            WRAP,
+            Font::default(),
+        );
         let tys: Vec<Vec<WordType>> = l
             .lines
             .iter()

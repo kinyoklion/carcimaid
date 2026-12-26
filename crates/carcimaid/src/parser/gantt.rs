@@ -32,7 +32,9 @@ pub fn parse(source: &str, body: &str) -> Result<Gantt> {
     };
     if let Some(th) = config::get(&entries, "theme").and_then(super::theme_from_str) {
         chart.theme = th;
+        chart.theme_explicit = true;
     }
+    chart.theme_variables = config::theme_variables(&entries);
     if let Some(mode) = super::frontmatter_value(source, "displayMode") {
         chart.display_mode = mode;
     }
