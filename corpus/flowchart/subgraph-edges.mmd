@@ -1,0 +1,18 @@
+flowchart TB
+  subgraph outer
+    subgraph inner
+      a((a)) --> b
+    end
+    c{c}
+  end
+  subgraph other
+    1 --> 2
+  end
+  x((x)) -->|into inner| inner
+  inner -->|out| c
+  outer <--> other
+  other --> b
+  y((y)) --> alone
+  subgraph alone
+    z
+  end

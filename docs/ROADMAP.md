@@ -19,15 +19,15 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1420 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1427 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 208 | 130 |
+| flowchart | 232 | 207 |
 | sequence  | 156 | 22 |
-| class     | 111 | 91 |
+| class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
 | er        | 62  | 55  |
@@ -48,10 +48,10 @@ ones). All 23 types are implemented:
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
-| **total compared** | 1413 | **1093** |
+| **total compared** | 1444 | **1223** |
 
-(17 of the class cases are inputs the mermaid CLI itself rejects, so 91 of the
-94 comparable class cases pass. Likewise 20 git cases open with an indented
+(17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
+comparable class cases pass. Likewise 20 git cases open with an indented
 `---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
 cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
@@ -83,6 +83,21 @@ The stylesheet and the colours written onto elements come from `theme.rs`, a
 port of mermaid's theme classes, so `themeVariables` and the colours derived
 from them are honoured; `fontFamily` and `fontSize` also size the labels, in
 the faces `text::Family` lists (other families measure as DejaVu Sans).
+
+Edges can have ids (`A id@--> B`), by which `class` and `@{ curve, animate,
+animation }` apply to them, and `~~~` edges only take part in the layout. The
+`config.flowchart.curve` and `linkStyle … interpolate` curves are not applied yet.
+
+A node's `@{ icon: … }` is always drawn as mermaid's unknown icon (a `?`), as the
+CLI does too with no icon packs. `@{ img: … }` links to the image. mermaid sizes
+one without a `w` or `h` by loading it; we make it a 100px square, or as wide as
+it is high.
+
+Self-loops are split into three edges through two hidden "cyclic-special"
+nodes, and edges to or from a subgraph go through a port of mermaid-graphlib's
+`adjustClustersAndEdges` (`layout/graphlib.rs`, shared with state diagrams):
+they are re-pointed at a node inside, then cut at the subgraph's box. An empty
+subgraph should be drawn as a plain box, but is not yet.
 
 The bottleneck is **structural coverage, not geometry**: once a diagram uses a
 feature we don't model, child counts diverge and everything downstream compares
@@ -156,14 +171,12 @@ dagre's label point · cardinality labels (`edgeTerminals`) · notes (`note for`
 floating) · lollipop interfaces · namespaces: nested, dotted
 (`a.b.c` ancestors), `hierarchicalNamespaces: false`, empty namespaces drawn as
 boxes · the order mermaid-graphlib's cluster extraction gives nodes, clusters,
-and nested namespace directions · `style`/`cssClass`/`classDef` · `link`/`click`
+and nested namespace directions · self-relations, split like a flowchart's
+self-loops · `style`/`cssClass`/`classDef` · `link`/`click`
 (href + tooltip) · titles and accessibility text · themes.
 
 Remaining:
 
-- **Self-referential relations** — mermaid splits a self-loop into three edges
-  through two hidden "cyclic-special" nodes (state diagrams do this); the
-  flowchart has the same gap.
 - **Markdown in members** (`**bold**`, `*italic*`, `_x_`) and **HTML in notes**.
 - **ELK / neo look** for class diagrams (the corpus's `elk-v3` and `handDrawn`
   cases don't actually select them).

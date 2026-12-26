@@ -486,19 +486,7 @@ impl ScopeDraw for StateDraw<'_> {
         let (node_style, label_style) = styles(n);
         match n.shape {
             StateShape::LoopPoint => {
-                // mermaid's `labelRect`: a 0.1px rect and an empty label.
-                let _ = write!(
-                    s,
-                    concat!(
-                        r#"<g class="label edgeLabel" id="{}" transform="translate({}, {})">"#,
-                        r#"<rect width="0.1" height="0.1"/><g class="label" style="" transform="translate(0, 0)">"#,
-                        r#"<rect/><g><rect class="background" style="stroke: none"/><text y="-10.1" style="">"#,
-                        r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"/></text></g></g></g>"#,
-                    ),
-                    escape(&n.id),
-                    round(node.cx),
-                    round(node.cy),
-                );
+                super::render_loop_point(s, &n.id, (node.cx, node.cy));
             }
             StateShape::Start => {
                 let _ = write!(

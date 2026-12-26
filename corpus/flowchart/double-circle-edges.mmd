@@ -1,0 +1,10 @@
+flowchart LR
+  A(((Start here))) --> B
+  A --> C
+  D --> A
+  E --> A
+  C --> F(((a<br/>b)))
+  C --> G@{ shape: dbl-circ, label: "Other" }
+  G e1@--> H
+  G --> I
+  e1@{ 'curve': 'step' }

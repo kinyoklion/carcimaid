@@ -1,0 +1,12 @@
+classDiagram
+  class Node {
+    +Node next
+  }
+  Node "1" o--> "0..1" Node : next
+  Node --> Leaf
+  namespace Trees {
+    class Leaf
+    class Branch
+  }
+  Branch "1" *-- "many" Branch
+  Leaf ..> Branch

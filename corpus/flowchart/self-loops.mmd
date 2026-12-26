@@ -1,0 +1,11 @@
+flowchart TD
+  A((Start)) -->|first| A
+  A -. again .-> A
+  B{Check} <-->|both| B
+  A --> B
+  subgraph S[Group]
+    C --x C
+    C --> D
+  end
+  B --> C
+  linkStyle 2 stroke:#f00,color:#00f

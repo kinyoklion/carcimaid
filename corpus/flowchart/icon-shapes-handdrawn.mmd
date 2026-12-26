@@ -1,0 +1,25 @@
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+  a@{ icon: "fa:user" } --> b@{ icon: "fa:user", label: "Plain" }
+  b --> c@{ icon: "fa:user", label: "On top", pos: "t" }
+  d@{ icon: "fa:user", form: square } --> e@{ icon: "fa:user", form: "square", label: "A label wider than its icon" }
+  e --> f@{ icon: "fa:user", form: "square", label: "Top", pos: "t", h: 60 }
+  g@{ icon: "fa:user", form: "circle" } --> h@{ icon: "fa:user", form: "circle", label: "Circle" }
+  h --> i@{ icon: "fa:user", form: "circle", label: "Top", pos: "t", w: 30, h: 20 }
+  j@{ icon: "fa:user", form: "rounded" } --> k@{ icon: "fa:user", form: "rounded", label: "Rounded" }
+  k --> l@{
+    icon: "fa:user"
+    form: "rounded"
+    label: "On several lines"
+    pos: "t"
+    h: 100
+  }
+  a --> e --> i --> l
+  m[Bracketed]@{ icon: "fa:user", form: "square" } --> d
+  style e fill:#fdd,stroke:#900,color:#009
+  classDef warm fill:#fed,stroke:orange,stroke-width:3px
+  class h,k warm
+  click b "https://example.com" "Tip"

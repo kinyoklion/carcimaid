@@ -3,17 +3,19 @@
 //! This is deliberately a hand-written subset that grows as the compliance
 //! corpus exercises more syntax. It currently handles: the direction header,
 //! node definitions with the common shape brackets, edge chains
-//! (`A --> B --> C`), the main edge operators, and `-->|label|` edge labels.
+//! (`A --> B --> C`), the edge operators and their labels and ids, `@{ … }`
+//! metadata, `&` groups, subgraphs, and the styling and `click` statements.
 //!
-//! Not yet handled (tracked for future work): subgraphs, `classDef`/`class`/
-//! `style`, `&` multi-node statements, and the `A -- text --> B`
-//! inline-label form. These are recognised loosely and skipped rather than
-//! erroring, so partially-supported diagrams still produce output.
+//! What it does not know is skipped rather than reported, so partially-supported
+//! diagrams still produce output.
 
 use std::collections::HashMap;
 
 use super::class::quoted_args;
-use crate::ir::{ArrowType, Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, Subgraph};
+use crate::ir::{
+    ArrowType, Asset, Curve, Direction, Edge, EdgeAnimation, EdgeStyle, Flowchart, IconForm, Node,
+    NodeShape, Subgraph,
+};
 use crate::Result;
 
 /// Parse a flowchart from full source (including its header line).
@@ -23,6 +25,10 @@ pub fn parse(source: &str) -> Result<Flowchart> {
     // Stack of enclosing subgraph indices (for nesting). The top is the current
     // subgraph that newly-defined nodes are assigned to.
     let mut stack: Vec<usize> = Vec::new();
+    // The ids each open subgraph's statements mention, and the subgraphs that
+    // have been closed (see `close_subgraph`).
+    let mut mentions: Vec<Vec<String>> = Vec::new();
+    let mut closed = Closed::default();
     let mut header_seen = false;
     // Tooltips by node id. mermaid looks these up when drawing, so (unlike the
     // link) a tooltip applies even if the node is defined after its `click`.
@@ -58,20 +64,20 @@ pub fn parse(source: &str) -> Result<Flowchart> {
             continue;
         }
         if let Some(rest) = subgraph_header(stmt) {
-            let parent = stack.last().copied();
-            let (id, (title, markdown)) = parse_subgraph_header(rest, chart.subgraphs.len());
+            let (id, (title, markdown)) = parse_subgraph_header(rest);
             chart.subgraphs.push(Subgraph {
-                id,
+                id: id.unwrap_or_default(),
                 title,
                 markdown,
-                parent,
+                parent: None,
                 direction: None,
                 classes: Vec::new(),
                 styles: Vec::new(),
             });
             stack.push(chart.subgraphs.len() - 1);
+            mentions.push(Vec::new());
         } else if stmt == "end" {
-            stack.pop();
+            close_subgraph(&mut chart, &mut stack, &mut mentions, &mut closed);
         } else if let Some(dir) = stmt
             .strip_prefix("direction")
             .filter(|r| r.starts_with(char::is_whitespace))
@@ -96,15 +102,107 @@ pub fn parse(source: &str) -> Result<Flowchart> {
             // A directive keyword with nothing after it is not a node/edge;
             // skip it so it doesn't become a phantom node.
         } else {
-            parse_statement(stmt, &mut chart, stack.last().copied());
+            parse_statement(stmt, &mut chart, mentions.last_mut());
         }
     }
+    while !stack.is_empty() {
+        close_subgraph(&mut chart, &mut stack, &mut mentions, &mut closed);
+    }
+    closed.assign_members(&mut chart);
 
     for node in &mut chart.nodes {
         node.click.tooltip = tooltips.remove(&node.id);
+        if let Some(asset) = &node.asset {
+            if asset.icon.is_some() || asset.img.is_some() {
+                // It replaces the shape, and its box is a rectangle.
+                node.shape = NodeShape::Rectangle;
+            } else {
+                node.asset = None;
+            }
+        }
     }
     resolve_subgraph_refs(&mut chart);
     Ok(chart)
+}
+
+/// The subgraphs closed so far, by index, and the one each member id is in.
+#[derive(Default)]
+struct Closed {
+    order: Vec<usize>,
+    owner: HashMap<String, usize>,
+}
+
+/// Close the innermost open subgraph. As in mermaid, this is when it gets its
+/// place among the subgraphs, its number if it needs one as an id, and its
+/// members: whatever its statements mention that no other closed one has.
+fn close_subgraph(
+    chart: &mut Flowchart,
+    stack: &mut Vec<usize>,
+    mentions: &mut Vec<Vec<String>>,
+    closed: &mut Closed,
+) {
+    let (Some(s), Some(members)) = (stack.pop(), mentions.pop()) else {
+        return;
+    };
+    let sg = &mut chart.subgraphs[s];
+    if sg.id.is_empty() {
+        sg.id = format!("subGraph{}", closed.order.len());
+    }
+    for id in members {
+        closed.owner.entry(id).or_insert(s);
+    }
+    if let Some(outer) = mentions.last_mut() {
+        outer.push(sg.id.clone());
+    }
+    closed.order.push(s);
+}
+
+impl Closed {
+    /// Put every node and subgraph in its subgraph, and the subgraphs in the
+    /// order they were closed. A subgraph's id among another's members nests it
+    /// there, wherever its own block is. Blocks with the same id are one
+    /// subgraph, titled by the first to close.
+    fn assign_members(self, chart: &mut Flowchart) {
+        let mut blocks: Vec<Option<Subgraph>> = std::mem::take(&mut chart.subgraphs)
+            .into_iter()
+            .map(Some)
+            .collect();
+        // Which subgraph each block became.
+        let mut at = vec![0; blocks.len()];
+        let mut by_id: HashMap<String, usize> = HashMap::new();
+        for &old in &self.order {
+            let Some(block) = blocks[old].take() else {
+                continue;
+            };
+            let next = chart.subgraphs.len();
+            at[old] = *by_id.entry(block.id.clone()).or_insert(next);
+            if at[old] == next {
+                chart.subgraphs.push(block);
+            } else {
+                let first = &mut chart.subgraphs[at[old]];
+                first.classes.extend(block.classes);
+                first.styles.extend(block.styles);
+            }
+        }
+        let owner = |id: &str| self.owner.get(id).map(|&s| at[s]);
+        for n in &mut chart.nodes {
+            n.subgraph = owner(&n.id);
+        }
+        for sg in &mut chart.subgraphs {
+            sg.parent = None;
+        }
+        for s in 0..chart.subgraphs.len() {
+            // Subgraphs cannot contain each other (mermaid reports an error).
+            let parent = owner(&chart.subgraphs[s].id);
+            let mut outer = parent;
+            while let Some(o) = outer.filter(|&o| o != s) {
+                outer = chart.subgraphs[o].parent;
+            }
+            if outer.is_none() {
+                chart.subgraphs[s].parent = parent;
+            }
+        }
+    }
 }
 
 /// Mark any node whose id matches a subgraph id as a subgraph reference. This
@@ -281,7 +379,14 @@ fn parse_link_style(rest: &str, chart: &mut Flowchart) {
             .split_once(char::is_whitespace)
             .map_or("", |(_, p)| p)
     });
-    let decls = split_css(props);
+    // Keep the spaces around each declaration: mermaid names an edge's coloured
+    // markers after its stroke as written.
+    let decls: Vec<String> = props
+        .trim_start()
+        .split(',')
+        .map(|p| p.replace("!important", ""))
+        .filter(|p| !p.trim().is_empty())
+        .collect();
     if decls.is_empty() {
         return;
     }
@@ -351,8 +456,13 @@ fn parse_click(rest: &str, chart: &mut Flowchart, tooltips: &mut HashMap<String,
     }
 }
 
-/// Add a class name to a node (or subgraph) by id.
+/// Add a class name to a node (or subgraph) and an edge by id.
 fn add_class(chart: &mut Flowchart, id: &str, name: &str) {
+    if let Some(edge) = edge_with_id(chart, id) {
+        if !edge.classes.iter().any(|c| c == name) {
+            edge.classes.push(name.to_string());
+        }
+    }
     if let Some(idx) = chart.node_index(id) {
         if !chart.nodes[idx].classes.iter().any(|c| c == name) {
             chart.nodes[idx].classes.push(name.to_string());
@@ -365,11 +475,11 @@ fn add_class(chart: &mut Flowchart, id: &str, name: &str) {
 }
 
 /// Parse a subgraph header body into (id, title). Forms: `` (anonymous),
-/// `Title`, `id[Title]`, `"Title"`. Anonymous subgraphs get a synthetic id.
-fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
+/// `Title`, `id[Title]`, `"Title"`. Anonymous subgraphs have no id (yet).
+fn parse_subgraph_header(body: &str) -> (Option<String>, LabelText) {
     let body = body.trim();
     if body.is_empty() {
-        return (format!("subGraph{index}"), Default::default());
+        return (None, Default::default());
     }
     if let Some(open) = body.find('[').filter(|_| !body.starts_with('"')) {
         if let Some(inner) = body[open..]
@@ -377,7 +487,7 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
             .and_then(|r| r.strip_suffix(']'))
         {
             let id = body[..open].trim().to_string();
-            return (id, label_text(inner));
+            return (Some(id), label_text(inner));
         }
     }
     let (t, markdown) = label_text(body);
@@ -385,9 +495,9 @@ fn parse_subgraph_header(body: &str, index: usize) -> (String, LabelText) {
     // both. mermaid then treats a title containing whitespace as "no id given"
     // and synthesises one — a multi-word title is never usable as a node id.
     if t.contains(char::is_whitespace) {
-        return (format!("subGraph{index}"), (t, markdown));
+        return (None, (t, markdown));
     }
-    (t.clone(), (t, markdown))
+    (Some(t.clone()), (t, markdown))
 }
 
 fn parse_direction(token: &str) -> Option<Direction> {
@@ -404,17 +514,27 @@ fn parse_direction(token: &str) -> Option<Direction> {
 ///
 /// Each endpoint may be an `&`-separated group (`A & B --> C & D`), which
 /// expands to the cross-product of edges between adjacent groups.
-fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
+///
+/// The ids of the nodes are added to `mentions`, if in a subgraph.
+fn parse_statement(stmt: &str, chart: &mut Flowchart, mentions: Option<&mut Vec<String>>) {
     let (endpoints, ops) = split_chain(stmt);
-    let groups: Vec<Vec<usize>> = endpoints
-        .iter()
-        .map(|ep| {
-            split_group(ep)
-                .iter()
-                .map(|n| ensure_node(chart, n, current))
-                .collect()
-        })
-        .collect();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for ep in &endpoints {
+        let mut group = Vec::new();
+        for token in split_group(ep) {
+            let ep = parse_endpoint(&token);
+            // On its own, `id@{ … }` can be about an edge.
+            match edge_with_id(chart, &ep.id).filter(|_| ops.is_empty()) {
+                Some(edge) => set_edge_metadata(edge, &ep.metadata),
+                None => group.push(ensure_node(chart, ep)),
+            }
+        }
+        groups.push(group);
+    }
+
+    if let Some(mentions) = mentions {
+        mentions.extend(groups.iter().flatten().map(|&n| chart.nodes[n].id.clone()));
+    }
 
     if ops.is_empty() {
         // Bare node definition(s), e.g. `A[Start]` or `A & B`.
@@ -422,8 +542,19 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
     }
 
     for (i, op) in ops.iter().enumerate() {
-        for &from in &groups[i] {
-            for &to in &groups[i + 1] {
+        for (j, &from) in groups[i].iter().enumerate() {
+            for (k, &to) in groups[i + 1].iter().enumerate() {
+                // Of the edges between two groups, the id is for the one from
+                // the last node of the first to the first of the second. The
+                // first edge to use an id keeps it.
+                let own_id = op
+                    .id
+                    .as_ref()
+                    .filter(|_| j + 1 == groups[i].len() && k == 0)
+                    .filter(|id| edge_with_id(chart, id).is_none());
+                let id = own_id
+                    .cloned()
+                    .unwrap_or_else(|| chart.default_edge_id(from, to, &chart.edges));
                 chart.edges.push(Edge {
                     from,
                     to,
@@ -434,9 +565,47 @@ fn parse_statement(stmt: &str, chart: &mut Flowchart, current: Option<usize>) {
                     arrow_end: op.end,
                     link_style: Vec::new(),
                     min_len: op.length,
+                    id: Some(id),
+                    ..Default::default()
                 });
             }
         }
+    }
+}
+
+fn edge_with_id<'a>(chart: &'a mut Flowchart, id: &str) -> Option<&'a mut Edge> {
+    chart.edges.iter_mut().find(|e| e.id.as_deref() == Some(id))
+}
+
+/// Apply the `@{ … }` metadata of an edge.
+fn set_edge_metadata(edge: &mut Edge, metadata: &[(String, String)]) {
+    for (key, value) in metadata {
+        match (key.as_str(), value.as_str()) {
+            ("animate", "true") => edge.animation = edge.animation.or(Some(EdgeAnimation::Fast)),
+            ("animation", "fast") => edge.animation = Some(EdgeAnimation::Fast),
+            ("animation", "slow") => edge.animation = Some(EdgeAnimation::Slow),
+            ("curve", name) => edge.curve = map_curve(name),
+            _ => {}
+        }
+    }
+}
+
+/// The curve called `name`; mermaid draws any other name as `basis`.
+fn map_curve(name: &str) -> Curve {
+    match name {
+        "bumpX" => Curve::BumpX,
+        "bumpY" => Curve::BumpY,
+        "cardinal" => Curve::Cardinal,
+        "catmullRom" => Curve::CatmullRom,
+        "linear" => Curve::Linear,
+        "monotoneX" => Curve::MonotoneX,
+        "monotoneY" => Curve::MonotoneY,
+        "natural" => Curve::Natural,
+        "rounded" => Curve::Rounded,
+        "step" => Curve::Step,
+        "stepAfter" => Curve::StepAfter,
+        "stepBefore" => Curve::StepBefore,
+        _ => Curve::Basis,
     }
 }
 
@@ -486,6 +655,8 @@ struct EdgeOp {
     markdown: bool,
     /// Rank span (dagre `minlen`) from the dash/dot count; see [`Edge::min_len`].
     length: usize,
+    /// The edge's own id (`A id@--> B`).
+    id: Option<String>,
 }
 
 /// Split a statement into endpoint strings and the operators between them,
@@ -498,6 +669,8 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
     let mut cur = String::new();
     let mut depth = 0i32;
     let mut in_quote = false;
+    // An `id@` seen before the operator to come.
+    let mut id = None;
 
     // `i` is always a byte offset on a char boundary: we only ever advance by
     // a whole char's UTF-8 length or by an (ASCII) operator's byte length.
@@ -528,6 +701,11 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                 depth -= 1;
                 cur.push(c);
                 i += clen;
+            }
+            '@' if depth == 0 && edge_id_start(&cur, &stmt[i + 1..]).is_some() => {
+                let start = edge_id_start(&cur, &stmt[i + 1..]).unwrap_or_default();
+                id = Some(cur.split_off(start));
+                i = stmt.len() - stmt[i + 1..].trim_start().len();
             }
             _ if depth == 0 => {
                 // `o`/`x` start arrows are only valid at a token boundary, else
@@ -565,6 +743,7 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
                         label: (!label.is_empty()).then_some(label),
                         markdown,
                         length,
+                        id: id.take(),
                     });
                 } else {
                     // The odd/flag shape `id>text]` opens with `>` and closes
@@ -587,6 +766,18 @@ fn split_chain(stmt: &str) -> (Vec<String>, Vec<EdgeOp>) {
     (endpoints, ops)
 }
 
+/// Where in `before` the id of an edge starts, if `before` and `after` are what
+/// surrounds the `@` of `A id@--> B`: a word of its own, right before a link.
+fn edge_id_start(before: &str, after: &str) -> Option<usize> {
+    let (space, c) = before
+        .char_indices()
+        .rfind(|(_, c)| c.is_whitespace())
+        .filter(|(space, _)| !before[..*space].trim().is_empty())?;
+    let start = space + c.len_utf8();
+    let is_id = start < before.len() && detect_link(after.trim_start(), true).is_some();
+    is_id.then_some(start)
+}
+
 /// Detect an edge link at the start of `s`, returning its byte length, style,
 /// start/end arrow types, any `-- text --` middle label, and the edge's rank
 /// span (`minlen`). Handles solid (`--`), thick (`==`), and dotted (`-.-`)
@@ -607,6 +798,13 @@ fn detect_link(
 )> {
     let b = s.as_bytes();
     let mut i = 0;
+
+    // Invisible link, which has no arrows and spans ranks like `---` does.
+    let tildes = b.iter().take_while(|&&c| c == b'~').count();
+    if tildes >= 3 {
+        let none = ArrowType::None;
+        return Some((tildes, EdgeStyle::Invisible, none, none, None, tildes - 2));
+    }
 
     // Optional start arrow. `x`/`o` are only arrows at a token boundary (else
     // they'd match the last letter of an id like `foo-->`); `<` always is.
@@ -732,49 +930,90 @@ fn detect_link(
     ))
 }
 
-/// Ensure a node parsed from `endpoint` exists in the chart, returning its
-/// index. If the endpoint carries a shape/label, it updates the existing node.
-/// A newly-created node is assigned to `current` (the enclosing subgraph).
-fn ensure_node(chart: &mut Flowchart, endpoint: &str, current: Option<usize>) -> usize {
-    let (id, shape, label, class) = parse_endpoint(endpoint);
-    let idx = if let Some(idx) = chart.node_index(&id) {
-        if let Some((label, markdown)) = label {
-            chart.nodes[idx].label = label;
-            chart.nodes[idx].markdown = markdown;
-        }
-        // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
-        // retargets the shape without touching the label.
-        if let Some(shape) = shape {
-            chart.nodes[idx].shape = shape;
-        }
-        // A node belongs to the first subgraph whose block references it, even
-        // if it was defined earlier (e.g. by an edge before the block).
-        if current.is_some() && chart.nodes[idx].subgraph.is_none() {
-            chart.nodes[idx].subgraph = current;
-        }
-        idx
-    } else {
-        let (label, markdown) = label.unwrap_or_else(|| (id.clone(), false));
+/// Ensure the node `endpoint` names exists in the chart, returning its index.
+/// If the endpoint carries a shape/label, it updates the existing node.
+fn ensure_node(chart: &mut Flowchart, endpoint: Endpoint) -> usize {
+    let Endpoint {
+        id,
+        shape,
+        label,
+        class,
+        metadata,
+    } = endpoint;
+    let idx = chart.node_index(&id).unwrap_or_else(|| {
         chart.nodes.push(Node {
+            label: id.clone(),
             id,
-            label,
-            markdown,
-            shape: shape.unwrap_or(NodeShape::Rectangle),
-            subgraph: current,
-            classes: Vec::new(),
-            styles: Vec::new(),
-            subgraph_ref: None,
-            click: Default::default(),
+            ..Default::default()
         });
         chart.nodes.len() - 1
-    };
+    });
+    let node = &mut chart.nodes[idx];
+    if let Some((label, markdown)) = label {
+        node.label = label;
+        node.markdown = markdown;
+    }
+    // A later `id@{ shape: … }` (or a re-declaration with a bracket form)
+    // retargets the shape without touching the label.
+    if let Some(shape) = shape {
+        node.shape = shape;
+    }
+    set_node_metadata(node, metadata);
     // Inline `id:::className` class assignment.
     if let Some(class) = class {
-        if !chart.nodes[idx].classes.contains(&class) {
-            chart.nodes[idx].classes.push(class);
+        if !node.classes.contains(&class) {
+            node.classes.push(class);
         }
     }
     idx
+}
+
+/// Apply the `@{ … }` metadata of a node.
+fn set_node_metadata(node: &mut Node, metadata: Vec<(String, String)>) {
+    let mut asset = node.asset.take().unwrap_or_default();
+    let mut labelled = false;
+    let mut pictured = false;
+    for (key, text) in metadata {
+        // mermaid skips empty values.
+        if text.is_empty() {
+            continue;
+        }
+        let number = || {
+            text.parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n > 0.0)
+        };
+        match key.as_str() {
+            "shape" => node.shape = map_shape(&text),
+            "label" | "title" => {
+                labelled = !text.trim().is_empty();
+                // Labels given this way are always markdown.
+                (node.label, node.markdown) = (text, true);
+            }
+            "icon" => (asset.icon, pictured) = (Some(text), true),
+            "img" => (asset.img, pictured) = (Some(text), true),
+            "form" => {
+                asset.form = match text.as_str() {
+                    "square" => IconForm::Square,
+                    "rounded" => IconForm::Rounded,
+                    "circle" => IconForm::Circle,
+                    _ => IconForm::Plain,
+                }
+            }
+            "pos" => asset.label_on_top = text == "t",
+            "w" => asset.width = number(),
+            "h" => asset.height = number(),
+            "constraint" => asset.constrained = text == "on",
+            _ => {}
+        }
+    }
+    // A picture stands for itself: its node's id is not shown as a label.
+    if pictured && !labelled && node.label == node.id {
+        node.label.clear();
+    }
+    if *asset != Asset::default() {
+        node.asset = Some(asset);
+    }
 }
 
 /// Split a trailing `:::className` (inline class assignment) at bracket depth 0,
@@ -862,73 +1101,104 @@ fn map_shape(name: &str) -> NodeShape {
     }
 }
 
-/// Parse the body of a v11 `@{ … }` node-metadata block, e.g.
-/// `shape: datastore, label: "Datastore"`, into (shape, optional label).
-fn parse_at_metadata(inner: &str) -> (Option<NodeShape>, Option<LabelText>) {
-    let mut shape = None;
-    let mut label = None;
-    let mut cur = String::new();
-    let mut in_quote = false;
-    let mut parts = Vec::new();
+/// Parse the body of a v11 `@{ … }` metadata block, e.g.
+/// `shape: datastore, label: "Datastore"`, with its entries on one line or on
+/// one line each.
+fn parse_metadata(inner: &str) -> Vec<(String, String)> {
+    let mut parts = vec![String::new()];
+    let mut quote = None;
     let mut escaped = false;
     for c in inner.chars() {
-        match c {
-            _ if escaped => {
-                escaped = false;
-                cur.push(c);
+        match (c, quote) {
+            (',' | '\n', None) => {
+                parts.push(String::new());
+                continue;
             }
-            '\\' if in_quote => {
-                escaped = true;
-                cur.push(c);
-            }
-            '"' => {
-                in_quote = !in_quote;
-                cur.push(c);
-            }
-            ',' if !in_quote => parts.push(std::mem::take(&mut cur)),
-            _ => cur.push(c),
-        }
-    }
-    parts.push(cur);
-    for part in parts {
-        if let Some((k, v)) = part.split_once(':') {
-            let raw = v.trim();
-            let v = unquote(raw);
-            match k.trim() {
-                "shape" => shape = Some(map_shape(v)),
-                "label" | "title" => {
-                    let text = if raw.starts_with('"') {
-                        yaml_unescape(v)
-                    } else {
-                        v.to_string()
-                    };
-                    // Labels given this way are always markdown.
-                    label = Some((text, true));
+            ('"' | '\'', None) => {
+                // A quote inside a bare word is part of it.
+                let part = parts.last().map_or("", |p| p.trim_end());
+                if part.is_empty() || part.ends_with(':') {
+                    quote = Some(c);
                 }
-                _ => {}
             }
+            (_, Some(_)) if escaped => escaped = false,
+            ('\\', Some('"')) => escaped = true,
+            (_, Some(q)) if c == q => quote = None,
+            _ => {}
+        }
+        if let Some(part) = parts.last_mut() {
+            part.push(c);
         }
     }
-    (shape, label)
+    let entries = parts.iter().filter_map(|part| part.split_once(':'));
+    entries
+        .map(|(key, value)| (parse_scalar(key.trim()), parse_scalar(value.trim())))
+        .collect()
 }
 
-/// Parse an endpoint token into (id, shape, optional label). The shape is
-/// `None` when the token carries no shape spec (a bare `A`, or an `@{…}` block
-/// without a `shape:` key) — a later mention must not reset an earlier shape.
-fn parse_endpoint(
-    endpoint: &str,
-) -> (String, Option<NodeShape>, Option<LabelText>, Option<String>) {
-    let (endpoint, class) = split_class(endpoint.trim());
-    // mermaid v11 `id@{ shape: …, label: "…" }` node-metadata syntax.
-    if let Some(at) = endpoint.find("@{") {
-        let id = endpoint[..at].trim().to_string();
-        let inner = endpoint[at + 2..]
-            .trim()
-            .strip_suffix('}')
-            .unwrap_or(&endpoint[at + 2..]);
-        let (shape, label) = parse_at_metadata(inner);
-        return (id, shape, label, class);
+/// A YAML scalar's value.
+fn parse_scalar(raw: &str) -> String {
+    let within = |q: char| raw.strip_prefix(q).and_then(|r| r.strip_suffix(q));
+    if raw.starts_with('"') {
+        yaml_unescape(unquote(raw))
+    } else if let Some(inner) = within('\'') {
+        inner.replace("''", "'")
+    } else {
+        raw.to_string()
     }
+}
+
+/// Split a node token at its `@{ … }` block, if it has one, into what is before
+/// it, the block's body and what is after it.
+fn split_metadata(token: &str) -> Option<(&str, &str, &str)> {
+    let mut depth = 0i32;
+    let mut in_quote = false;
+    for (i, c) in token.char_indices() {
+        match c {
+            '"' => in_quote = !in_quote,
+            _ if in_quote => {}
+            '@' if depth == 0 && token[i + 1..].starts_with('{') => {
+                let rest = &token[i + 2..];
+                let end = rest.rfind('}').unwrap_or(rest.len());
+                return Some((&token[..i], &rest[..end], rest.get(end + 1..).unwrap_or("")));
+            }
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// What one mention of a node (or `id@{ … }` of an edge) says about it.
+#[derive(Default)]
+struct Endpoint {
+    id: String,
+    /// `None` when the token carries no shape brackets — a later mention must
+    /// not reset an earlier shape.
+    shape: Option<NodeShape>,
+    label: Option<LabelText>,
+    class: Option<String>,
+    /// The entries of its `@{ … }` block.
+    metadata: Vec<(String, String)>,
+}
+
+fn parse_endpoint(token: &str) -> Endpoint {
+    let token = token.trim();
+    let (named, body, after) = split_metadata(token).unwrap_or((token, "", ""));
+    let (id, shape, label, class) = parse_shape(named);
+    Endpoint {
+        id,
+        shape,
+        label,
+        class: class.or_else(|| split_class(after).1),
+        metadata: parse_metadata(body),
+    }
+}
+
+/// Parse a node token without metadata into (id, shape, label, class).
+fn parse_shape(endpoint: &str) -> (String, Option<NodeShape>, Option<LabelText>, Option<String>) {
+    let (endpoint, class) = split_class(endpoint.trim());
     // Odd/flag shape `id>text]`: a `>` opener (before any normal bracket) with a
     // `]` closer. mermaid renders it as a notched-left path; we approximate it.
     if let Some(gt) = endpoint.find('>') {
@@ -946,11 +1216,13 @@ fn parse_endpoint(
 
     let id = endpoint[..open].trim().to_string();
     let rest = &endpoint[open..];
-    // Two-character delimiters are checked before single-character ones. The
+    // Longer delimiters are checked before shorter ones. The
     // `[/…/]`, `[/…\]`, `[\…\]`, `[\…/]` forms share an opener, so the closer
     // disambiguates.
     let strip = |pre: &str, suf: &str| rest.strip_prefix(pre).and_then(|r| r.strip_suffix(suf));
-    let (shape, inner) = if let Some(inner) = strip("((", "))") {
+    let (shape, inner) = if let Some(inner) = strip("(((", ")))") {
+        (NodeShape::DoubleCircle, inner)
+    } else if let Some(inner) = strip("((", "))") {
         (NodeShape::Circle, inner)
     } else if let Some(inner) = strip("{{", "}}") {
         (NodeShape::Hexagon, inner)
@@ -1268,6 +1540,45 @@ mod tests {
     }
 
     #[test]
+    fn subgraphs_claim_members_as_they_close() {
+        let chart = parse(
+            "flowchart TB\n subgraph Two words\n a\n subgraph in\n a --> b\n end\n end\n \
+             subgraph out\n late\n end\n subgraph late\n c\n end",
+        )
+        .unwrap();
+        let sg = |id: &str| chart.subgraphs.iter().position(|s| s.id == id);
+        // Listed, and numbered, in the order they close.
+        assert_eq!(
+            [sg("in"), sg("subGraph1"), sg("out"), sg("late")],
+            [Some(0), Some(1), Some(2), Some(3)]
+        );
+        // The inner one closes first, so `a` is its.
+        let a = chart.node_index("a").unwrap();
+        assert_eq!(chart.nodes[a].subgraph, sg("in"));
+        // Nested by its block, and by its id alone.
+        assert_eq!(chart.subgraphs[0].parent, sg("subGraph1"));
+        assert_eq!(chart.subgraphs[3].parent, sg("out"));
+    }
+
+    #[test]
+    fn subgraphs_with_one_id_are_one() {
+        let chart = parse(
+            "flowchart TB\n subgraph A[One]\n x\n subgraph A[Two]\n y\n end\n end\n \
+             subgraph B\n A\n end\n subgraph A\n B\n end",
+        )
+        .unwrap();
+        let ids: Vec<&str> = chart.subgraphs.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B"]);
+        assert_eq!(chart.subgraphs[0].title, "Two");
+        for id in ["x", "y"] {
+            assert_eq!(chart.nodes[chart.node_index(id).unwrap()].subgraph, Some(0));
+        }
+        // They contain each other, so only one of them can be nested.
+        let parents = chart.subgraphs.iter().filter(|s| s.parent.is_some());
+        assert_eq!(parents.count(), 1);
+    }
+
+    #[test]
     fn subgraph_with_bracket_title() {
         let chart = parse("flowchart TB\n subgraph s1[My Title]\n a\n end").unwrap();
         assert_eq!(chart.subgraphs[0].id, "s1");
@@ -1321,5 +1632,119 @@ mod tests {
         assert_eq!(edge(1), (Some("*i* | j"), true));
         assert_eq!(edge(2), (Some("d"), false));
         assert_eq!(edge(3), (None, false));
+    }
+
+    #[test]
+    fn invisible_links() {
+        let f = parse("flowchart LR\n A ~~~ B ~~~~|x| C\n D~~~A").unwrap();
+        let ids: Vec<&str> = f.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "C", "D"]);
+        assert!(f.edges.iter().all(|e| e.style == EdgeStyle::Invisible));
+        let lens: Vec<usize> = f.edges.iter().map(|e| e.min_len).collect();
+        assert_eq!(lens, [1, 2, 1]);
+        assert_eq!(f.edges[1].label.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn edge_ids() {
+        let f = parse(
+            "flowchart LR\n A[x] e1@--> B e2@-- hi --> C\n A & B e3@x--x C & D\n A e1@ ==> B\n \
+             me@home --> A",
+        )
+        .unwrap();
+        let ids: Vec<&str> = f.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "C", "D", "me@home"]);
+        assert_eq!(f.nodes[0].label, "x");
+        let ids: Vec<&str> = f.edges.iter().filter_map(|e| e.id.as_deref()).collect();
+        assert_eq!(
+            ids,
+            [
+                "e1",
+                "e2",
+                "L_A_C_0",
+                "L_A_D_0",
+                // Of a group, the last to the first. (B --> C is there already.)
+                "e3",
+                "L_B_D_0",
+                // An id is only used once.
+                "L_A_B_2",
+                "L_me@home_A_0",
+            ]
+        );
+        assert_eq!(f.edges[1].label.as_deref(), Some("hi"));
+        assert_eq!(f.edges[4].arrow_start, ArrowType::Cross);
+        assert_eq!(f.edges[6].style, EdgeStyle::Thick);
+    }
+
+    #[test]
+    fn edge_metadata_and_classes() {
+        let f = parse(
+            "flowchart LR\n A e1@--> B --> C --> D\n e1@{ curve: stepAfter, animate: true }\n \
+             L_B_C_0@{ animation: slow }\n L_C_D_0@{ animate: false }\n class e1,A hot",
+        )
+        .unwrap();
+        assert_eq!(f.nodes.len(), 4);
+        assert_eq!(f.edges[0].curve, Curve::StepAfter);
+        let animations: Vec<_> = f.edges.iter().map(|e| e.animation).collect();
+        assert_eq!(
+            animations,
+            [Some(EdgeAnimation::Fast), Some(EdgeAnimation::Slow), None]
+        );
+        assert_eq!(f.edges[0].classes, ["hot"]);
+        assert_eq!(f.nodes[0].classes, ["hot"]);
+    }
+
+    #[test]
+    fn double_circles() {
+        let f = parse("flowchart LR\n A(((text))) --> B((x))").unwrap();
+        assert_eq!(f.nodes[0].shape, NodeShape::DoubleCircle);
+        assert_eq!(f.nodes[0].label, "text");
+        assert_eq!(f.nodes[1].shape, NodeShape::Circle);
+    }
+
+    #[test]
+    fn icons_and_images() {
+        let f = parse(concat!(
+            "flowchart LR\n",
+            " a@{ icon: \"fa:user\", form: \"square\", pos: \"t\", h: 60 }\n",
+            " b@{\n  img: 'https://x.org/a,b.png'\n  label: \"It's\"\n  w: 80\n  constraint: \"on\"\n }\n",
+            " c[Kept]:::k@{ icon: x }\n",
+            " d[\"an @{ in quotes }\"]@{ w: 3 }\n",
+        ))
+        .unwrap();
+        let asset = |i: usize| f.nodes[i].asset.clone().map(|a| *a);
+        let expected = Asset {
+            icon: Some("fa:user".into()),
+            form: IconForm::Square,
+            label_on_top: true,
+            height: Some(60.0),
+            ..Default::default()
+        };
+        assert_eq!(asset(0), Some(expected));
+        // An icon's node does not show its id.
+        assert_eq!(f.nodes[0].label, "");
+        let expected = Asset {
+            img: Some("https://x.org/a,b.png".into()),
+            width: Some(80.0),
+            constrained: true,
+            ..Default::default()
+        };
+        assert_eq!(asset(1), Some(expected));
+        assert_eq!(f.nodes[1].label, "It's");
+        assert_eq!(f.nodes[2].label, "Kept");
+        assert_eq!(f.nodes[2].classes, ["k"]);
+        // Keys can be quoted either way, and a size has to be finite.
+        let quoted =
+            parse("flowchart LR\n a@{ 'icon': x, \"form\": 'circle', 'w': inf, h: 1e400 }");
+        let quoted = quoted.unwrap().nodes[0].asset.clone().map(|a| *a);
+        let expected = Asset {
+            icon: Some("x".into()),
+            form: IconForm::Circle,
+            ..Default::default()
+        };
+        assert_eq!(quoted, Some(expected));
+        // A size alone changes nothing.
+        assert_eq!(asset(3), None);
+        assert_eq!(f.nodes[3].label, "an @{ in quotes }");
     }
 }

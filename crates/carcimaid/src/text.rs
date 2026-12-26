@@ -305,7 +305,11 @@ impl Font {
     /// the descent by about a fifth of a pixel to count.
     pub fn descent_overflow(&self, text: &str) -> f64 {
         let margin = if *self == Font::default() { 0.5 } else { -0.2 };
-        overflow(self.face(), text, self.size, margin)
+        let ordinary = match self.family {
+            Family::Sans | Family::Mono => ORDINARY_DESCENT,
+            Family::Serif | Family::OpenSans => 0.0,
+        };
+        overflow(self.face(), text, self.size, margin, ordinary)
     }
 
     /// The face the vertical metrics come from.
@@ -907,6 +911,11 @@ mod tests {
         let a = measure_width("i", 16.0);
         let b = measure_width("W", 16.0);
         assert!(a > 0.0 && b > a, "expected W wider than i: {a} vs {b}");
+        // Only a full descender reaches out of its row.
+        for size in [8.0, 10.0, 16.0, 19.0, 30.0] {
+            assert_eq!(descent_overflow("gypjç", size), 0.0, "{size}");
+        }
+        assert_eq!(descent_overflow("a_b", 16.0), 1.0);
         // Empty string measures to zero.
         assert_eq!(measure_width("", 16.0), 0.0);
     }
@@ -930,26 +939,33 @@ mod decode_tests {
     }
 }
 
-/// How far the ink of `text` reaches below the 16px row box mermaid's
-/// `getBBox` gives a label (19px: the rounded 15px ascent plus 4px descent),
-/// in whole pixels.
+/// The furthest below the baseline, in em, that a glyph can reach without
+/// counting as one of the font's full descenders (see [`descent_overflow`]).
+const ORDINARY_DESCENT: f64 = 3.5 / 16.0;
+
+/// How far the ink of `text` reaches below the row box mermaid's `getBBox`
+/// gives a label (19px at 16px: the rounded 15px ascent plus 4px descent), in
+/// whole pixels.
 ///
 /// Chromium unions the line box with the glyphs' rasterised bounds, which
 /// carry about half a pixel of antialiasing margin. Ordinary descenders
-/// (`g`, `p`: 3.3px) stay inside the 4px descent; a glyph reaching the font's
-/// full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label ending in
-/// such a row measures 20px rather than 19px.
+/// (`g`, `p`: 3.3px) stay inside the descent at every size; a glyph reaching
+/// the font's full descender (`_`, `|`: 3.77px) pokes a pixel out, so a label
+/// ending in such a row measures 20px rather than 19px. (At other sizes whether
+/// it does depends on the font's hinting, which this does not model.)
 pub fn descent_overflow(text: &str, font_size: f64) -> f64 {
-    overflow(face(), text, font_size, 0.5)
+    overflow(face(), text, font_size, 0.5, ORDINARY_DESCENT)
 }
 
-fn overflow(face: &Face, text: &str, font_size: f64, margin: f64) -> f64 {
+fn overflow(face: &Face, text: &str, font_size: f64, margin: f64, ordinary: f64) -> f64 {
     let scale = font_size / face.units_per_em() as f64;
     let descent = (-(face.descender() as f64) * scale).round();
     text.chars()
         .filter_map(|ch| face.glyph_index(ch))
         .filter_map(|g| face.glyph_bounding_box(g))
-        .map(|b| ((-(b.y_min as f64) * scale + margin).ceil() - descent).max(0.0))
+        .map(|b| -(b.y_min as f64))
+        .filter(|depth| *depth > ordinary * face.units_per_em() as f64)
+        .map(|depth| ((depth * scale + margin).ceil() - descent).max(0.0))
         .fold(0.0, f64::max)
 }
 

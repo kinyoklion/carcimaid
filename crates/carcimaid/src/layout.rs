@@ -7,7 +7,10 @@
 //! sizes as input, this reproduces mermaid's node coordinates, edge waypoints,
 //! and overall dimensions. See `ATTRIBUTION.md` for the dagre/font references.
 
-use crate::ir::{Diagram, Direction, Flowchart, LayoutEngine, Look, NodeShape};
+use std::collections::HashMap;
+
+use crate::ir::{ArrowType, Diagram, Direction, Edge, Flowchart, LayoutEngine};
+use crate::ir::{Look, Node, NodeShape};
 use crate::text::Font;
 use crate::theme::ThemeVariables;
 use crate::Result;
@@ -17,6 +20,7 @@ use dagre::layout::layout as dagre_layout;
 use dagre::layout::types::{EdgeLabel, LayoutOptions, NodeLabel, RankDir};
 
 pub mod architecture;
+pub(crate) mod asset;
 pub mod block;
 pub mod c4;
 pub mod class;
@@ -26,6 +30,7 @@ pub mod er;
 pub mod fcose;
 pub mod gantt;
 pub mod git;
+pub(crate) mod graphlib;
 pub mod journey;
 pub mod kanban;
 pub mod mindmap;
@@ -99,6 +104,10 @@ pub struct LaidOutFlowchart {
     /// coordinates are absolute, so the renderer subtracts this to get the
     /// group-relative coordinates mermaid emits. `(0,0)` for inline subgraphs.
     pub scope_offsets: Vec<(f64, f64)>,
+    /// Where each node, and each extracted subgraph (by its
+    /// [`class::namespace_key`]), comes in its scope's `nodes` group. Empty if
+    /// the subgraphs come first and the nodes are already in order.
+    pub member_rank: HashMap<String, usize>,
     /// The engine that produced this layout; ELK layouts render with mermaid's
     /// ELK DOM (flat `subgraphs`/`nodes`/`edges` groups, rounded edges).
     pub engine: LayoutEngine,
@@ -165,6 +174,8 @@ pub struct PlacedNode {
     pub classes: Vec<String>,
     /// Link and tooltip from `click` statements.
     pub click: crate::ir::NodeClick,
+    /// The icon or image drawn instead of the shape.
+    pub asset: Option<Box<crate::ir::Asset>>,
 }
 
 impl PlacedCluster {
@@ -197,10 +208,9 @@ pub struct Sketch {
 pub struct PlacedEdge {
     pub from: usize,
     pub to: usize,
-    /// Source/target ids as used in the edge id (`L_<from>_<to>_0`). Held
-    /// explicitly because a subgraph-reference endpoint has no `PlacedNode`.
-    pub from_id: String,
-    pub to_id: String,
+    /// The edge's id: its own, [`Flowchart::default_edge_id`], or that of a
+    /// self-loop's part.
+    pub id: String,
     /// When an endpoint names a subgraph (`X --> Y`), the edge attaches to that
     /// cluster rather than a node; `from`/`to` are then meaningless. dagre has
     /// already clipped the route to the (rectangular) cluster border.
@@ -210,6 +220,10 @@ pub struct PlacedEdge {
     /// Whether the label is a markdown string.
     pub markdown: bool,
     pub points: Vec<(f64, f64)>,
+    /// What is left of the route of an edge to or from a subgraph that is not
+    /// laid out separately: dagre routes it to a node inside, and it is then
+    /// cut where it meets the subgraph's box.
+    pub cut: Option<Vec<(f64, f64)>>,
     /// Arrowhead type at the `from`/`to` ends.
     pub arrow_start: crate::ir::ArrowType,
     pub arrow_end: crate::ir::ArrowType,
@@ -222,18 +236,16 @@ pub struct PlacedEdge {
     pub dagre_label_pos: Option<(f64, f64)>,
     /// Inline `style` for the edge path (resolved from `linkStyle`), or empty.
     pub style: String,
-    /// Edge stroke colour (from `linkStyle`), which selects a colour-matched
-    /// arrow marker. `None` for the default marker.
+    /// Edge stroke colour (from `linkStyle`), which selects colour-matched
+    /// markers. `None` for the default ones. It is as written, since mermaid
+    /// names the markers after it, spaces included.
     pub stroke: Option<String>,
-    /// Edge label colour (the last `color:` in the effective linkStyle), painting
-    /// the label rect (`color:X !important`) and text (`fill:X !important`).
-    pub label_color: Option<String>,
+    /// Inline `style` for the edge label (color/font), or empty.
+    pub label_style: String,
+    pub curve: crate::ir::Curve,
+    pub animation: Option<crate::ir::EdgeAnimation>,
     /// The enclosing extracted subgraph (render scope), or `None` for the root.
     pub home: Option<usize>,
-    /// The counter in the edge id `L_<from>_<to>_<n>`: mermaid numbers the
-    /// first edge between two nodes 0 and each repeat `existing + 1` (so 0,
-    /// 2, 3, …).
-    pub id_counter: usize,
     /// Index of the source edge in the input graph's edge list.
     pub index: usize,
 }
@@ -288,7 +300,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) ->
     let text_w = label.width;
     // The label's height comes from `getBBox`, in single precision. Too small to
     // see, but a hachure's scan lines round it either way.
-    let text_h = f64::from(label.height.max(font.block_height(1)) as f32);
+    let text_h = f64::from(label.height_or(font.block_height(1)) as f32);
     // Single-line box heights 49 (bbox.height + 2 * padding) and 34 for polygon
     // shapes (bbox.height + padding), with the default font.
     let node_h = text_h + 30.0;
@@ -427,6 +439,7 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) ->
                 (70.0, 10.0)
             }
         }
+        NodeShape::LoopPoint => (0.1, 0.1),
         NodeShape::Hourglass => (30.0, 30.0),
         NodeShape::LightningBolt => (35.0, 70.0),
         // Bang (mermaid `bang`): explosion. w = bbox + 10·halfPadding(75),
@@ -622,7 +635,6 @@ fn layout_scope(
     ranksep: f64,
     offsets: &mut Vec<(f64, f64)>,
 ) -> Scope {
-    use std::collections::HashMap;
     // Recursively lay out extracted child subgraphs; their own cluster box is the
     // collapsed-node size in this scope.
     let mut sub: HashMap<usize, Scope> = HashMap::new();
@@ -907,9 +919,267 @@ fn theme_vars(chart: &Flowchart) -> ThemeVariables {
     ThemeVariables::new(chart.theme, chart.theme_explicit, &chart.theme_variables)
 }
 
+/// Which of the three edges that stand in for a self-loop one is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopPart {
+    /// From the node to the first hidden point: has the loop's start arrow.
+    First,
+    /// Between the hidden points: has the loop's label.
+    Mid,
+    /// From the second hidden point back: has the loop's end arrow.
+    Last,
+}
+
+/// Split each self-loop the way mermaid's dagre wrapper does, into three edges
+/// through two hidden points that sit beside the node. Returns what each edge
+/// was: its index in `chart`, and which part it is if it was a loop.
+pub(crate) fn split_self_loops(chart: &Flowchart) -> (Flowchart, Vec<(usize, Option<LoopPart>)>) {
+    let mut out = chart.clone();
+    out.edges.clear();
+    let mut origin = Vec::new();
+    // Where each looped node's edges start in `out`.
+    let mut loops: HashMap<usize, usize> = HashMap::new();
+    for (i, e) in chart.edges.iter().enumerate() {
+        if e.from != e.to {
+            let id = Some(edge_id(chart, i));
+            out.edges.push(Edge { id, ..e.clone() });
+            origin.push((i, None));
+            continue;
+        }
+        let node = &chart.nodes[e.from];
+        // Every loop of a node uses the same ids, so the last one replaces the
+        // others.
+        let at = *loops.entry(e.from).or_insert_with(|| {
+            for k in [1, 2] {
+                out.nodes.push(Node {
+                    id: format!("{0}---{0}---{k}", node.id),
+                    shape: NodeShape::LoopPoint,
+                    subgraph: match node.subgraph_ref {
+                        Some(s) => chart.subgraphs[s].parent,
+                        None => node.subgraph,
+                    },
+                    label: String::new(),
+                    markdown: false,
+                    classes: Vec::new(),
+                    styles: Vec::new(),
+                    subgraph_ref: None,
+                    ..Default::default()
+                });
+            }
+            let point = out.nodes.len() - 2;
+            for (from, to) in [(e.from, point), (point, point + 1), (point + 1, e.from)] {
+                out.edges.push(Edge {
+                    from,
+                    to,
+                    ..e.clone()
+                });
+                origin.push((i, None));
+            }
+            out.edges.len() - 3
+        });
+        for (k, (part, name)) in [
+            (LoopPart::First, "1"),
+            (LoopPart::Mid, "mid"),
+            (LoopPart::Last, "2"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let arrow = |at: LoopPart, a: ArrowType| if part == at { a } else { ArrowType::None };
+            let old = &out.edges[at + k];
+            out.edges[at + k] = Edge {
+                from: old.from,
+                to: old.to,
+                label: e.label.clone().filter(|_| part == LoopPart::Mid),
+                arrow_start: arrow(LoopPart::First, e.arrow_start),
+                arrow_end: arrow(LoopPart::Last, e.arrow_end),
+                id: Some(format!("{}-cyclic-special-{name}", node.id)),
+                ..e.clone()
+            };
+            origin[at + k] = (i, Some(part));
+        }
+    }
+    (out, origin)
+}
+
+/// A flowchart's graph as mermaid hands it to dagre.
+struct Prepared {
+    /// The chart with its self-loops split and its edges re-pointed from
+    /// subgraphs to nodes inside.
+    chart: Flowchart,
+    /// Which subgraphs are laid out separately.
+    extracted: Vec<bool>,
+    /// The subgraphs each edge is to be cut at, at its start and its end.
+    cuts: Vec<(Option<usize>, Option<usize>)>,
+    /// The order of things within each scope.
+    order: class::Replay,
+}
+
+/// The separately laid out subgraphs that stand for `from` and `to` in the
+/// innermost layout scope that has both, where that is not the node itself.
+fn shared_scope_ends(
+    chart: &Flowchart,
+    ext: &[bool],
+    from: usize,
+    to: usize,
+) -> (Option<usize>, Option<usize>) {
+    // The scopes around a node, innermost first (without the root).
+    let scopes = |n: usize| {
+        std::iter::successors(endpoint_home(chart, ext, n), |&s| home_sg(chart, ext, s))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (scopes(from), scopes(to));
+    let shared = a.iter().rev().zip(b.iter().rev());
+    let shared = shared.take_while(|(x, y)| x == y).count();
+    let end = |scopes: &[usize]| scopes.iter().rev().nth(shared).copied();
+    (end(&a), end(&b))
+}
+
+/// Replay what mermaid does to a flowchart's graph before laying it out.
+fn prepare(chart: &Flowchart) -> Prepared {
+    use graphlib::{adjust, GraphEdge};
+    let (mut chart, origin) = split_self_loops(chart);
+    let sg_at: HashMap<String, usize> = chart
+        .subgraphs
+        .iter()
+        .enumerate()
+        .map(|(s, sg)| (sg.id.clone(), s))
+        .collect();
+    // A node and a subgraph of one id are one node of mermaid's graph.
+    let parent_id = |p: Option<usize>| p.map(|p| chart.subgraphs[p].id.as_str());
+    let subgraphs = chart.subgraphs.iter().rev();
+    let nodes: Vec<(&str, Option<&str>)> = subgraphs
+        .map(|sg| (sg.id.as_str(), parent_id(sg.parent)))
+        .chain(
+            chart
+                .nodes
+                .iter()
+                .filter(|n| n.subgraph_ref.is_none())
+                .map(|n| (n.id.as_str(), parent_id(n.subgraph))),
+        )
+        .collect();
+    let edges: Vec<GraphEdge> = chart
+        .edges
+        .iter()
+        .zip(&origin)
+        .map(|(e, (_, part))| {
+            let (from, to) = (&chart.nodes[e.from], &chart.nodes[e.to]);
+            let cut = |n: &Node, at| {
+                (*part == Some(at) && n.subgraph_ref.is_some()).then(|| n.id.clone())
+            };
+            GraphEdge {
+                v: from.id.clone(),
+                w: to.id.clone(),
+                from_cluster: cut(from, LoopPart::First),
+                to_cluster: cut(to, LoopPart::Last),
+            }
+        })
+        .collect();
+    let adjusted = adjust(&nodes, &edges);
+
+    let separate: HashMap<&str, bool> = adjusted
+        .clusters
+        .iter()
+        .map(String::as_str)
+        .zip(adjusted.extracted.iter().copied())
+        .collect();
+    // (A subgraph with nothing in it is not a cluster.)
+    let extracted: Vec<bool> = chart
+        .subgraphs
+        .iter()
+        .map(|sg| separate.get(&*sg.id).copied().unwrap_or(true))
+        .collect();
+
+    let key = |id: &str| {
+        if sg_at.contains_key(id) {
+            class::namespace_key(id)
+        } else {
+            id.to_string()
+        }
+    };
+    let mut g = class::MiniGraph::default();
+    g.dir = chart.direction;
+    for (id, parent) in nodes {
+        g.set_node(&key(id));
+        if let Some(p) = parent {
+            g.set_parent(&key(id), &key(p));
+        }
+    }
+    for (_, e) in &adjusted.edges {
+        g.set_edge(&key(&e.v), &key(&e.w));
+    }
+    let own_dir = |s: usize| chart.subgraphs[s].direction;
+    let order = class::replay_extraction(g, &chart, &extracted, Some(&own_dir));
+
+    let mut node_at: HashMap<String, usize> = HashMap::new();
+    for (i, n) in chart.nodes.iter().enumerate() {
+        node_at.entry(n.id.clone()).or_insert(i);
+    }
+    let (mut edges, mut cuts) = (Vec::new(), Vec::new());
+    for (i, e) in adjusted.edges {
+        let mut end = |chart: &mut Flowchart, id: &str| {
+            *node_at.entry(id.to_string()).or_insert_with(|| {
+                // A subgraph no edge named until now.
+                chart.nodes.push(Node {
+                    id: id.to_string(),
+                    subgraph_ref: sg_at.get(id).copied(),
+                    label: String::new(),
+                    markdown: false,
+                    shape: NodeShape::Rectangle,
+                    subgraph: None,
+                    classes: Vec::new(),
+                    styles: Vec::new(),
+                    ..Default::default()
+                });
+                chart.nodes.len() - 1
+            })
+        };
+        let (mut from, mut to) = (end(&mut chart, &e.v), end(&mut chart, &e.w));
+        // Re-pointing can leave an end inside a subgraph that is laid out
+        // separately from the other end (mermaid then fails). No layout has both,
+        // so attach the edge to that subgraph instead.
+        let (outer_from, outer_to) = shared_scope_ends(&chart, &extracted, from, to);
+        if let Some(s) = outer_from {
+            let id = chart.subgraphs[s].id.clone();
+            from = end(&mut chart, &id);
+        }
+        if let Some(s) = outer_to {
+            let id = chart.subgraphs[s].id.clone();
+            to = end(&mut chart, &id);
+        }
+        edges.push(Edge {
+            from,
+            to,
+            ..chart.edges[i].clone()
+        });
+        let at = |id: Option<String>| id.and_then(|id| sg_at.get(&id).copied());
+        cuts.push((at(e.from_cluster), at(e.to_cluster)));
+    }
+    chart.edges = edges;
+    for (sg, dir) in chart.subgraphs.iter_mut().zip(&order.dirs) {
+        sg.direction = dir.or(sg.direction);
+    }
+    Prepared {
+        chart,
+        extracted,
+        cuts,
+        order,
+    }
+}
+
 fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     let vars = theme_vars(chart);
     let font = vars.font();
+    let prepared = prepare(chart);
+    let chart = &prepared.chart;
+    let rank_of = |m: Member| {
+        let ranks = &prepared.order.graph_rank;
+        let rank = match m {
+            Member::Node(n) => ranks.get(&chart.nodes[n].id),
+            Member::Sub(s) => ranks.get(&class::namespace_key(&chart.subgraphs[s].id)),
+        };
+        rank.copied().unwrap_or(usize::MAX)
+    };
     // Our node sizes (used both as dagre input and as the rendered box sizes).
     let sizes = node_sizes(chart, font);
     let sketches = sketch_nodes(chart, &sizes, font);
@@ -928,14 +1198,17 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             extracted_shift: &|_| (0.0, 0.0),
             extracted_size: &|s, w, h| (titled_width(chart, s, w, font), h),
             lead_nodes: 0,
-            extracted: None,
-            order: None,
+            extracted: Some(&prepared.extracted),
+            order: Some(&rank_of),
             sketched_cluster: sketches.as_ref().map(|_| &sketched_cluster as _),
         },
     );
     for c in &mut laid.clusters {
         c.font = font;
         c.width = titled_width(chart, c.sg_index, c.width, font);
+        if let Some(&r) = prepared.order.rank.get(&class::namespace_key(&c.id)) {
+            c.order = r;
+        }
     }
     for n in &mut laid.nodes {
         n.font = font;
@@ -950,24 +1223,59 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
             }
         }
     }
+    cut_edges(&mut laid, &prepared.cuts);
+    laid.member_rank = prepared.order.graph_rank;
     place_labels(&mut laid, font);
     laid
 }
 
+/// Cut the edges that were re-pointed from a subgraph where they meet its box.
+fn cut_edges(laid: &mut LaidOutFlowchart, cuts: &[(Option<usize>, Option<usize>)]) {
+    let palette = laid.theme_vars.palette();
+    let boxes: HashMap<usize, (f64, f64, f64, f64)> = laid
+        .clusters
+        .iter()
+        .map(|c| {
+            let (mut w, mut h) = (c.width, c.height);
+            if laid.look == Look::HandDrawn {
+                let at = (c.cx, c.cy);
+                let b = crate::render::sketch::cluster_bounds(at, w, h, laid.look, &palette);
+                (w, h) = (b.2 - b.0, b.3 - b.1);
+            }
+            (c.sg_index, (c.cx, c.cy, w, h))
+        })
+        .collect();
+    for e in &mut laid.edges {
+        let (from, to) = cuts[e.index];
+        let at = |s: Option<usize>| s.and_then(|s| boxes.get(&s).copied());
+        let mut route = None;
+        if let Some(to) = at(to) {
+            route = Some(graphlib::cut_path(&e.points, to));
+        }
+        if let Some(from) = at(from) {
+            let mut r = route.unwrap_or_else(|| crate::render::edge_route(e, &laid.nodes));
+            r.reverse();
+            r = graphlib::cut_path(&r, from);
+            r.reverse();
+            route = Some(r);
+        }
+        e.cut = route;
+    }
+}
+
 /// Each node's box size, before any sketching.
 fn node_sizes(chart: &Flowchart, font: Font) -> Vec<(f64, f64)> {
-    chart
-        .nodes
-        .iter()
-        .map(|n| {
-            node_size(
-                &crate::label::node(&n.label, n.markdown, font),
-                n.shape,
-                chart.direction,
-                font,
-            )
-        })
-        .collect()
+    let size = |n: &Node| {
+        let style = node_style(chart, n).label;
+        match &n.asset {
+            Some(asset) => asset::AssetBox::new(asset, &n.label, n.markdown, font, &style).outer(),
+            None => {
+                let label = crate::label::node(&n.label, n.markdown, font, &style);
+                node_size(&label, n.shape, chart.direction, font)
+            }
+        }
+    };
+    chart.nodes.iter().map(size).collect()
 }
 
 /// Each node's measurements in the hand-drawn look (`None` in the classic look),
@@ -1037,7 +1345,11 @@ fn place_labels(laid: &mut LaidOutFlowchart, font: Font) {
         let Some(label) = &e.label else { continue };
         let mid = route[route.len() / 2];
         let (rx, ry) = match rel.dagre_label_pos {
-            Some(p) if crate::render::class::label_coordinate_in_path(mid, &d) => p,
+            Some(p)
+                if rel.cut.is_none() && crate::render::class::label_coordinate_in_path(mid, &d) =>
+            {
+                p
+            }
             _ => midpoint_by_length(&route),
         };
         let (x, y) = (rx + dx, ry + dy);
@@ -1144,6 +1456,7 @@ pub(crate) fn layout_flowchart_sized(
             acc_title: chart.acc_title.clone(),
             acc_descr: chart.acc_descr.clone(),
             scope_offsets: Vec::new(),
+            member_rank: HashMap::new(),
             engine: chart.layout,
         };
     }
@@ -1275,8 +1588,13 @@ pub(crate) fn layout_flowchart_sized(
         acc_title: chart.acc_title.clone(),
         acc_descr: chart.acc_descr.clone(),
         scope_offsets,
+        member_rank: HashMap::new(),
         engine: LayoutEngine::Dagre,
     }
+}
+
+fn node_style(chart: &Flowchart, n: &Node) -> crate::style::Resolved {
+    crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true)
 }
 
 /// A [`PlacedNode`] for chart node `i` (styles resolved) at the given box.
@@ -1290,7 +1608,7 @@ fn placed_node(
     home: Option<usize>,
 ) -> PlacedNode {
     let n = &chart.nodes[i];
-    let st = crate::style::resolve(&chart.class_defs, &n.classes, &n.styles, true);
+    let st = node_style(chart, n);
     PlacedNode {
         id: n.id.clone(),
         label: n.label.clone(),
@@ -1308,6 +1626,7 @@ fn placed_node(
         label_style: st.label,
         classes: n.classes.clone(),
         click: n.click.clone(),
+        asset: n.asset.clone(),
     }
 }
 
@@ -1343,6 +1662,15 @@ fn placed_cluster(
     }
 }
 
+/// The id chart edge `i` is drawn with (see [`PlacedEdge::id`]).
+fn edge_id(chart: &Flowchart, i: usize) -> String {
+    let e = &chart.edges[i];
+    if let Some(id) = &e.id {
+        return id.clone();
+    }
+    chart.default_edge_id(e.from, e.to, &chart.edges[..i])
+}
+
 /// A [`PlacedEdge`] for chart edge `i` routed through `points`, with its
 /// `linkStyle` resolved. `from`/`to` are left at 0 for the caller to set.
 fn placed_edge(
@@ -1356,42 +1684,44 @@ fn placed_edge(
     // Resolve linkStyle. The effective declarations are the global
     // `linkStyle default` decls followed, for an edge with its own
     // per-index linkStyle, by those decls plus `fill:none` (mermaid only
-    // adds fill:none to an edge's own style, not to the default). The
-    // last `stroke:`/`color:` win — stroke selects a colour-matched arrow
-    // marker, color paints the edge label.
+    // adds fill:none to an edge's own style, not to the default).
     let mut decls = chart.link_style_default.clone();
     if !e.link_style.is_empty() {
         decls.extend(e.link_style.iter().cloned());
         decls.push("fill:none".into());
     }
+    let label_style = crate::style::resolve(&chart.class_defs, &e.classes, &decls, false).label;
+    // Classes given to the edge's id style its label, and come before the
+    // linkStyle on its path. But a hand-drawn path does not get them.
+    if chart.look == Look::Classic {
+        let defs = e.classes.iter().filter_map(|c| chart.class_defs.get(c));
+        let class_decls: Vec<String> = defs.flatten().cloned().collect();
+        decls.splice(0..0, class_decls);
+    }
+    // The arrowheads take the first `stroke:`, though the line itself is drawn
+    // with the last. For a hand-drawn edge, mermaid misses one with a space
+    // before it.
     let stroke = decls
         .iter()
-        .rev()
-        .find_map(|d| d.strip_prefix("stroke:").map(|v| v.trim().to_string()));
-    let label_color = decls
-        .iter()
-        .rev()
-        .find_map(|d| d.strip_prefix("color:").map(|v| v.trim().to_string()));
-    let style = decls.join(";");
-    let repeats = chart.edges[..i]
-        .iter()
-        .filter(|o| {
-            chart.nodes[o.from].id == chart.nodes[e.from].id
-                && chart.nodes[o.to].id == chart.nodes[e.to].id
+        .map(|d| match chart.look {
+            Look::Classic => d.trim_start(),
+            Look::HandDrawn => d,
         })
-        .count();
+        .filter_map(|d| d.strip_prefix("stroke:"))
+        .find(|v| !v.trim().is_empty())
+        .map(str::to_string);
+    let style = decls.join(";");
     PlacedEdge {
         index: i,
-        id_counter: if repeats == 0 { 0 } else { repeats + 1 },
         from: 0,
         to: 0,
-        from_id: chart.nodes[e.from].id.clone(),
-        to_id: chart.nodes[e.to].id.clone(),
+        id: edge_id(chart, i),
         from_cluster: chart.nodes[e.from].subgraph_ref.is_some(),
         to_cluster: chart.nodes[e.to].subgraph_ref.is_some(),
         label: e.label.clone(),
         markdown: e.markdown,
         points,
+        cut: None,
         arrow_start: e.arrow_start,
         arrow_end: e.arrow_end,
         edge_style: e.style,
@@ -1399,7 +1729,9 @@ fn placed_edge(
         dagre_label_pos: None,
         style,
         stroke,
-        label_color,
+        label_style,
+        curve: e.curve,
+        animation: e.animation,
         home,
     }
 }
@@ -1454,6 +1786,17 @@ mod tests {
                 n.height
             );
         }
+    }
+
+    #[test]
+    fn styled_font_sizes_size_the_node() {
+        // mermaid's circle has a radius of 99.13 (flowchart-v2_033).
+        let f = flowchart(
+            "flowchart TD\n a((I am a circle)):::larger\n b[x]\n style b font-size:10px\n \
+             classDef larger font-size:30px",
+        );
+        assert!((f.nodes[0].width / 2.0 - 99.13).abs() < 0.1);
+        assert!(f.nodes[1].height < 49.0);
     }
 
     #[test]
@@ -1536,5 +1879,118 @@ mod tests {
             f.width,
             f.height
         );
+    }
+
+    #[test]
+    fn self_loops_run_through_hidden_points() {
+        let f = flowchart("flowchart TD\n A <-->|retry| A\n A --> B");
+        let ids: Vec<&str> = f.edges.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "A-cyclic-special-1",
+                "A-cyclic-special-mid",
+                "A-cyclic-special-2",
+                "L_A_B_0"
+            ]
+        );
+        // The first part has the start arrow, the middle the label, and the last
+        // the end arrow.
+        let (none, point) = (ArrowType::None, ArrowType::Point);
+        let arrows: Vec<_> = f
+            .edges
+            .iter()
+            .map(|e| (e.arrow_start, e.arrow_end))
+            .collect();
+        assert_eq!(arrows[..3], [(point, none), (none, none), (none, point)]);
+        let labels: Vec<_> = f.edges.iter().map(|e| e.label.as_deref()).collect();
+        assert_eq!(labels, [None, Some("retry"), None, None]);
+        let points = f.nodes.iter().filter(|n| n.shape == NodeShape::LoopPoint);
+        assert_eq!(points.count(), 2);
+    }
+
+    #[test]
+    fn a_nodes_last_self_loop_replaces_the_others() {
+        let f = flowchart("flowchart TD\n A -->|one| A\n A -->|two| A");
+        assert_eq!(f.edges.len(), 3);
+        assert_eq!(f.edges[1].label.as_deref(), Some("two"));
+    }
+
+    #[test]
+    fn edges_stop_at_the_subgraph_they_name() {
+        let f =
+            flowchart("flowchart TB\n subgraph S\n a --> b\n end\n x --> S\n y --> b\n S --> z");
+        let s = &f.clusters[0];
+        let edge = |id: &str| f.edges.iter().find(|e| e.id == id).unwrap();
+        let on_border = |(x, y): (f64, f64)| {
+            let (dx, dy) = ((x - s.cx).abs(), (y - s.cy).abs());
+            let (w, h) = (s.width / 2.0, s.height / 2.0);
+            (dx - w).abs() < 1e-6 && dy <= h + 1e-6 || (dy - h).abs() < 1e-6 && dx <= w + 1e-6
+        };
+        let into = edge("L_x_S_0").cut.as_ref().unwrap();
+        assert!(on_border(*into.last().unwrap()), "{into:?}");
+        let out = edge("L_S_z_0").cut.as_ref().unwrap();
+        assert!(on_border(out[0]), "{out:?}");
+        assert!(edge("L_y_b_0").cut.is_none());
+    }
+
+    #[test]
+    fn odd_subgraph_graphs_lay_out() {
+        for src in [
+            // Containing each other, or themselves (errors in mermaid).
+            "subgraph A\n B\n end\n subgraph B\n A\n end\n A --> B",
+            "subgraph A\n A\n end\n A --> A",
+            // Two with one id.
+            "subgraph A\n x\n end\n subgraph A\n y\n end\n x --> A\n A --> A",
+            // Empty ones, and one that is not closed.
+            "subgraph A\n end\n A --> A\n A --> b",
+            "subgraph A\n x --> y\n A --> x",
+            // An edge between a subgraph and one inside it.
+            "subgraph A\n subgraph B\n x\n end\n end\n A --> B\n B --> A\n A --> x",
+            // One inside another with its id, directly or not.
+            "subgraph A\n subgraph A\n x --> y\n end\n end",
+            "subgraph A[One]\n subgraph A[Two]\n x\n end\n end\n A --> x",
+            "subgraph A\n x\n end\n subgraph A\n A --> y\n end",
+            "subgraph A\n x\n end\n subgraph B\n A --> y\n end\n subgraph A\n B\n end",
+            "subgraph A\n subgraph B\n subgraph A\n x\n end\n end\n end\n B --> A",
+        ] {
+            for layout in ["dagre", "elk"] {
+                for look in ["classic", "handDrawn"] {
+                    let config = format!("---\nconfig:\n  layout: {layout}\n  look: {look}\n---\n");
+                    let svg = crate::render_to_svg(&format!("{config}flowchart TB\n {src}"));
+                    let svg = svg.unwrap();
+                    // (Past the stylesheet, whose animations are `infinite`.)
+                    let (_, drawn) = svg.split_once("</style>").unwrap();
+                    assert!(!drawn.contains("NaN") && !drawn.contains("inf"), "{src}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn edges_into_separate_subgraphs_are_kept() {
+        for src in [
+            // corpus/flowchart/mermaid/flowchart-v2_084.mmd: `bsub` is re-pointed
+            // into `esub`, which nothing else connects to.
+            "a\n subgraph bsub\n subgraph dsub\n da\n end\n subgraph esub\n subgraph gsub\n \
+             ga\n end\n end\n end\n bsub --> a\n da --> a",
+            "a\n subgraph b\n subgraph c\n x\n end\n subgraph d\n y\n end\n end\n \
+             a --> b\n b --> a\n x --> a\n b --> b",
+        ] {
+            let source = format!("flowchart TB\n {src}");
+            let Diagram::Flowchart(chart) = parser::parse(&source).unwrap() else {
+                unreachable!()
+            };
+            let mut want: Vec<String> = split_self_loops(&chart)
+                .0
+                .edges
+                .into_iter()
+                .filter_map(|e| e.id)
+                .collect();
+            let mut got: Vec<String> = flowchart(&source).edges.into_iter().map(|e| e.id).collect();
+            want.sort();
+            got.sort();
+            assert_eq!(got, want, "{src}");
+        }
     }
 }

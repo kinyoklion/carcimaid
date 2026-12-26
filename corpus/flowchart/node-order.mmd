@@ -1,0 +1,15 @@
+flowchart TB
+  z --> inner1
+  subgraph outer
+    b --> a
+    subgraph inner
+      inner2 --> inner1
+    end
+  end
+  subgraph apart
+    y --> x
+  end
+  c --> b
+  w --> outer
+  v & u --> z
+  x

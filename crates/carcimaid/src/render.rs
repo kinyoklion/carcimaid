@@ -38,10 +38,12 @@
 //! what the structural comparator keys on first. See `ATTRIBUTION.md`.
 
 mod architecture;
+mod asset;
 mod block;
 mod c4;
 pub(crate) mod class;
 mod class_markers;
+mod curve;
 mod er;
 mod gantt;
 mod git;
@@ -237,6 +239,7 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
     s.push_str(&markers::block(ID));
     if !elk {
         let draw = FlowDraw {
+            ranks: &chart.member_rank,
             roughness: chart.look.roughness(),
             pal,
             font,
@@ -252,9 +255,9 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             (0.0, 0.0),
         );
     }
-    // Colour-matched point-arrow markers for stroke-coloured edges (unique
-    // (side, colour), first-seen order) — mermaid appends these after g.root.
-    let mut seen: Vec<(&str, String)> = Vec::new();
+    // Colour-matched markers for stroke-coloured edges (one per id, first-seen
+    // order) — mermaid appends these after g.root.
+    let mut seen: Vec<String> = Vec::new();
     for e in &chart.edges {
         let Some(c) = e.stroke.as_deref() else {
             continue;
@@ -264,9 +267,13 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             crate::ir::Look::HandDrawn => sketched_marker_color(c),
         };
         for (side, kind) in [("Start", e.arrow_start), ("End", e.arrow_end)] {
-            if kind == crate::ir::ArrowType::Point && !seen.contains(&(side, c.clone())) {
-                s.push_str(&markers::colored_point(ID, side, &c));
-                seen.push((side, c.clone()));
+            let Some(name) = marker_name(kind) else {
+                continue;
+            };
+            let marker = format!("{name}{side}_{}", markers::color_slug(&c));
+            if !seen.contains(&marker) {
+                s.push_str(&markers::colored(ID, name, side, &c));
+                seen.push(marker);
             }
         }
     }
@@ -358,8 +365,12 @@ pub(crate) fn scope_relative(
         .iter()
         .map(|e| {
             let (dx, dy) = off(e.home);
+            let shift = |points: &[(f64, f64)]| -> Vec<(f64, f64)> {
+                points.iter().map(|&(x, y)| (x - dx, y - dy)).collect()
+            };
             PlacedEdge {
-                points: e.points.iter().map(|&(x, y)| (x - dx, y - dy)).collect(),
+                points: shift(&e.points),
+                cut: e.cut.as_deref().map(shift),
                 label_pos: e.label_pos.map(|(x, y)| (x - dx, y - dy)),
                 dagre_label_pos: e.dagre_label_pos.map(|(x, y)| (x - dx, y - dy)),
                 ..e.clone()
@@ -427,6 +438,7 @@ pub(crate) enum Member<'a> {
 
 /// The flowchart's [`ScopeDraw`].
 struct FlowDraw<'a> {
+    ranks: &'a std::collections::HashMap<String, usize>,
     roughness: f64,
     pal: &'a Palette<'a>,
     font: Font,
@@ -440,13 +452,20 @@ impl ScopeDraw for FlowDraw<'_> {
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
         render_edge_path(s, edge, nodes, self.roughness);
     }
-    fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], nodes: &[PlacedNode]) {
+    fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], _nodes: &[PlacedNode]) {
         for edge in edges {
-            render_edge_label(s, edge, nodes, self.font);
+            render_edge_label(s, edge, self.font);
         }
     }
     fn node(&self, s: &mut String, node: &PlacedNode) {
         render_node(s, node, self.roughness, self.pal);
+    }
+    fn member_rank(&self, member: Member<'_>) -> Option<usize> {
+        let rank = match member {
+            Member::Root(c) => self.ranks.get(&crate::layout::class::namespace_key(&c.id)),
+            Member::Node(n) => self.ranks.get(&n.id),
+        };
+        rank.copied()
     }
 }
 
@@ -572,7 +591,7 @@ fn render_elk_groups(
     s.push_str("</g>");
     s.push_str(r#"<g class="edges edgePaths">"#);
     for edge in &chart.edges {
-        render_elk_edge_path(s, edge, &chart.nodes, roughness);
+        render_elk_edge_path(s, edge, roughness);
     }
     s.push_str("</g>");
     s.push_str(r#"<g class="edgeLabels">"#);
@@ -580,18 +599,18 @@ fn render_elk_groups(
         // mermaid follows an unlabelled edge's label with a bare group holding
         // only a dimensionless background rect; it draws nothing, so it is
         // omitted (like the other placeholder rects, see render_node).
-        render_edge_label(s, edge, &chart.nodes, font);
+        render_edge_label(s, edge, font);
     }
     s.push_str("</g>");
 }
 
 /// An ELK edge: the (already clipped) orthogonal route, pulled back at the
 /// arrowheads and drawn with mermaid's `rounded` corners.
-fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], roughness: f64) {
+fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, roughness: f64) {
     let pts = crate::layout::elk::marker_offsets(&edge.points, edge.arrow_start, edge.arrow_end);
     let d = crate::layout::elk::rounded_path(&pts, false);
     if is_hand_drawn(roughness) {
-        emit_sketched_edge(s, edge, nodes, &sketch::line(&d));
+        emit_sketched_edge(s, edge, &sketch::line(&d));
         return;
     }
     let marker = edge_markers(edge, edge.stroke.as_deref());
@@ -603,13 +622,14 @@ fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode],
     let _ = write!(
         s,
         concat!(
-            r#"<path d="{d}" id="{id}-{eid}" class="{cls}" style="{st}" "#,
+            r#"<path d="{d}" id="{id}-{eid}" class="{cls}{anim}" style="{st}" "#,
             r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
         ),
         d = d,
         id = ID,
-        eid = edge_id(edge, nodes),
+        eid = edge_id(edge),
         cls = edge_classes(edge.edge_style),
+        anim = animation_class(edge),
         st = escape(&style),
         marker = marker,
     );
@@ -704,13 +724,41 @@ fn border_style(style: &str) -> String {
         .join(";")
 }
 
+/// One of a self-loop's hidden points (mermaid's `labelRect`): a 0.1px rect and
+/// an empty label.
+pub(crate) fn render_loop_point(s: &mut String, id: &str, (cx, cy): (f64, f64)) {
+    let _ = write!(
+        s,
+        concat!(
+            r#"<g class="label edgeLabel" id="{}" transform="translate({}, {})">"#,
+            r#"<rect width="0.1" height="0.1"/><g class="label" style="" transform="translate(0, 0)">"#,
+            r#"<rect/><g><rect class="background" style="stroke: none"/><text y="-10.1" style="">"#,
+            r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"/></text></g></g></g>"#,
+        ),
+        escape(id),
+        round(cx),
+        round(cy),
+    );
+}
+
 fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette) {
+    if node.shape == NodeShape::LoopPoint {
+        render_loop_point(s, &node.id, (node.cx, node.cy));
+        return;
+    }
     // The hand-drawn look uses mermaid's rough-node group (`rough-node default`,
     // `data-look="handDrawn"`); the classic look uses the flat `node default`
     // group. mermaid emits a trailing space after `default` for rough nodes.
     // The state circles are plain nodes in either look.
     let state = matches!(node.shape, NodeShape::SmallCircle | NodeShape::FramedCircle);
-    let (classes, look) = if is_hand_drawn(roughness) && state {
+    let (classes, look) = if let Some(asset) = &node.asset {
+        // These groups do not name the node's classes, in either look.
+        let look = match is_hand_drawn(roughness) {
+            true => "handDrawn",
+            false => "classic",
+        };
+        (asset::group_classes(asset).to_string(), look)
+    } else if is_hand_drawn(roughness) && state {
         ("node default".to_string(), "handDrawn")
     } else if is_hand_drawn(roughness) {
         (
@@ -758,6 +806,10 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
 
 /// The contents of a node's group: its shape and label.
 fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette) {
+    if let Some(asset) = &node.asset {
+        asset::render(s, node, asset, roughness, pal);
+        return;
+    }
     render_shape(s, node, roughness, pal);
     // Icon shapes (fork/join, the state start/stop/junction circles, the crossed
     // circle, lightning bolt) are fixed-size glyphs that mermaid draws
@@ -783,7 +835,7 @@ fn render_node_body(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Pal
     // omitted (the compliance diff drops them from the oracle side too).
     // An hourglass keeps its label group, but empty.
     if node.shape == NodeShape::Hourglass {
-        render_no_label(s, false);
+        render_no_label(s, false, &node.label_style);
     } else {
         render_label(s, &node_label(node), false, &node.label_style);
     }
@@ -835,11 +887,13 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         emit(s, &gen.path(&path_from_points(&outline(node)), &o), false);
     };
     match node.shape {
+        // Drawn by `render_loop_point`.
+        NodeShape::LoopPoint => {}
         NodeShape::Rectangle | NodeShape::DataStore if hd => {
             let drawable = gen.rectangle(-hw, -hh, node.width, node.height, &o);
             let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
             if node.shape == NodeShape::DataStore {
-                emit_sketch_fill(s, &drawable, &hd_fill);
+                emit_fill(s, &drawable, false, "", &hd_fill);
             } else {
                 emit(s, &drawable, false);
             }
@@ -1913,8 +1967,12 @@ fn outline_group(node: &PlacedNode) -> String {
 }
 
 /// The box of a node's label as drawn, relative to the node's centre: it can
-/// be larger than the shape (a circle is only sized for its label's width).
+/// be larger than the shape (a circle is only sized for its label's width). For
+/// an icon, which can overhang its node, the icon's box.
 pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
+    if let Some(asset) = &node.asset {
+        return asset::icon_bounds(node, asset);
+    }
     if is_labelless(node.shape) || node.shape == NodeShape::Hourglass {
         return None;
     }
@@ -1926,18 +1984,24 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
     }
     let (x, _, y) = label_shift(node);
     let x = x + label.left;
-    let y = y + node.font.box_top() + blank as f64 * 1.1 * node.font.size;
+    let font = drawn_font(node);
+    let y = y + font.box_top() + blank as f64 * 1.1 * font.size;
     Some((x, y, x + label.width, y + label.height))
 }
 
 fn node_label(node: &PlacedNode) -> Label {
-    crate::label::node(&node.label, node.markdown, node.font)
+    crate::label::node(&node.label, node.markdown, node.font, &node.label_style)
+}
+
+/// The font a node's label is drawn in: the diagram's, at the node's own size.
+pub(crate) fn drawn_font(node: &PlacedNode) -> Font {
+    crate::label::node_font(node.font, &node.label_style)
 }
 
 /// The size of a node label's text.
 fn label_box(node: &PlacedNode) -> (f64, f64) {
     let l = node_label(node);
-    (l.width, l.height.max(node.font.block_height(1)))
+    (l.width, l.height_or(node.font.block_height(1)))
 }
 
 /// Where a node's label group goes. It is offset up by half the label block's
@@ -1950,7 +2014,7 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
     let top = -th / 2.0;
     // Shapes that place the label also subtract where its box starts (1px down
     // for the default font).
-    let start = node.font.box_top();
+    let start = drawn_font(node).box_top();
     let at = top - start;
     let sep = match node.shape {
         NodeShape::BraceLeft
@@ -1994,15 +2058,6 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
 /// own `style` declarations as written (class styles only colour the paths).
 fn own_style(node: &PlacedNode) -> String {
     format!(r#" style="{}""#, escape(&node.style_text))
-}
-
-/// Only the hachure of a hand-drawn shape.
-fn emit_sketch_fill(s: &mut String, drawable: &roughr::Drawable, fill: &str) {
-    let _ = write!(
-        s,
-        r#"<path d="{}" stroke="{fill}" stroke-width="4" fill="none" stroke-dasharray="0 0"/>"#,
-        drawable.fill_path(None),
-    );
 }
 
 /// Only the outline of a hand-drawn shape, in its own group.
@@ -2106,6 +2161,7 @@ fn is_labelless(shape: NodeShape) -> bool {
     matches!(
         shape,
         NodeShape::Fork
+            | NodeShape::LoopPoint
             | NodeShape::SmallCircle
             | NodeShape::FilledCircle
             | NodeShape::FramedCircle
@@ -2182,32 +2238,37 @@ fn emit_drawable(
     dash: &str,
 ) {
     if let Some(fc) = fill {
-        let fill_d = drawable.fill_path(None);
-        if drawable.options.fill_style == "hachure" {
-            // Hand-drawn look: the fill is a hachure sketch (parallel lines),
-            // so it renders as a *stroke* in the fill colour with no area fill.
-            // fill-rule is irrelevant (fill="none") and mermaid omits it.
-            let _ = write!(
-                s,
-                r##"<path d="{fill_d}" stroke="{fc}" stroke-width="4" fill="none" stroke-dasharray="0 0"{st}/>"##,
-            );
-        } else {
-            let rule = if evenodd {
-                r#" fill-rule="evenodd""#
-            } else {
-                ""
-            };
-            let _ = write!(
-                s,
-                r##"<path d="{fill_d}" stroke="none" stroke-width="0" fill="{fc}"{rule}{st}/>"##,
-            );
-        }
+        emit_fill(s, drawable, evenodd, st, fc);
     }
     let stroke_d = drawable.stroke_path(None);
     let _ = write!(
         s,
         r##"<path d="{stroke_d}" stroke="{stroke}" stroke-width="{sw}" fill="none" stroke-dasharray="{dash}"{st}/>"##,
     );
+}
+
+/// Only the fill of a drawable, in the colour `fc` (see [`emit_drawable`]).
+fn emit_fill(s: &mut String, drawable: &roughr::Drawable, evenodd: bool, st: &str, fc: &str) {
+    let fill_d = drawable.fill_path(None);
+    if drawable.options.fill_style == "hachure" {
+        // Hand-drawn look: the fill is a hachure sketch (parallel lines),
+        // so it renders as a *stroke* in the fill colour with no area fill.
+        // fill-rule is irrelevant (fill="none") and mermaid omits it.
+        let _ = write!(
+            s,
+            r##"<path d="{fill_d}" stroke="{fc}" stroke-width="4" fill="none" stroke-dasharray="0 0"{st}/>"##,
+        );
+    } else {
+        let rule = if evenodd {
+            r#" fill-rule="evenodd""#
+        } else {
+            ""
+        };
+        let _ = write!(
+            s,
+            r##"<path d="{fill_d}" stroke="none" stroke-width="0" fill="{fc}"{rule}{st}/>"##,
+        );
+    }
 }
 
 /// Emit a `roughr` [`Drawable`] as mermaid's `mergePaths` output: a `<g>` holding
@@ -2372,13 +2433,9 @@ fn emit_polygon(s: &mut String, points: &[[f64; 2]], tx: f64, ty: f64, style: &s
     );
 }
 
-/// `L_<fromId>_<toId>_0`, mermaid's stable edge id (uses node ids, not indices).
-/// Escaped so it is always a valid XML attribute value.
-fn edge_id(edge: &PlacedEdge, _nodes: &[PlacedNode]) -> String {
-    escape(&format!(
-        "L_{}_{}_{}",
-        edge.from_id, edge.to_id, edge.id_counter
-    ))
+/// The edge's id, escaped so it is always a valid XML attribute value.
+fn edge_id(edge: &PlacedEdge) -> String {
+    escape(&edge.id)
 }
 
 /// Arrow inset: mermaid shortens the path at the arrow end by this many px so
@@ -2387,24 +2444,22 @@ pub(crate) const ARROW_INSET: f64 = 4.0;
 
 /// A flowchart edge's route, cut at its nodes' outlines.
 pub(crate) fn edge_route(edge: &PlacedEdge, nodes: &[PlacedNode]) -> Vec<(f64, f64)> {
+    if let Some(cut) = &edge.cut {
+        return cut.clone();
+    }
     let mut points = edge.points.clone();
     // Clip the endpoints to the actual node shapes (dagre routes to the node's
     // bounding box; non-rect shapes are inset, so an unclipped edge detaches
     // from a diamond/circle/etc.). mermaid does the same via shape intersection.
-    if points.len() >= 2 {
-        // Cluster endpoints (a subgraph named as an edge end) are rectangular, so
-        // dagre's route already terminates on the cluster border — only node
-        // endpoints need shape-intersection clipping.
-        if !edge.from_cluster {
-            if let Some(p) = clip_to_shape(&nodes[edge.from], points[1]) {
-                points[0] = p;
-            }
+    // But it leaves an edge with a (separately laid out) subgraph at either end
+    // as dagre routed it.
+    if points.len() >= 2 && !edge.from_cluster && !edge.to_cluster {
+        if let Some(p) = clip_to_shape(&nodes[edge.from], points[1]) {
+            points[0] = p;
         }
         let n = points.len();
-        if !edge.to_cluster {
-            if let Some(p) = clip_to_shape(&nodes[edge.to], points[n - 2]) {
-                points[n - 1] = p;
-            }
+        if let Some(p) = clip_to_shape(&nodes[edge.to], points[n - 2]) {
+            points[n - 1] = p;
         }
     }
     points
@@ -2413,22 +2468,36 @@ pub(crate) fn edge_route(edge: &PlacedEdge, nodes: &[PlacedNode]) -> Vec<(f64, f
 /// The path data drawn for a flowchart edge along `points` (its
 /// [`edge_route`]).
 pub(crate) fn edge_path_data(edge: &PlacedEdge, mut points: Vec<(f64, f64)>) -> String {
-    // Arrowheads shorten the path at each end so the marker sits flush.
-    if edge.arrow_end != ArrowType::None {
+    if edge.curve == crate::ir::Curve::Rounded {
+        let points = crate::layout::elk::marker_offsets(&points, edge.arrow_start, edge.arrow_end);
+        return crate::layout::elk::rounded_path(&points, false);
+    }
+    // Arrowheads shorten the path at each end so the marker sits flush; mermaid
+    // makes no room for crosses and circles.
+    let start = edge.arrow_start == ArrowType::Point;
+    let end = edge.arrow_end == ArrowType::Point;
+    // One point can be all that is left of an edge between a subgraph and a node
+    // inside it. With no direction to shorten it in, mermaid moves it right.
+    if let [p] = &mut points[..] {
+        if start || end {
+            p.0 += ARROW_INSET;
+        }
+    }
+    if end {
         clip_end(&mut points, ARROW_INSET);
     }
-    if edge.arrow_start != ArrowType::None {
+    if start {
         points.reverse();
         clip_end(&mut points, ARROW_INSET);
         points.reverse();
     }
-    curve_basis(&points)
+    curve::path(edge.curve, &points)
 }
 
 fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], roughness: f64) {
     let route = edge_route(edge, nodes);
     if is_hand_drawn(roughness) {
-        emit_sketched_edge(s, edge, nodes, &sketch::edge_path(edge, &route));
+        emit_sketched_edge(s, edge, &sketch::edge_path(edge, &route));
         return;
     }
     let d = edge_path_data(edge, route);
@@ -2436,12 +2505,13 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], rou
         s,
         concat!(
             r#"<path id="{id}-{eid}" "#,
-            r#"class="{cls}"{st} "#,
+            r#"class="{cls}{anim}"{st} "#,
             r#"d="{d}" data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
         ),
         id = ID,
-        eid = edge_id(edge, nodes),
+        eid = edge_id(edge),
         cls = edge_classes(edge.edge_style),
+        anim = animation_class(edge),
         st = style_attr(&edge.style),
         d = d,
         marker = edge_markers(edge, edge.stroke.as_deref()),
@@ -2464,19 +2534,20 @@ fn sketched_marker_color(stroke: &str) -> String {
 }
 
 /// A hand-drawn edge, along the sketched path `d`.
-fn emit_sketched_edge(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], d: &str) {
+fn emit_sketched_edge(s: &mut String, edge: &PlacedEdge, d: &str) {
     let color = edge.stroke.as_deref().map(sketched_marker_color);
     let _ = write!(
         s,
         concat!(
             r##"<path d="{d}" stroke="#000" stroke-width="1" fill="none" id="{id}-{eid}" "##,
-            r#"class="{cls} transition" style="{st}" "#,
+            r#"class="{cls} transition{anim}" style="{st}" "#,
             r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="handDrawn"{marker}/>"#,
         ),
         d = d,
         id = ID,
-        eid = edge_id(edge, nodes),
+        eid = edge_id(edge),
         cls = edge_classes(edge.edge_style),
+        anim = animation_class(edge),
         st = escape(&edge.style),
         marker = edge_markers(edge, color.as_deref()),
     );
@@ -2488,11 +2559,21 @@ fn emit_sketched_edge(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], d
 /// `flowchart-link`. The paired classes drive stroke width / dash pattern via
 /// the stylesheet (`.edge-thickness-thick{stroke-width:3.5px}`, etc.).
 fn edge_classes(style: crate::ir::EdgeStyle) -> &'static str {
-    use crate::ir::EdgeStyle::{Dotted, Solid, Thick};
+    use crate::ir::EdgeStyle::{Dotted, Invisible, Solid, Thick};
     match style {
         Solid => " edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link",
         Dotted => " edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link",
         Thick => " edge-thickness-thick edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link",
+        Invisible => " edge-thickness-invisible edge-pattern-solid",
+    }
+}
+
+/// The class that moves an animated edge's dashes, with a space before it.
+fn animation_class(edge: &PlacedEdge) -> &'static str {
+    match edge.animation {
+        Some(crate::ir::EdgeAnimation::Fast) => " edge-animation-fast",
+        Some(crate::ir::EdgeAnimation::Slow) => " edge-animation-slow",
+        None => "",
     }
 }
 
@@ -2506,16 +2587,12 @@ fn marker_name(kind: ArrowType) -> Option<&'static str> {
     }
 }
 
-/// The ` marker-start`/` marker-end` attribute for an arrow end, or empty. Only
-/// point arrows get a colour-matched variant (matching mermaid's marker set).
+/// The ` marker-start`/` marker-end` attribute for an arrow end, or empty.
 fn marker_ref(side: &str, kind: ArrowType, color: Option<&str>) -> String {
     let Some(name) = marker_name(kind) else {
         return String::new();
     };
-    let suffix = match (kind, color) {
-        (ArrowType::Point, Some(c)) => format!("_{}", markers::color_slug(c)),
-        _ => String::new(),
-    };
+    let suffix = color.map_or(String::new(), |c| format!("_{}", markers::color_slug(c)));
     let attr = if side == "Start" {
         "marker-start"
     } else {
@@ -2560,11 +2637,14 @@ fn clip_rounded_rect(c: (f64, f64), w: f64, h: f64, r: f64, toward: (f64, f64)) 
 /// node's actual shape boundary. `None` for rectangular shapes (dagre already
 /// routes to the rect border, matching mermaid).
 pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f64, f64)> {
+    if let Some(asset) = &node.asset {
+        return Some(asset::intersect(node, asset, toward));
+    }
     if node.sketch.is_some() {
         return Some(sketch::intersect(node, toward));
     }
     let c = (node.cx, node.cy);
-    if let NodeShape::Circle = node.shape {
+    if let NodeShape::Circle | NodeShape::DoubleCircle = node.shape {
         let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
         let len = (dx * dx + dy * dy).sqrt();
         if len == 0.0 {
@@ -2715,8 +2795,8 @@ fn clip_end(points: &mut [(f64, f64)], inset: f64) {
 
 /// Emit the edge label. mermaid's structure differs for labelled vs unlabelled
 /// edges (see the comments below), so we mirror both exactly.
-fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], font: Font) {
-    let eid = edge_id(edge, nodes);
+fn render_edge_label(s: &mut String, edge: &PlacedEdge, font: Font) {
+    let eid = edge_id(edge);
     match &edge.label {
         Some(label) => {
             // Labelled: g.edgeLabel positioned at the dagre-computed label
@@ -2733,25 +2813,21 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], fo
                 round(ly),
                 round(-bg_h / 2.0 - bg_y), // -10.5 for a single 23px line
             );
-            // A linkStyle `color:` paints the label: the background rect carries
+            // A `color:` paints the label: the background rect carries
             // `color:X !important`, the text `fill:X !important` (render_text maps
             // color→fill), matching mermaid.
-            let label_style = edge
-                .label_color
-                .as_ref()
-                .map(|c| format!("color:{c} !important"))
-                .unwrap_or_default();
+            let label_style = &edge.label_style;
             let _ = write!(
                 s,
                 r#"<rect class="background"{} x="{}" y="{}" width="{}" height="{}"/>"#,
-                style_attr(&label_style),
+                style_attr(label_style),
                 round(-bg_w / 2.0),
                 round(bg_y),
                 round(bg_w),
                 round(bg_h),
             );
             let label = crate::layout::edge_label(label, edge.markdown, font);
-            render_label(s, &label, true, &label_style);
+            render_label(s, &label, true, label_style);
             s.push_str("</g></g></g>");
         }
         None => {
@@ -2763,7 +2839,7 @@ fn render_edge_label(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], fo
                 s,
                 r#"<g class="edgeLabel"><g class="label" data-id="{eid}" transform="translate(0, 0)">"#,
             );
-            render_no_label(s, true);
+            render_no_label(s, true, "");
             s.push_str("</g></g>");
         }
     }
@@ -2825,7 +2901,7 @@ fn render_words(s: &mut String, words: &[Word], weight: &str, attrs: &str) {
 }
 
 /// A `<text>` with a single empty row: mermaid's shape for an absent label.
-fn render_no_label(s: &mut String, anchor: bool) {
+fn render_no_label(s: &mut String, anchor: bool, style: &str) {
     let empty = Label {
         lines: vec![Vec::new()],
         raw_first: false,
@@ -2833,7 +2909,7 @@ fn render_no_label(s: &mut String, anchor: bool) {
         width: 0.0,
         height: 0.0,
     };
-    render_label(s, &empty, anchor, "");
+    render_label(s, &empty, anchor, style);
 }
 
 /// Port of mermaid's `getLineFunctionsWithOffset`: the x/y accessors d3's line
@@ -2846,7 +2922,8 @@ pub(crate) fn offset_line_by(
 ) -> Vec<(f64, f64)> {
     let n = data.len();
     if n < 2 {
-        return data.to_vec();
+        let inset = so.or(eo).unwrap_or(0.0);
+        return data.iter().map(|p| (p.0 + inset, p.1)).collect();
     }
     let delta = |a: (f64, f64), b: (f64, f64)| {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -2934,7 +3011,7 @@ pub(crate) fn curve_basis(points: &[(f64, f64)]) -> String {
         return String::new();
     }
     if n == 1 {
-        return format!("M{},{}", num(points[0].0), num(points[0].1));
+        return format!("M{},{}Z", num(points[0].0), num(points[0].1));
     }
     if n == 2 {
         return format!(
@@ -3026,6 +3103,34 @@ fn escape_attr(s: &str) -> String {
 mod tests {
     use super::plain_dash_arrays;
     use crate::{render_to_svg, render_to_svg_with, Background, RenderOptions, Theme};
+
+    #[test]
+    fn colored_markers_are_named_after_the_stroke_as_written() {
+        let svg = render_to_svg(
+            "flowchart LR\n a --> b\n a --o c\n a --> d\n \
+             linkStyle 0,1 color:orange, stroke: orange\n linkStyle 2 stroke:#D50000,stroke:red",
+        )
+        .unwrap();
+        for (marker, paint) in [
+            ("pointEnd__orange", r#" stroke=" orange" fill=" orange"/>"#),
+            ("circleEnd__orange", r#" stroke=" orange"/>"#),
+            (
+                "pointEnd__D50000",
+                r##" stroke="#D50000" fill="#D50000"/>"##,
+            ),
+        ] {
+            let id = format!("my-svg_flowchart-v2-{marker}");
+            assert_eq!(svg.matches(&format!(r#"id="{id}""#)).count(), 1, "{id}");
+            assert!(svg.contains(&format!(r#"marker-end="url(#{id})""#)), "{id}");
+            let def = &svg[svg.find(&format!(r#"id="{id}""#)).unwrap()..];
+            let def = &def[..def.find("</marker>").unwrap()];
+            assert!(def.ends_with(paint), "{def}");
+        }
+        // A rule for these would beat the attributes, and compliance ignores CSS.
+        let css = &svg[svg.find("<style>").unwrap()..svg.find("</style>").unwrap()];
+        assert!(css.contains(".marker{fill:"));
+        assert!(!css.contains("arrowMarkerPath"), "{css}");
+    }
 
     fn with_bg(src: &str, background: Background) -> String {
         render_to_svg_with(

@@ -10,37 +10,31 @@ pub fn block(id: &str) -> String {
     TEMPLATE.replace("{ID}", id)
 }
 
-/// A colour-matched `point` arrow marker variant (`side` = "Start" or "End") for
-/// a stroke-coloured edge — the default point arrow with the colour applied and
-/// an id suffixed by the colour, as mermaid emits for `linkStyle stroke:<colour>`.
-pub fn colored_point(id: &str, side: &str, color: &str) -> String {
-    // Start/end share geometry apart from refX (mermaid keeps refX=5 for both
-    // colour variants; only orientation differs, handled by `orient="auto"`).
-    let (refx, d) = if side == "Start" {
-        ("4.5", "M 0 5 L 10 10 L 10 0 z")
-    } else {
-        ("5", "M 0 0 L 10 5 L 0 10 z")
-    };
-    let slug = color_slug(color);
-    format!(
-        concat!(
-            r#"<marker id="{id}_flowchart-v2-point{side}_{slug}" class="marker flowchart-v2" "#,
-            r#"viewBox="0 0 10 10" refX="{refx}" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" "#,
-            r#"markerHeight="8" orient="auto"><path d="{d}" class="arrowMarkerPath" "#,
-            r#"style="stroke-width: 1; stroke-dasharray: 1, 0;" stroke="{color}" fill="{color}"/></marker>"#,
-        ),
-        id = id,
-        side = side,
-        color = color,
-        slug = slug,
-        refx = refx,
-        d = d,
-    )
+/// A colour-matched variant of the marker `name` (`point`, `circle` or `cross`)
+/// for a stroke-coloured edge: the default one (`side` = "Start" or "End") with
+/// the colour applied and an id suffixed by it, as mermaid makes for `linkStyle
+/// stroke:<colour>`. Only a point is filled with it.
+pub fn colored(id: &str, name: &str, side: &str, color: &str) -> String {
+    let own_id = format!(r#"-{name}{side}""#);
+    let marker = TEMPLATE
+        .split_inclusive("</marker>")
+        .find(|m| m.contains(&own_id))
+        .unwrap_or_default();
+    let color_attr = super::escape_attr(color);
+    let mut paint = format!(r#" stroke="{color_attr}""#);
+    if name == "point" {
+        paint.push_str(&format!(r#" fill="{color_attr}""#));
+    }
+    marker
+        .replace("{ID}", id)
+        .replace(&own_id, &format!(r#"-{name}{side}_{}""#, color_slug(color)))
+        .replace("/>", &format!("{paint}/>"))
 }
 
 /// The colour as it appears inside a marker `id`. mermaid builds the id from the
 /// stroke colour with every non-alphanumeric character replaced by `_`, so
-/// `#D50000` becomes `_D50000` — an `id` may not contain `#`, which would make
+/// `#D50000` becomes `_D50000` and the ` orange` of `stroke: orange` becomes
+/// `_orange` — an `id` may not contain `#`, which would make
 /// the `url(#…)` reference unresolvable.
 pub fn color_slug(color: &str) -> String {
     color

@@ -1,0 +1,35 @@
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  subgraph shapes
+    a[Rectangle]:::big --> b(Rounded):::big --> c{Rhombus}:::big
+    d((Circle)):::small --> e[(Cylinder)]:::small
+    f>Odd]
+    g{{Hexagon}}:::big
+    h@{ shape: tri, label: "Triangle" }
+    i@{ shape: flip-tri, label: "Flipped" }
+    j@{ shape: sl-rect, label: "Sloped" }
+    k@{ shape: doc, label: "Document" }
+    l@{ shape: st-rect, label: "Stacked" }
+    m1@{ shape: hourglass, label: "Not shown" }
+    class f,h,i,j,k,l,m1 big
+  end
+  subgraph units
+    m[twenty points]:::pt --> n[one and a half em]:::em
+    o[one and a half rem]:::rem --> p[percent]:::percent
+    q[keyword]:::keyword --> r[Bold does not count]:::bold
+    s[A long label that has to wrap<br>and has a break]:::big --> t[own style]
+  end
+  u@{ icon: "x:y", form: "square", label: "Icon", h: 60 }
+  class u big
+  style t font-size: 24px
+  classDef big font-size:30px
+  classDef small font-size:10px
+  classDef pt font-size:20pt
+  classDef em font-size:1.5em
+  classDef rem font-size:1.5rem
+  classDef percent font-size:150%
+  classDef keyword font-size:large
+  classDef bold font-weight:bold

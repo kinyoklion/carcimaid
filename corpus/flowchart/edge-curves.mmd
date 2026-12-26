@@ -1,0 +1,24 @@
+flowchart LR
+  A a@--> B b@--> C c@--> D
+  A d@--> D
+  A e@<--> E f@--> F
+  E g@--> D
+  F h@--> C
+  A i@--> C
+  B j@--> F
+  A k@--> F
+  F l@--- A
+  A m@-- label --> D
+  a@{ curve: natural }
+  b@{ curve: step }
+  c@{ curve: stepBefore }
+  d@{ curve: stepAfter }
+  e@{ curve: bumpX }
+  f@{ curve: monotoneX }
+  g@{ curve: monotoneY }
+  h@{ curve: cardinal }
+  i@{ curve: catmullRom }
+  j@{ curve: bumpY }
+  k@{ curve: natural }
+  l@{ curve: linear }
+  m@{ curve: step }
