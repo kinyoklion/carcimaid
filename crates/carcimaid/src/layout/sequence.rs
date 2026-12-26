@@ -140,23 +140,32 @@ impl ActivationState {
     fn count(&self, actor: usize) -> usize {
         self.stack.iter().filter(|b| b.actor == actor).count()
     }
-    /// Open a bar on `actor` at `starty`. Stacked bars step right by half the
+    /// Open a bar on `actor` at `cursor`. Stacked bars step right by half the
     /// activation width (mermaid's `newActivation`).
-    fn start(&mut self, actor: usize, actors: &[PlacedActor], starty: f64, order: usize) {
+    fn start(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
         let stacked = self.line_bars.iter().filter(|b| b.0 == actor).count();
         self.line_bars
             .push((actor, Self::bar_x(&actors[actor], stacked)));
-        self.start_central(actor, actors, starty, order);
+        self.start_central(actor, actors, cursor, order);
     }
     /// Open the bar mermaid adds for a central connection. Nothing ends it, so
     /// it only shows in how later bars on `actor` stack.
-    fn start_central(&mut self, actor: usize, actors: &[PlacedActor], starty: f64, order: usize) {
+    fn start_central(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
         self.stack.push(ActiveBar {
             actor,
             startx: Self::bar_x(&actors[actor], self.count(actor)),
-            starty: starty + 2.0,
+            starty: cursor + 2.0,
             order,
         });
+    }
+    /// Widen the open bars to take in an element that starts at `y`, as
+    /// mermaid's `updateBounds` does for everything it draws: bar `i` reaches up
+    /// to `y + i * boxMargin`. This is what pulls the first bar back up to where
+    /// it was opened, while the ones above it stay 2px lower.
+    fn insert(&mut self, y: f64) {
+        for (i, b) in self.stack.iter_mut().enumerate() {
+            b.starty = b.starty.min(y + i as f64 * BOX_MARGIN);
+        }
     }
     /// Left edge of a bar on top of `stacked` others.
     fn bar_x(actor: &PlacedActor, stacked: usize) -> f64 {
@@ -186,6 +195,7 @@ impl ActivationState {
             class_idx: remaining % 3,
             order: bar.order,
         });
+        self.insert(stopy - 10.0);
     }
     /// `[left, right]` bounds of `actor` — `cx ± 1` widened by any open bars.
     fn bounds(&self, actor: usize, actors: &[PlacedActor]) -> (f64, f64) {
@@ -823,6 +833,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 let height = n_lines * note_line_height + 2.0 * NOTE_MARGIN;
                 cursor += height;
                 expand_open(&mut open, nx, nx + nw, starty + height);
+                acts.insert(starty);
                 notes.push(PlacedNote {
                     id: eid,
                     x: nx,
@@ -914,7 +925,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 // an actor height. `a` pulls the arrow to the box edge, and
                 // mermaid's bounds reach as far again the other way.
                 let half_h = max_actor_h / 2.0;
-                // create adds +3 to the pull-back; destroy does not.
+                // The receiving end is pulled back 3 further, for the arrowhead.
                 let half_w = |a: &PlacedActor| if a.is_actor { 18.0 } else { a.width / 2.0 };
                 if let Some(pos) = pending_create.iter().position(|&x| x == m.to) {
                     pending_create.remove(pos);
@@ -947,7 +958,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     pending_destroy.remove(pos);
                     actors[m.to].stopy = line_y - half_h;
                     actors[m.to].destroyed = true;
-                    let a = half_w(&actors[m.to]);
+                    let a = half_w(&actors[m.to]) + 3.0;
                     let a = if actors[m.to].x < actors[m.from].x {
                         a
                     } else {
@@ -959,23 +970,24 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     cursor = line_y + half_h;
                 }
 
+                acts.insert(c);
                 // The activations a message implies follow it in mermaid's
                 // stream, each taking the next id.
                 if m.activate {
-                    acts.start(m.to, &actors, line_y, sid);
+                    acts.start(m.to, &actors, cursor, sid);
                     sid += 1;
                 }
                 if m.central_to {
-                    acts.start_central(m.to, &actors, line_y, sid);
+                    acts.start_central(m.to, &actors, cursor, sid);
                     sid += 1;
                 }
                 if m.central_from {
-                    acts.start_central(m.from, &actors, line_y, sid);
+                    acts.start_central(m.from, &actors, cursor, sid);
                     sid += 1;
                 }
-                // A `-` suffix ends the source's bar at this line.
+                // A `-` suffix ends the source's bar.
                 if m.deactivate {
-                    acts.end(m.from, line_y);
+                    acts.end(m.from, cursor);
                     sid += 1;
                 }
 

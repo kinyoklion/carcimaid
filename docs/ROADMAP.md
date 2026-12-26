@@ -26,7 +26,7 @@ ones). All 23 types are implemented:
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 232 | 207 |
-| sequence  | 162 | 58 |
+| sequence  | 165 | 63 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |

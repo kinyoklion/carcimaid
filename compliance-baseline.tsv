@@ -1033,10 +1033,13 @@ sankey/unknown-alignment	ERR
 sankey/use-max-width	0
 sankey/zero-value	0
 sankey/zero-value-source	0
+sequence/activation-bars	0
+sequence/activation-self-create	0
 sequence/central-connections-activation	0
 sequence/central-connections-create	0
 sequence/central-connections-self	0
-sequence/mermaid/demo-sequence_000	16
+sequence/central-connections-self-activation	0
+sequence/mermaid/demo-sequence_000	14
 sequence/mermaid/demo-sequence_001	4
 sequence/mermaid/demo-sequence_002	6
 sequence/mermaid/demo-sequence_003	96
@@ -1099,7 +1102,7 @@ sequence/mermaid/sequencediagram-v2_086	34
 sequence/mermaid/sequencediagram-v2_087	76
 sequence/mermaid/sequencediagram-v2_088	73
 sequence/mermaid/sequencediagram-v2_089	57
-sequence/mermaid/sequencediagram-v2_090	57
+sequence/mermaid/sequencediagram-v2_090	55
 sequence/mermaid/sequencediagram-v2_091	25
 sequence/mermaid/sequencediagram-v2_092	64
 sequence/mermaid/sequencediagram-v2_093	25
@@ -1113,8 +1116,8 @@ sequence/mermaid/sequencediagram_004	0
 sequence/mermaid/sequencediagram_005	3
 sequence/mermaid/sequencediagram_006	0
 sequence/mermaid/sequencediagram_007	58
-sequence/mermaid/sequencediagram_008	3
-sequence/mermaid/sequencediagram_009	56
+sequence/mermaid/sequencediagram_008	0
+sequence/mermaid/sequencediagram_009	51
 sequence/mermaid/sequencediagram_010	8
 sequence/mermaid/sequencediagram_011	0
 sequence/mermaid/sequencediagram_012	0
@@ -1160,7 +1163,7 @@ sequence/mermaid/sequencediagram_053	10
 sequence/mermaid/sequencediagram_054	0
 sequence/mermaid/sequencediagram_055	19
 sequence/mermaid/sequencediagram_056	0
-sequence/mermaid/sequencediagram_060	1
+sequence/mermaid/sequencediagram_060	0
 sequence/mermaid/sequencediagram_062	0
 sequence/mermaid/sequencediagram_064	0
 sequence/mermaid/sequencediagram_065	0
