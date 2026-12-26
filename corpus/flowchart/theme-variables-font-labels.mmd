@@ -1,0 +1,6 @@
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "DejaVu Sans Mono", "fontSize": "20px", "primaryColor": "#264653", "primaryTextColor": "#ffffff"}}}%%
+flowchart TD
+  subgraph S["`A **bold** title`"]
+    A["`Some **bold** and *slanted* text`"] -->|"`an **edge** label`"| B{Is it_ok?}
+  end
+  B --> C([Done<br>now])

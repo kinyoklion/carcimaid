@@ -117,7 +117,11 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     `wrapLabel`, `breakString`). The packet layout and renderer
     (`crates/carcimaid/src/layout/packet.rs`,
     `crates/carcimaid/src/render/packet.rs`) are a port of the packet's
-    `renderer.ts` and `styles.ts`.
+    `renderer.ts` and `styles.ts`. The theme variables of flowcharts,
+    sequence diagrams and gantt charts (`crates/carcimaid/src/theme.rs`) are a
+    port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
+    `theme-helpers.js`), tested against the values they compute
+    (`crates/carcimaid/resources/theme/expected-variables.tsv`).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
@@ -126,7 +130,8 @@ so. carcimaid itself is MIT-licensed (see `LICENSE`).
     (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
     (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
     are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
+    are the flowchart and sequence ones and gantt's `style.css` (with the theme's
+    values replaced by placeholders), the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
     requirement, treemap, mindmap, kanban, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
@@ -200,6 +205,14 @@ SOFTWARE.
   Architecture Icons and the Azure Function icon from Microsoft's Azure
   Public Service Icons, which ZenUML ships; they remain subject to their
   owners' terms for such icons.
+
+### khroma — MIT — **ported (derivative work)**
+- Repository: <https://github.com/fabiospampinato/khroma>
+- License: MIT — `Copyright (c) 2019-present Fabio Spampinato, Andrew Maney`
+- The colour library mermaid derives its theme colours with.
+  `crates/carcimaid/src/color.rs` is a port of the operations the themes use
+  (`adjust`, `lighten`, `darken`, `invert`, `rgba`), its colour parsing and
+  output formats, and its keyword table.
 
 ### dagre (dagrejs) — MIT
 - Repository: <https://github.com/dagrejs/dagre>

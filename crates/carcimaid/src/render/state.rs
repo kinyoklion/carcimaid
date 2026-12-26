@@ -318,7 +318,7 @@ pub(super) fn is_inert_decl(decl: &str) -> bool {
 /// The state diagram's [`ScopeDraw`].
 struct StateDraw<'a> {
     ls: &'a LaidOutState,
-    pal: &'a Palette,
+    pal: &'a Palette<'a>,
 }
 
 impl ScopeDraw for StateDraw<'_> {

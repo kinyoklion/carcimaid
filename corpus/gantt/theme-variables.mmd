@@ -1,0 +1,43 @@
+---
+config:
+  theme: base
+  gantt:
+    axisFormat: '%d %b'
+  themeVariables:
+    darkMode: true
+    background: '#1d2021'
+    primaryColor: '#3c3836'
+    textColor: '#ebdbb2'
+    sectionBkgColor: '#32302f'
+    sectionBkgColor2: '#3c3836'
+    altSectionBkgColor: '#1d2021'
+    gridColor: '#7c6f64'
+    excludeBkgColor: '#282828'
+    taskBkgColor: '#458588'
+    taskBorderColor: '#83a598'
+    activeTaskBkgColor: '#689d6a'
+    activeTaskBorderColor: '#8ec07c'
+    doneTaskBkgColor: '#504945'
+    doneTaskBorderColor: '#7c6f64'
+    critBkgColor: '#cc241d'
+    critBorderColor: '#fb4934'
+    todayLineColor: '#fe8019'
+    taskTextColor: '#fbf1c7'
+    taskTextLightColor: '#fbf1c7'
+    taskTextDarkColor: '#ebdbb2'
+    taskTextOutsideColor: '#ebdbb2'
+---
+gantt
+  title Harbor rebuild
+  dateFormat YYYY-MM-DD
+  excludes weekends
+  todayMarker off
+  section Design
+    Survey the pier      :done, survey, 2024-03-04, 4d
+    Draw the plans       :active, plans, after survey, 6d
+    Plans approved       :milestone, approved, after plans, 0d
+  section Build
+    Pour foundations     :crit, pour, after approved, 5d
+    Lay the deck planks  :deck, after pour, 7d
+  section Launch
+    Open to boats        :crit, milestone, open, after deck, 0d
