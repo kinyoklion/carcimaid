@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Alice
+    Alice->>+Alice: Opens late
+    Alice->>Alice: Again
+    Alice-->>-Alice: Closes late
+    create participant Bob
+    Alice->>+Bob: Opens below the new box
+    Bob->>Alice: Working
+    Bob-->>-Alice: Done
+    create participant Charlie
+    Alice->>+Charlie: Short lived
+    destroy Charlie
+    Charlie-->>-Alice: Closes as it goes
+    destroy Bob
+    Alice-xBob: Destroy the receiver

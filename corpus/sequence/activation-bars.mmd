@@ -1,0 +1,30 @@
+sequenceDiagram
+    participant Alice
+    participant Bob
+    participant Charlie
+    Alice->>+Bob: Single
+    Bob-->>-Alice: Done
+    activate Bob
+    Alice->>Bob: Keyword
+    deactivate Bob
+    Alice->>+Bob: Outer
+    Bob->>+Charlie: Other participant
+    Charlie->>+Bob: Stacked
+    Bob-->>-Charlie: Unstack
+    Charlie-->>-Bob: Back
+    Bob-->>-Alice: Done
+    loop Every minute
+        Alice->>+Bob: In a loop
+        Bob-->>-Alice: Done
+    end
+    Alice->>+Bob: Before a note
+    Note over Bob: The cursor moves first
+    Bob-->>-Alice: Done
+    Alice->>+Bob: Before a loop
+    loop Again
+        Bob->>Charlie: Inside
+    end
+    activate Charlie
+    deactivate Bob
+    Charlie->>Alice: Opened as another ends
+    deactivate Charlie

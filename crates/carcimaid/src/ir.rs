@@ -924,6 +924,11 @@ pub struct SeqMessage {
     /// `+`/`-` activation suffix: activate the target / deactivate the source.
     pub activate: bool,
     pub deactivate: bool,
+    /// `()` before the arrow: a central connection (circle) on the source's
+    /// lifeline.
+    pub central_from: bool,
+    /// `()` after the arrow: a central connection on the target's lifeline.
+    pub central_to: bool,
     /// `:wrap:` directive — wrap the label to the actor width.
     pub wrap: bool,
 }
@@ -1025,6 +1030,10 @@ impl SeqArrow {
                 | SeqArrow::StickTopRevDotted
                 | SeqArrow::StickBottomRevDotted
         )
+    }
+    /// `true` for an arrow with a head at both ends.
+    pub fn is_bidirectional(self) -> bool {
+        matches!(self, SeqArrow::BiSolid | SeqArrow::BiDotted)
     }
     /// `true` if the line is dotted (rendered with a dash pattern).
     pub fn is_dotted(self) -> bool {

@@ -4,7 +4,7 @@
 //! (loop/alt/opt/par/rect) and activations parse but do not yet contribute
 //! geometry — they will be layered on next. See `scratchpad/seq_spec.md`.
 
-use crate::ir::{BlockBoundary, NotePlacement, SeqArrow, SeqEvent, SequenceDiagram};
+use crate::ir::{BlockBoundary, NotePlacement, SeqArrow, SeqEvent, SeqMessage, SequenceDiagram};
 use crate::text::{self, Font};
 use crate::theme::ThemeVariables;
 
@@ -21,6 +21,11 @@ const WRAP_PADDING: f64 = 10.0;
 const BOTTOM_MARGIN_ADJ: f64 = 1.0;
 const LABEL_BOX_HEIGHT: f64 = 20.0;
 const ACTIVATION_WIDTH: f64 = 10.0;
+/// Radius of the circle behind an autonumber; numbered lines make room for it.
+const SEQUENCE_NUMBER_RADIUS: f64 = 6.0;
+/// How far a central connection's circle moves along the line to clear the
+/// number, when both sit on the same lifeline.
+const CENTRAL_CONNECTION_CIRCLE_OFFSET: f64 = 16.5;
 /// Actor/message label font size. mermaid's CLI emits actor and message labels
 /// at 16px (the schema's 14 is overridden at runtime); both are calibrated to
 /// the oracle here.
@@ -48,6 +53,9 @@ pub struct LaidOutSequence {
     pub blocks: Vec<PlacedBlock>,
     /// Activation bars.
     pub activations: Vec<PlacedActivation>,
+    /// Stream ids of activations that never end. mermaid draws no bar for
+    /// them, only an empty group.
+    pub open_activations: Vec<usize>,
     /// Coloured `rect` background regions (drawn behind everything).
     pub rects: Vec<PlacedRect>,
     /// Participant `box` groupings (drawn behind actors).
@@ -113,14 +121,17 @@ pub struct PlacedActivation {
 /// Tracks the activation-bar stack while walking the event stream.
 #[derive(Default)]
 struct ActivationState {
+    /// The bars being drawn, including the ones central connections open.
     stack: Vec<ActiveBar>,
+    /// `(actor, startx)` of the bars that message lines stop at. mermaid places
+    /// lines in an earlier pass, which ignores central connections.
+    line_bars: Vec<(usize, f64)>,
     done: Vec<PlacedActivation>,
 }
 
 struct ActiveBar {
     actor: usize,
     startx: f64,
-    stopx: f64,
     starty: f64,
     order: usize,
 }
@@ -129,22 +140,42 @@ impl ActivationState {
     fn count(&self, actor: usize) -> usize {
         self.stack.iter().filter(|b| b.actor == actor).count()
     }
-    /// Open a bar on `actor` at `starty`. Stacked bars step right by half the
+    /// Open a bar on `actor` at `cursor`. Stacked bars step right by half the
     /// activation width (mermaid's `newActivation`).
-    fn start(&mut self, actor: usize, actors: &[PlacedActor], starty: f64, order: usize) {
-        let stacked = self.count(actor) as f64;
-        let cx = actors[actor].cx();
-        let x = cx + (stacked - 1.0) * ACTIVATION_WIDTH / 2.0;
+    fn start(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
+        let stacked = self.line_bars.iter().filter(|b| b.0 == actor).count();
+        self.line_bars
+            .push((actor, Self::bar_x(&actors[actor], stacked)));
+        self.start_central(actor, actors, cursor, order);
+    }
+    /// Open the bar mermaid adds for a central connection. Nothing ends it, so
+    /// it only shows in how later bars on `actor` stack.
+    fn start_central(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
         self.stack.push(ActiveBar {
             actor,
-            startx: x,
-            stopx: x + ACTIVATION_WIDTH,
-            starty,
+            startx: Self::bar_x(&actors[actor], self.count(actor)),
+            starty: cursor + 2.0,
             order,
         });
     }
+    /// Widen the open bars to take in an element that starts at `y`, as
+    /// mermaid's `updateBounds` does for everything it draws: bar `i` reaches up
+    /// to `y + i * boxMargin`. This is what pulls the first bar back up to where
+    /// it was opened, while the ones above it stay 2px lower.
+    fn insert(&mut self, y: f64) {
+        for (i, b) in self.stack.iter_mut().enumerate() {
+            b.starty = b.starty.min(y + i as f64 * BOX_MARGIN);
+        }
+    }
+    /// Left edge of a bar on top of `stacked` others.
+    fn bar_x(actor: &PlacedActor, stacked: usize) -> f64 {
+        actor.cx() + (stacked as f64 - 1.0) * ACTIVATION_WIDTH / 2.0
+    }
     /// Close the most recent bar on `actor` at `cursor`, emitting the rect.
     fn end(&mut self, actor: usize, cursor: f64) {
+        if let Some(pos) = self.line_bars.iter().rposition(|b| b.0 == actor) {
+            self.line_bars.remove(pos);
+        }
         let Some(pos) = self.stack.iter().rposition(|b| b.actor == actor) else {
             return;
         };
@@ -164,19 +195,21 @@ impl ActivationState {
             class_idx: remaining % 3,
             order: bar.order,
         });
+        self.insert(stopy - 10.0);
     }
     /// `[left, right]` bounds of `actor` — `cx ± 1` widened by any open bars.
     fn bounds(&self, actor: usize, actors: &[PlacedActor]) -> (f64, f64) {
         let cx = actors[actor].cx();
         let (mut l, mut r) = (cx - 1.0, cx + 1.0);
-        for b in self.stack.iter().filter(|b| b.actor == actor) {
-            l = l.min(b.startx);
-            r = r.max(b.stopx);
+        for &(_, x) in self.line_bars.iter().filter(|b| b.0 == actor) {
+            l = l.min(x);
+            r = r.max(x + ACTIVATION_WIDTH);
         }
         (l, r)
     }
-    fn finish(self) -> Vec<PlacedActivation> {
-        self.done
+    /// The finished bars, and the stream ids of those never ended.
+    fn finish(self) -> (Vec<PlacedActivation>, Vec<usize>) {
+        (self.done, self.stack.iter().map(|b| b.order).collect())
     }
 }
 
@@ -228,10 +261,65 @@ pub struct PlacedMessage {
     pub text_y: f64,
     pub start_x: f64,
     pub stop_x: f64,
+    /// Ends of the drawn line: `start_x`/`stop_x`, moved to make room for the
+    /// number if there is one.
+    pub line_x: (f64, f64),
+    /// Centre x of each central connection's circle (source, then target).
+    pub circles: Vec<f64>,
     /// A self-message (`from == to`), drawn as a cubic loop path.
     pub self_loop: bool,
     /// Autonumber index, if numbering is active for this message.
     pub seq_num: Option<i64>,
+    /// Centre x of the number.
+    pub num_x: f64,
+}
+
+/// Ends of a numbered message's line (from mermaid's `drawMessage`). The
+/// asymmetries between directions are mermaid's.
+fn numbered_line(m: &SeqMessage, start_x: f64, stop_x: f64) -> (f64, f64) {
+    let r = SEQUENCE_NUMBER_RADIUS;
+    let to_right = start_x < stop_x;
+    let from_shift = if m.central_from { -7.5 } else { 0.0 };
+    let central = m.central_from || m.central_to;
+    if m.arrow.is_bidirectional() {
+        let x1 = if to_right {
+            start_x + 2.0 * r
+        } else {
+            start_x - r + if central { -5.0 } else { 0.0 } + from_shift
+        };
+        (x1, stop_x)
+    } else if m.arrow.is_reverse() {
+        let (x1, x2) = if to_right {
+            (start_x, stop_x - 2.0 * r)
+        } else {
+            (start_x + from_shift, stop_x - r)
+        };
+        (x1, x2 + if central { 15.0 } else { 0.0 })
+    } else {
+        (start_x + r, stop_x)
+    }
+}
+
+/// Centre x of a message's central-connection circles (mermaid's
+/// `drawCentralConnection`): on the lifeline, or beside the number when the
+/// number is on that lifeline.
+fn central_circles(m: &SeqMessage, actors: &[PlacedActor], numbered: bool) -> Vec<f64> {
+    let (mut from, mut to) = (actors[m.from].cx(), actors[m.to].cx());
+    if numbered {
+        let offset = if from <= to {
+            CENTRAL_CONNECTION_CIRCLE_OFFSET
+        } else {
+            -CENTRAL_CONNECTION_CIRCLE_OFFSET
+        };
+        if m.arrow.is_reverse() {
+            to -= offset;
+        } else {
+            from += offset;
+        }
+    }
+    let from = m.central_from.then_some(from);
+    let to = m.central_to.then_some(to);
+    from.into_iter().chain(to).collect()
 }
 
 /// The widest line width of a `<br>`-separated label at `font`.
@@ -689,6 +777,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     //    extra slot for those (keeping later ids aligned).
     let mut cursor = top_y + max_actor_h; // bumpVerticalPos(maxHeight) after actors
     let mut messages = Vec::new();
+    // Horizontal extent of the messages.
+    let mut reach = (0.0_f64, 0.0_f64);
     // Only a note is sized from its text as drawn, so in the theme's font (at a
     // size its inline style fixes). The rest is measured before mermaid's
     // stylesheet applies.
@@ -743,6 +833,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 let height = n_lines * note_line_height + 2.0 * NOTE_MARGIN;
                 cursor += height;
                 expand_open(&mut open, nx, nx + nw, starty + height);
+                acts.insert(starty);
                 notes.push(PlacedNote {
                     id: eid,
                     x: nx,
@@ -776,31 +867,35 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 let text_y = (c + 15.0).round();
                 let self_loop = m.from == m.to;
 
-                // A `+` suffix activates the target *before* the line is placed,
-                // so the arrow already lands on the new bar's edge (phantom
-                // activeStart consumes the next stream id).
-                if m.activate {
-                    acts.start(m.to, &actors, line_y, sid);
-                    sid += 1;
-                }
-
                 // Endpoints from activation bounds (base = cx ± 1, matching the
                 // no-activation case): near edge of source, far edge of target.
                 let (fl, fr) = acts.bounds(m.from, &actors);
                 let (tl, tr) = acts.bounds(m.to, &actors);
-                let (mut start_x, mut stop_x, exp_lo, exp_hi);
+                let (mut start_x, mut stop_x, mut exp_lo, mut exp_hi);
+                // A central connection at the source starts the line further on.
+                let central_offset = match (m.central_from, m.arrow.is_bidirectional()) {
+                    (true, true) if fl > tl => -2.0,
+                    (true, _) => 4.0,
+                    (false, _) => 0.0,
+                };
                 if self_loop {
                     // Self-message: a cubic loop bulging right to cx+61. The
                     // cursor advances 30 past the line (for the loop's height).
-                    start_x = fr; // cx + 1 (or bar edge)
-                    stop_x = fr;
+                    start_x = fr + central_offset; // cx + 1 (or bar edge)
+                    stop_x = start_x;
                     exp_lo = fl;
-                    exp_hi = fr + 61.0;
+                    exp_hi = start_x + 61.0;
                     cursor = line_y + 30.0;
                 } else {
                     let l2r = fl <= tl;
                     let mut sx = if l2r { fr } else { fl };
                     let mut ex = if l2r { tl } else { tr };
+                    // Stop at the edge of the bar this message is about to open
+                    // on an inactive target (central connections open one too).
+                    if (m.activate || m.central_to) && (tr - tl) <= 2.0 {
+                        let edge = ACTIVATION_WIDTH / 2.0 - 1.0;
+                        ex += if l2r { -edge } else { edge };
+                    }
                     if has_end_marker(m.arrow) {
                         ex += if l2r { -3.0 } else { 3.0 };
                     }
@@ -813,59 +908,86 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                             | SeqArrow::SolidTopRevDotted
                             | SeqArrow::SolidBottomRevDotted
                     );
-                    if matches!(m.arrow, SeqArrow::BiSolid | SeqArrow::BiDotted) || solid_rev {
+                    if m.arrow.is_bidirectional() || solid_rev {
                         sx += if l2r { 3.0 } else { -3.0 };
                     }
-                    start_x = sx;
+                    start_x = sx + central_offset;
                     stop_x = ex;
-                    exp_lo = fl.min(tl);
-                    exp_hi = fr.max(tr);
+                    // The line can start past the lifeline, at a central
+                    // connection, and widen an enclosing block.
+                    exp_lo = fl.min(tl).min(start_x.min(stop_x));
+                    exp_hi = fr.max(tr).max(start_x.max(stop_x));
                     cursor = line_y;
                 }
 
                 // create/destroy: the introducing/destroying message centres the
                 // actor's box/endpoint on this line and bumps the cursor by half
-                // an actor height. `adj` pulls the arrow to the box edge.
+                // an actor height. `a` pulls the arrow to the box edge, and
+                // mermaid's bounds reach as far again the other way.
                 let half_h = max_actor_h / 2.0;
-                // create adds +3 to the pull-back; destroy does not.
+                // The receiving end is pulled back 3 further, for the arrowhead.
                 let half_w = |a: &PlacedActor| if a.is_actor { 18.0 } else { a.width / 2.0 };
                 if let Some(pos) = pending_create.iter().position(|&x| x == m.to) {
                     pending_create.remove(pos);
                     actors[m.to].starty = line_y - half_h;
                     let a = half_w(&actors[m.to]) + 3.0;
-                    stop_x += if actors[m.to].x < actors[m.from].x {
+                    let a = if actors[m.to].x < actors[m.from].x {
                         a
                     } else {
                         -a
                     };
+                    exp_lo = exp_lo.min(stop_x - a);
+                    exp_hi = exp_hi.max(stop_x - a);
+                    stop_x += a;
                     cursor = line_y + half_h;
                 } else if let Some(pos) = pending_destroy.iter().position(|&x| x == m.from) {
                     pending_destroy.remove(pos);
                     actors[m.from].stopy = line_y - half_h;
                     actors[m.from].destroyed = true;
                     let a = half_w(&actors[m.from]);
-                    start_x += if actors[m.from].x < actors[m.to].x {
+                    let a = if actors[m.from].x < actors[m.to].x {
                         a
                     } else {
                         -a
                     };
+                    exp_lo = exp_lo.min(start_x - a);
+                    exp_hi = exp_hi.max(start_x - a);
+                    start_x += a;
                     cursor = line_y + half_h;
                 } else if let Some(pos) = pending_destroy.iter().position(|&x| x == m.to) {
                     pending_destroy.remove(pos);
                     actors[m.to].stopy = line_y - half_h;
                     actors[m.to].destroyed = true;
-                    let a = half_w(&actors[m.to]);
-                    stop_x += if actors[m.to].x < actors[m.from].x {
+                    let a = half_w(&actors[m.to]) + 3.0;
+                    let a = if actors[m.to].x < actors[m.from].x {
                         a
                     } else {
                         -a
                     };
+                    exp_lo = exp_lo.min(stop_x - a);
+                    exp_hi = exp_hi.max(stop_x - a);
+                    stop_x += a;
                     cursor = line_y + half_h;
                 }
 
-                // A `-` suffix ends the source's bar at this line.
+                acts.insert(c);
+                // The activations a message implies follow it in mermaid's
+                // stream, each taking the next id.
+                if m.activate {
+                    acts.start(m.to, &actors, cursor, sid);
+                    sid += 1;
+                }
+                if m.central_to {
+                    acts.start_central(m.to, &actors, cursor, sid);
+                    sid += 1;
+                }
+                if m.central_from {
+                    acts.start_central(m.from, &actors, cursor, sid);
+                    sid += 1;
+                }
+                // A `-` suffix ends the source's bar.
                 if m.deactivate {
-                    acts.end(m.from, line_y);
+                    acts.end(m.from, cursor);
                     sid += 1;
                 }
 
@@ -874,9 +996,23 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     autonum = Some((idx + step, step));
                 }
 
+                let (lo, hi) = (fl.min(tl) + 1.0, fr.max(tr) - 1.0);
+                // The number sits by the end without an arrowhead.
+                let num_x = if self_loop || (start_x <= stop_x) != m.arrow.is_reverse() {
+                    lo
+                } else {
+                    hi
+                };
+                let line_x = if seq_num.is_some() {
+                    numbered_line(m, start_x, stop_x)
+                } else {
+                    (start_x, stop_x)
+                };
+
                 // Loop bounds span the involved actors' outer edges (activation
                 // bounds) / the self-loop bulge, not the adjusted endpoints.
                 expand_open(&mut open, exp_lo, exp_hi, cursor);
+                reach = (reach.0.min(exp_lo), reach.1.max(exp_hi));
                 messages.push(PlacedMessage {
                     id: eid,
                     from: m.from,
@@ -887,13 +1023,16 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     text_y,
                     start_x,
                     stop_x,
+                    line_x,
+                    circles: central_circles(m, &actors, seq_num.is_some()),
                     self_loop,
                     seq_num,
+                    num_x,
                 });
             }
         }
     }
-    let activations = acts.finish();
+    let (activations, open_activations) = acts.finish();
 
     // 6. Bottom (mirror) actors.
     cursor += BOX_MARGIN * 2.0;
@@ -951,16 +1090,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         box_startx = box_startx.min(r.x);
         box_stopx = box_stopx.max(r.x + r.w);
     }
-    for m in &messages {
-        // Self-loops bulge right to start_x + 61.
-        let hi = if m.self_loop {
-            m.start_x + 61.0
-        } else {
-            m.start_x.max(m.stop_x)
-        };
-        box_startx = box_startx.min(m.start_x.min(m.stop_x));
-        box_stopx = box_stopx.max(hi);
-    }
+    box_startx = box_startx.min(reach.0);
+    box_stopx = box_stopx.max(reach.1);
     // Boxes contribute their *unpadded* extent to the diagram bounds (the
     // padded rect overflows visually but doesn't grow the viewBox); mermaid
     // inserts `box.x .. box.x + box.width`.
@@ -993,6 +1124,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         notes,
         blocks,
         activations,
+        open_activations,
         rects,
         boxes,
         top_y,

@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Alice
+    participant Bob
+    participant Charlie
+    Alice->>()Bob: Opens nothing visible
+    activate Bob
+    Bob()->>Charlie: From an active participant
+    Charlie()<<->>()Bob: Back to it
+    activate Bob
+    Alice()->>Bob: To a stacked bar
+    deactivate Bob
+    Bob-->>()Alice: Reply
+    deactivate Bob
+    Alice->>+Charlie: Suffix activation
+    Charlie()-->>Alice: Before the end
+    Charlie-->>-Alice: Done
+    activate Alice
+    Alice()-x()Bob: Never deactivated

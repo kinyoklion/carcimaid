@@ -207,12 +207,14 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
             .iter()
             .map(|a| (a.order, PreElem::Activation(a))),
     );
+    pre.extend(s.open_activations.iter().map(|&id| (id, PreElem::Anchor)));
     pre.sort_by_key(|(id, _)| *id);
     for (_, el) in &pre {
         match el {
             PreElem::Note(nt) => note_box(&mut out, nt),
             PreElem::Block(b) => block_box(&mut out, b),
             PreElem::Activation(a) => activation_bar(&mut out, a),
+            PreElem::Anchor => out.push_str("<g></g>"),
         }
     }
     for m in &s.messages {
@@ -559,6 +561,8 @@ enum PreElem<'a> {
     Note(&'a crate::layout::sequence::PlacedNote),
     Block(&'a crate::layout::sequence::PlacedBlock),
     Activation(&'a crate::layout::sequence::PlacedActivation),
+    /// The empty group of an activation that never ends.
+    Anchor,
 }
 
 /// Emit an activation bar: `<g><rect class="activationN"/></g>`.
@@ -762,18 +766,36 @@ fn message(out: &mut String, m: &PlacedMessage, actors: &[crate::layout::sequenc
     };
     if m.self_loop {
         // Cubic loop bulging right: M sx,Y C sx+60,Y-10 sx+60,Y+30 sx,Y+20.
+        // A number pushes a head at the start of the loop to the right, and
+        // mermaid sets the line's `x1`/`x2` on the path too (with no effect).
         let sx = m.start_x;
         let y = m.line_y;
+        let numbered = m.seq_num.is_some();
+        let lx = if numbered && start_marker.is_some() {
+            sx + 10.0
+        } else {
+            sx
+        };
+        let mut line_attrs = String::new();
+        if numbered {
+            let _ = write!(line_attrs, r#" x1="{}""#, n(m.line_x.0));
+            if m.arrow.is_reverse() {
+                let _ = write!(line_attrs, r#" x2="{}""#, n(m.line_x.1));
+            }
+        }
         let _ = write!(
             out,
             concat!(
-                r#"<path d="M {sx},{y} C {c1x},{y1} {c1x},{y2} {sx},{y3}" class="{class}" "#,
+                r#"<path d="M {lx},{y} C {c1x},{y1} {c2x},{y2} {sx},{y3}"{la} class="{class}" "#,
                 r#"data-et="message" data-id="i{idx}" data-from="{from}" data-to="{to}" "#,
-                r#"stroke-width="2" stroke="none"{me}{style}/>"#,
+                r#"stroke-width="2" stroke="none"{me}{ms}{style}/>"#,
             ),
             sx = n(sx),
             y = n(y),
-            c1x = n(sx + 60.0),
+            lx = n(lx),
+            c1x = n(lx + 60.0),
+            c2x = n(sx + 60.0),
+            la = line_attrs,
             y1 = n(y - 10.0),
             y2 = n(y + 30.0),
             y3 = n(y + 20.0),
@@ -782,32 +804,46 @@ fn message(out: &mut String, m: &PlacedMessage, actors: &[crate::layout::sequenc
             from = esc(&actors[m.from].id),
             to = esc(&actors[m.to].id),
             me = marker_end,
+            ms = marker_start,
             style = style,
         );
-        return;
+    } else {
+        let _ = write!(
+            out,
+            concat!(
+                r#"<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" class="{class}" "#,
+                r#"data-et="message" data-id="i{idx}" data-from="{from}" data-to="{to}" "#,
+                r#"stroke-width="2" stroke="none"{me}{ms}{style}/>"#,
+            ),
+            x1 = n(m.line_x.0),
+            x2 = n(m.line_x.1),
+            y = n(m.line_y),
+            class = class,
+            idx = m.id,
+            from = esc(&actors[m.from].id),
+            to = esc(&actors[m.to].id),
+            me = marker_end,
+            ms = marker_start,
+            style = style,
+        );
     }
-    let _ = write!(
-        out,
-        concat!(
-            r#"<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" class="{class}" "#,
-            r#"data-et="message" data-id="i{idx}" data-from="{from}" data-to="{to}" "#,
-            r#"stroke-width="2" stroke="none"{me}{ms}{style}/>"#,
-        ),
-        x1 = n(m.start_x),
-        x2 = n(m.stop_x),
-        y = n(m.line_y),
-        class = class,
-        idx = m.id,
-        from = esc(&actors[m.from].id),
-        to = esc(&actors[m.to].id),
-        me = marker_end,
-        ms = marker_start,
-        style = style,
-    );
+
+    if !m.circles.is_empty() {
+        out.push_str("<g>");
+        for cx in &m.circles {
+            let _ = write!(
+                out,
+                r#"<circle cx="{}" cy="{}" r="5" width="10" height="10"/>"#,
+                n(*cx),
+                n(m.line_y),
+            );
+        }
+        out.push_str("</g>");
+    }
 
     if let Some(seq) = m.seq_num {
         // Autonumber circle (drawn by the zero-length line's marker) + number.
-        let ax = m.start_x;
+        let ax = m.num_x;
         let fs = if seq >= 100000 {
             "7px"
         } else if seq >= 1000 {
