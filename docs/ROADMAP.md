@@ -26,7 +26,7 @@ ones). All 23 types are implemented:
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 232 | 207 |
-| sequence  | 165 | 63 |
+| sequence  | 170 | 90 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
@@ -133,9 +133,8 @@ title-driven width) · all message arrow types incl. the 16 directional arrows
 background regions (nested, drawn outer-first) · activations (`+`/`-` bars) ·
 create/destroy participants · autonumber · title · multi-line (`<br>`) labels ·
 `#entity;` escapes · `:wrap:`/`:nowrap:` wrapping of notes, messages, and
-participant labels · the six `@{type}` UML shapes (boundary/control/entity/
-database/queue/collections — visual approximations of mermaid's `getBBox`-based
-geometry).
+participant labels · the `@{ type }` participant shapes (boundary/control/entity/
+database/queue/collections), with `alias` · redeclared participants.
 
 Remaining:
 
@@ -149,8 +148,6 @@ Remaining:
   measures actor and message labels with these; carcimaid always uses the
   default font. `themeVariables` fonts, which only restyle the text and resize
   notes, are honoured.
-- **`@{type}` shape geometry** — currently visual approximations; exact match
-  needs mermaid's browser-`getBBox` label positioning.
 
 ## Class
 

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant W as wrap:One<br/>two<br/>three<br/>four<br/>five
+    actor A
+    participant B@{ "type": "boundary" }
+    participant C@{ "type": "control" }
+    participant E@{ "type": "entity" }
+    participant D@{ "type": "database" }
+    participant L@{ "type": "collections" }
+    participant Q@{ "type": "queue" }
+    W->>A: Every participant takes the tallest one's height

@@ -1104,7 +1104,7 @@ fn map_shape(name: &str) -> NodeShape {
 /// Parse the body of a v11 `@{ … }` metadata block, e.g.
 /// `shape: datastore, label: "Datastore"`, with its entries on one line or on
 /// one line each.
-fn parse_metadata(inner: &str) -> Vec<(String, String)> {
+pub(super) fn parse_metadata(inner: &str) -> Vec<(String, String)> {
     let mut parts = vec![String::new()];
     let mut quote = None;
     let mut escaped = false;

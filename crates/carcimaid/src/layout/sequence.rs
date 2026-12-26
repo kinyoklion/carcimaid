@@ -4,7 +4,9 @@
 //! (loop/alt/opt/par/rect) and activations parse but do not yet contribute
 //! geometry — they will be layered on next. See `scratchpad/seq_spec.md`.
 
-use crate::ir::{BlockBoundary, NotePlacement, SeqArrow, SeqEvent, SeqMessage, SequenceDiagram};
+use crate::ir::{
+    BlockBoundary, NotePlacement, ParticipantKind, SeqArrow, SeqEvent, SeqMessage, SequenceDiagram,
+};
 use crate::text::{self, Font};
 use crate::theme::ThemeVariables;
 
@@ -21,6 +23,10 @@ const WRAP_PADDING: f64 = 10.0;
 const BOTTOM_MARGIN_ADJ: f64 = 1.0;
 const LABEL_BOX_HEIGHT: f64 = 20.0;
 const ACTIVATION_WIDTH: f64 = 10.0;
+/// Height of the stick figure, without its label.
+const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
+/// Radius of the circle that boundary, control and entity participants draw.
+pub(crate) const PARTICIPANT_CIRCLE_RADIUS: f64 = 22.0;
 /// Radius of the circle behind an autonumber; numbered lines make room for it.
 const SEQUENCE_NUMBER_RADIUS: f64 = 6.0;
 /// How far a central connection's circle moves along the line to clear the
@@ -76,16 +82,16 @@ pub struct LaidOutSequence {
 pub struct PlacedActor {
     pub id: String,
     pub label: String,
-    pub is_actor: bool,
+    pub kind: ParticipantKind,
     /// Left edge of the actor box.
     pub x: f64,
     pub width: f64,
     /// Box height (`ACTOR_HEIGHT`, or taller for a wrapped multi-line label).
     pub height: f64,
+    /// Height at the foot of the lifeline.
+    pub footer_height: f64,
     /// Label display lines (wrapped / `<br>`-split).
     pub label_lines: Vec<String>,
-    /// UML shape (`@{type}`): boundary/control/entity/database/collections/queue.
-    pub shape: Option<String>,
     /// Top-box y. `top_y` normally; for a `create`d actor, the y of the message
     /// that introduces it (box centred on that line).
     pub starty: f64,
@@ -102,6 +108,23 @@ impl PlacedActor {
     /// Lifeline / box centre x.
     pub fn cx(&self) -> f64 {
         self.x + self.width / 2.0
+    }
+}
+
+/// The height a participant has once mermaid has drawn it at the top, which is
+/// what it lays the foot out with. The figures take that of what was drawn
+/// (without its label), and all but the stick figure add `labelBoxHeight`,
+/// `control` twice.
+fn footer_height(kind: ParticipantKind, width: f64, height: f64) -> f64 {
+    let circle = 2.0 * PARTICIPANT_CIRCLE_RADIUS;
+    match kind {
+        ParticipantKind::Participant | ParticipantKind::Collections | ParticipantKind::Queue => {
+            height
+        }
+        ParticipantKind::Actor => ACTOR_FIGURE_HEIGHT,
+        ParticipantKind::Boundary | ParticipantKind::Entity => circle + LABEL_BOX_HEIGHT,
+        ParticipantKind::Control => circle + 2.0 * LABEL_BOX_HEIGHT,
+        ParticipantKind::Database => width / 3.0 + LABEL_BOX_HEIGHT,
     }
 }
 
@@ -700,11 +723,15 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let mut box_right = vec![0.0_f64; nb];
     let mut box_seen = vec![false; nb];
     // Created participants get +width/2 extra left margin (room for the
-    // introducing arrow); pre-scan the events for `create`.
+    // introducing arrow); pre-scan the events for `create`. mermaid tests the
+    // stream id they are created at, so one created first of all gets none.
     let mut is_created = vec![false; n];
+    let mut first = true;
     for ev in &d.events {
-        if let SeqEvent::Create(a) = ev {
-            is_created[*a] = true;
+        match ev {
+            SeqEvent::Create(a) => is_created[*a] = !first,
+            SeqEvent::Destroy(_) => {}
+            _ => first = false,
         }
     }
     let (mut prev_width, mut prev_margin) = (0.0_f64, 0.0_f64);
@@ -737,6 +764,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         prev_box = bx;
     }
 
+    // Every participant is as tall as the tallest.
+    let max_actor_h = heights.iter().cloned().fold(ACTOR_HEIGHT, f64::max);
     let mut actors: Vec<PlacedActor> = d
         .participants
         .iter()
@@ -744,12 +773,12 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         .map(|(i, p)| PlacedActor {
             id: p.id.clone(),
             label: p.label.clone(),
-            is_actor: p.is_actor,
+            kind: p.kind,
             x: xs[i],
             width: widths[i],
-            height: heights[i],
+            height: max_actor_h,
+            footer_height: footer_height(p.kind, widths[i], max_actor_h),
             label_lines: actor_lines[i].clone(),
-            shape: p.shape.clone(),
             starty: 0.0, // set to top_y below
             stopy: 0.0,  // set to bottom_y after the walk
             created: false,
@@ -757,7 +786,6 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         })
         .collect();
 
-    let max_actor_h = heights.iter().cloned().fold(ACTOR_HEIGHT, f64::max);
     // A participant `box` reserves space above the actors for its label, so the
     // whole diagram shifts down by boxMargin + label height when boxes exist.
     let has_boxes = box_seen.iter().any(|&s| s);
@@ -926,7 +954,13 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 // mermaid's bounds reach as far again the other way.
                 let half_h = max_actor_h / 2.0;
                 // The receiving end is pulled back 3 further, for the arrowhead.
-                let half_w = |a: &PlacedActor| if a.is_actor { 18.0 } else { a.width / 2.0 };
+                let half_w = |a: &PlacedActor| match a.kind {
+                    ParticipantKind::Actor
+                    | ParticipantKind::Control
+                    | ParticipantKind::Entity
+                    | ParticipantKind::Database => 18.0,
+                    _ => a.width / 2.0,
+                };
                 if let Some(pos) = pending_create.iter().position(|&x| x == m.to) {
                     pending_create.remove(pos);
                     actors[m.to].starty = line_y - half_h;
@@ -1037,7 +1071,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     // 6. Bottom (mirror) actors.
     cursor += BOX_MARGIN * 2.0;
     let bottom_y = cursor;
-    cursor += max_actor_h + BOX_MARGIN;
+    let max_footer_h = actors.iter().map(|a| a.footer_height).fold(0.0, f64::max);
+    cursor += max_footer_h + BOX_MARGIN;
     // Non-destroyed lifelines run to the bottom mirror boxes; destroyed ones
     // already have their (earlier) stopy.
     for a in &mut actors {

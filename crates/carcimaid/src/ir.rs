@@ -870,25 +870,74 @@ impl SequenceDiagram {
     }
 }
 
-/// A sequence participant (a lifeline). `actor` participants render as a stick
-/// figure; plain `participant`s render as a labelled box.
+/// What a sequence participant is drawn as: the `participant`/`actor` keyword,
+/// or the `type` of its `@{ … }` block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ParticipantKind {
+    /// A labelled box.
+    #[default]
+    Participant,
+    /// A stick figure.
+    Actor,
+    /// A circle joined to a bar on its left.
+    Boundary,
+    /// A circle with an arrowhead on it.
+    Control,
+    /// An underlined circle.
+    Entity,
+    /// An upright cylinder.
+    Database,
+    /// Two stacked boxes.
+    Collections,
+    /// A cylinder on its side.
+    Queue,
+}
+
+impl ParticipantKind {
+    /// The kind mermaid calls `name`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "participant" => Self::Participant,
+            "actor" => Self::Actor,
+            "boundary" => Self::Boundary,
+            "control" => Self::Control,
+            "entity" => Self::Entity,
+            "database" => Self::Database,
+            "collections" => Self::Collections,
+            "queue" => Self::Queue,
+            _ => return None,
+        })
+    }
+
+    /// mermaid's name for the kind (the `data-type` of what it draws).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Participant => "participant",
+            Self::Actor => "actor",
+            Self::Boundary => "boundary",
+            Self::Control => "control",
+            Self::Entity => "entity",
+            Self::Database => "database",
+            Self::Collections => "collections",
+            Self::Queue => "queue",
+        }
+    }
+}
+
+/// A sequence participant (a lifeline).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Participant {
     /// The identifier used in messages.
     pub id: String,
     /// Display label (the `as` alias, else the id).
     pub label: String,
-    /// `true` for the `actor` keyword (stick figure), `false` for `participant`.
-    pub is_actor: bool,
+    pub kind: ParticipantKind,
     /// Index into [`SequenceDiagram::boxes`] if this participant is inside a
     /// `box … end` grouping.
     pub box_idx: Option<usize>,
     /// `wrap:` directive on the label — wrap it to the actor width (growing the
     /// box height) rather than widening the box to one line.
     pub wrap: bool,
-    /// UML shape from `@{ "type": "boundary" }` metadata (boundary/control/
-    /// entity/database/collections/queue). `None` = plain box or `actor`.
-    pub shape: Option<String>,
 }
 
 /// One entry in the sequence's ordered event stream.
