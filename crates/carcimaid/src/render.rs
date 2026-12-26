@@ -312,8 +312,8 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
                 r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
             ),
             id = ID,
-            s0 = stop0,
-            s1 = stop1,
+            s0 = escape(stop0),
+            s1 = escape(stop1),
         );
     }
 
@@ -669,14 +669,14 @@ fn render_cluster(
             s,
             r#"<path d="{}" stroke="{}" stroke-width="3" fill="none" stroke-dasharray="0 0" style="{}"/>"#,
             drawable.fill_path(None),
-            pal.cluster_bkg,
+            escape(pal.cluster_bkg),
             escape(&fill_style),
         );
         let _ = write!(
             s,
             r#"<path d="{}" stroke="{}" stroke-width="{sw}" fill="none" stroke-dasharray="{dash}" style="{}"/>"#,
             drawable.stroke_path(None),
-            pal.cluster_border,
+            escape(pal.cluster_border),
             escape(&border_style(&cluster.shape_style)),
         );
         s.push_str("</g>");
@@ -1104,7 +1104,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 ),
                 circle.fill_path(None),
                 circle.stroke_path(None),
-                c = pal.line_color,
+                c = escape(pal.line_color),
             );
         }
         // Small start circle: fixed r=7, no label. mermaid emits width/height too.
@@ -1281,7 +1281,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         NodeShape::FilledCircle => {
             let drawable = gen.circle(0.0, 0.0, node.width, &solid);
             s.push_str("<g>");
-            let fc_style = format!(r#" style="fill: {} !important;""#, pal.node_border);
+            let fc_style = format!(r#" style="fill: {} !important;""#, escape(pal.node_border));
             emit_drawable(
                 s,
                 &drawable,
@@ -2241,6 +2241,7 @@ fn emit_drawable(
         emit_fill(s, drawable, evenodd, st, fc);
     }
     let stroke_d = drawable.stroke_path(None);
+    let (stroke, sw) = (escape(stroke), escape(sw));
     let _ = write!(
         s,
         r##"<path d="{stroke_d}" stroke="{stroke}" stroke-width="{sw}" fill="none" stroke-dasharray="{dash}"{st}/>"##,
@@ -2250,6 +2251,7 @@ fn emit_drawable(
 /// Only the fill of a drawable, in the colour `fc` (see [`emit_drawable`]).
 fn emit_fill(s: &mut String, drawable: &roughr::Drawable, evenodd: bool, st: &str, fc: &str) {
     let fill_d = drawable.fill_path(None);
+    let fc = escape(fc);
     if drawable.options.fill_style == "hachure" {
         // Hand-drawn look: the fill is a hachure sketch (parallel lines),
         // so it renders as a *stroke* in the fill colour with no area fill.
@@ -2288,8 +2290,8 @@ fn emit_merged(s: &mut String, drawable: &roughr::Drawable, st: &str, pal: &Pale
     let _ = write!(
         s,
         r##"<g><path d="{d}" fill="{fill_c}" fill-opacity="1" stroke="{stroke_c}" stroke-width="1.3" stroke-opacity="1"{st}/></g>"##,
-        fill_c = pal.node_bkg,
-        stroke_c = pal.node_border,
+        fill_c = escape(pal.node_bkg),
+        stroke_c = escape(pal.node_border),
     );
 }
 
@@ -3103,6 +3105,61 @@ fn escape_attr(s: &str) -> String {
 mod tests {
     use super::plain_dash_arrays;
     use crate::{render_to_svg, render_to_svg_with, Background, RenderOptions, Theme};
+
+    /// Theme values are written into attributes and the stylesheet, where a quote
+    /// or an `&` must not break the XML.
+    #[test]
+    fn theme_values_are_escaped() {
+        let vars = [
+            "mainBkg",
+            "nodeBorder",
+            "clusterBkg",
+            "clusterBorder",
+            "lineColor",
+            "textColor",
+            "edgeLabelBackground",
+            "gradientStart",
+            "gradientStop",
+            "actorBorder",
+            "actorBkg",
+            "primaryColor",
+            "taskBkgColor",
+            "fontSize",
+        ]
+        .map(|v| format!("    {v}: 'red\"x'\n"))
+        .concat();
+        let shapes = "rect stadium subroutine cylinder circle diamond hexagon lean-r odd trap-t \
+                      sm-circ f-circ fr-circ cross-circ fork hourglass bolt bang cloud doc docs \
+                      lin-cyl curv-trap flag brace braces delay h-cyl notch-rect tri text"
+            .split_whitespace()
+            .enumerate()
+            .map(|(i, s)| format!("n{i}@{{ shape: {s}, label: \"x\" }}\n"))
+            .collect::<String>();
+        let flowchart = format!(
+            "flowchart TD\n{shapes}subgraph S\na([x]) -->|y| b\nend\ni@{{ icon: \"a:b\" }}\n"
+        );
+        for look in ["classic", "handDrawn"] {
+            for diagram in [
+                flowchart.as_str(),
+                "sequenceDiagram\nactor A\nparticipant B\nA->>B: x\nNote over A: y\n",
+                "gantt\ndateFormat YYYY-MM-DD\nsection S\nt :a, 2024-01-01, 2d\n",
+            ] {
+                let src = format!(
+                    "---\nconfig:\n  look: {look}\n  theme: base\n  fontFamily: 'A & \"B\"'\n  \
+                     themeVariables:\n{vars}---\n{diagram}"
+                );
+                let svg = render_to_svg(&src).unwrap();
+                let doc = roxmltree::Document::parse(&svg).unwrap_or_else(|e| panic!("{e}: {svg}"));
+                let style = doc.descendants().find(|n| n.has_tag_name("style"));
+                let css = style.unwrap().text().unwrap();
+                assert!(css.contains(r#"--mermaid-font-family:A & "B";"#), "{css}");
+                assert!(css.contains("red\"x"), "{css}");
+                let attributes = doc.descendants().flat_map(|n| n.attributes());
+                let used = attributes.filter(|a| a.value().contains("red\"x")).count();
+                assert!(used > 0 || diagram.starts_with("gantt"), "{diagram}");
+            }
+        }
+    }
 
     #[test]
     fn colored_markers_are_named_after_the_stroke_as_written() {

@@ -47,11 +47,12 @@ pub(crate) fn get<'a>(entries: &'a [(String, String)], path: &str) -> Option<&'a
 /// The `themeVariables` entries, as mermaid's `sanitizeDirective` leaves
 /// them: a value with a character outside a small set (a `-`, say) becomes
 /// empty, one with `<` or `>` and a name mermaid does not know are dropped. A
-/// top-level `fontFamily` stands in for a missing `themeVariables.fontFamily`.
+/// top-level `fontFamily` stands in for a missing `themeVariables.fontFamily`,
+/// and is also given as `rootFontFamily`, for the stylesheet's `:root`.
 pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, String)> {
     // Variables the theme classes use that are missing from mermaid's default
     // configuration, which is where it takes the names it accepts from.
-    const UNKNOWN: [&str; 7] = [
+    const UNKNOWN: [&str; 8] = [
         "nodeTextColor",
         "mainContrastColor",
         "darkTextColor",
@@ -59,6 +60,8 @@ pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, Stri
         "text",
         "done",
         "critical",
+        // Ours (see above).
+        "rootFontFamily",
     ];
     let clean = |v: &str| {
         let allowed = |c: char| c.is_ascii_alphanumeric() || " \"#%(),.;".contains(c);
@@ -79,15 +82,15 @@ pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, Stri
         out.retain(|(n, _)| n != name);
         out.push((name.to_string(), clean(v)));
     }
-    if !out.iter().any(|(n, v)| n == "fontFamily" && !v.is_empty()) {
-        if let Some(v) = get(entries, "fontFamily").filter(|v| !v.is_empty()) {
-            // mermaid fills this one in after its checks, so here a `-` is
-            // fine.
-            if !v.contains(['<', '>', '{', '}']) {
-                out.retain(|(n, _)| n != "fontFamily");
-                out.push(("fontFamily".to_string(), v.to_string()));
-            }
+    // mermaid fills this one in after its checks, so here a `-` is fine.
+    let font =
+        get(entries, "fontFamily").filter(|v| !v.is_empty() && !v.contains(['<', '>', '{', '}']));
+    if let Some(font) = font {
+        if !out.iter().any(|(n, v)| n == "fontFamily" && !v.is_empty()) {
+            out.retain(|(n, _)| n != "fontFamily");
+            out.push(("fontFamily".to_string(), font.to_string()));
         }
+        out.push(("rootFontFamily".to_string(), font.to_string()));
     }
     out
 }
@@ -95,14 +98,17 @@ pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, Stri
 /// Frontmatter `config:` entries. Indentation decides nesting; a `key:` with
 /// no value opens a mapping.
 fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
-    let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
+    let mut lines = source
+        .lines()
+        .skip_while(|l| l.trim().is_empty())
+        .peekable();
     let mut out = Vec::new();
     if lines.next().map(str::trim) != Some("---") {
         return out;
     }
     // (indent, key) of the open mappings.
     let mut stack: Vec<(usize, String)> = Vec::new();
-    for l in lines {
+    while let Some(l) = lines.next() {
         if l.trim() == "---" {
             break;
         }
@@ -128,10 +134,19 @@ fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
             continue;
         }
         if value.starts_with('{') {
-            // A flow mapping (`themeVariables: {primaryColor: "#fff"}`), if it
-            // closes on its line.
+            // A flow mapping (`themeVariables: {primaryColor: "#fff"}`), which
+            // may run over several lines.
+            let mut text = String::new();
+            let mut open = flow_line(value, &mut text);
+            while open > 0 {
+                let Some(l) = lines.next_if(|l| l.trim() != "---") else {
+                    break;
+                };
+                text.push('\n');
+                open += flow_line(l, &mut text);
+            }
             let mut p = JsonParser {
-                s: value.as_bytes(),
+                s: text.as_bytes(),
                 pos: 0,
             };
             let mut flow = Vec::new();
@@ -150,8 +165,52 @@ fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Append a line of a flow mapping to `out`, without its comment, and return how
+/// many more brackets it opens than it closes.
+fn flow_line(line: &str, out: &mut String) -> i32 {
+    let mut open = 0;
+    let mut quote = None;
+    let mut before = ' ';
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some('"') if c == '\\' => {
+                out.push(c);
+                out.extend(chars.next());
+                continue;
+            }
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None => match c {
+                '#' if before.is_whitespace() => break,
+                '"' | '\'' => quote = Some(c),
+                '{' | '[' => open += 1,
+                '}' | ']' => open -= 1,
+                _ => {}
+            },
+        }
+        out.push(c);
+        before = c;
+    }
+    open
+}
+
+/// A frontmatter value without the comment after it. A quoted one ends at its
+/// closing quote, so a `#` inside the quotes is part of it.
 fn strip_comment(v: &str) -> &str {
-    if v.starts_with(['"', '\'']) {
+    if let Some(quote) = v.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+        let mut chars = v.char_indices().skip(1).peekable();
+        while let Some((i, c)) = chars.next() {
+            if c == '\\' && quote == '"' {
+                chars.next();
+            } else if c == quote {
+                // `''` is a quote within a single-quoted value.
+                if quote == '\'' && chars.next_if(|(_, c)| *c == quote).is_some() {
+                    continue;
+                }
+                return &v[..=i];
+            }
+        }
         return v;
     }
     match v.find(" #") {
@@ -329,6 +388,22 @@ mod tests {
     }
 
     #[test]
+    fn quoted_values_end_at_their_quote() {
+        for (value, want) in [
+            (r##""#ff0000" # brand red"##, "#ff0000"),
+            ("'#0f0'  # it's green", "#0f0"),
+            (r##""#00f"# no space"##, "#00f"),
+            (r##""a # b""##, "a # b"),
+            (r##"'say "x" # y' # "z""##, r##"say "x" # y"##),
+            ("24px # big", "24px"),
+        ] {
+            let src = format!("---\nconfig:\n  themeVariables:\n    x: {value}\n---\nflowchart\n");
+            let e = entries(&src);
+            assert_eq!(get(&e, "themeVariables.x"), Some(want), "{value}");
+        }
+    }
+
+    #[test]
     fn reads_init_directives() {
         let src = "%%{init: {\"xyChart\": {\"width\": 1000, \"xAxis\": {\"labelFontSize\": \"20\"}}, 'theme': 'forest'}}%%\nxychart\n";
         let e = entries(src);
@@ -343,6 +418,15 @@ mod tests {
         let e = entries(src);
         assert_eq!(get(&e, "themeVariables.primaryColor"), Some("#ff0000"));
         assert_eq!(get(&e, "themeVariables.fontSize"), Some("12px"));
+        // Over several lines, with comments.
+        let src = "---\nconfig:\n  themeVariables: { # colours\n    primaryColor: '#ff0000', # it's red {\n    fontSize: \"24px\"\n  }\n  theme: base\n---\nflowchart\n";
+        let e = entries(src);
+        assert_eq!(get(&e, "themeVariables.primaryColor"), Some("#ff0000"));
+        assert_eq!(get(&e, "themeVariables.fontSize"), Some("24px"));
+        assert_eq!(get(&e, "theme"), Some("base"));
+        // One that is never closed ends with the frontmatter.
+        let e = entries("---\nconfig:\n  themeVariables: {\n    fontSize: 1px\n---\ntheme: dark\n");
+        assert_eq!(get(&e, "theme"), None);
         let e = entries("---\nconfig: {theme: dark}\n---\nflowchart\n");
         assert_eq!(get(&e, "theme"), Some("dark"));
     }
@@ -364,7 +448,10 @@ mod tests {
         );
         assert_eq!(
             theme_variables(&[e("fontFamily", "Open Sans, sans-serif")]),
-            [e("fontFamily", "Open Sans, sans-serif")]
+            [
+                e("fontFamily", "Open Sans, sans-serif"),
+                e("rootFontFamily", "Open Sans, sans-serif")
+            ]
         );
     }
 }

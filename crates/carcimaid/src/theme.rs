@@ -557,8 +557,9 @@ impl ThemeVariables {
     }
 
     /// One of mermaid's stylesheets with its `${variable}` placeholders
-    /// filled in. A declaration whose value comes out empty is left out, as
-    /// mermaid's CSS preprocessor does.
+    /// filled in, escaped for the `<style>` element they go into. A declaration
+    /// whose value comes out empty is left out, as mermaid's CSS preprocessor
+    /// does.
     pub(crate) fn stylesheet(&self, template: &str) -> String {
         let mut out = String::with_capacity(template.len() + 1024);
         let mut rest = template.trim_end();
@@ -573,6 +574,10 @@ impl ThemeVariables {
                     self.get("nodeTextColor").to_string()
                 }
                 "labelColor" => self.get("textColor").to_string(),
+                // The configuration's own `fontFamily`, not the theme's.
+                "rootFontFamily" if self.get(name).is_empty() => {
+                    r#""trebuchet ms",verdana,arial,sans-serif"#.into()
+                }
                 // The `neo` look's stroke.
                 "neoStroke" if truthy(self.get("useGradient")) => "url(#my-svg-gradient)".into(),
                 "neoStroke" => self.get("nodeBorder").to_string(),
@@ -584,7 +589,9 @@ impl ThemeVariables {
                 let skip = rest.find(['}', ';']).unwrap_or(rest.len());
                 rest = rest[skip..].strip_prefix(';').unwrap_or(&rest[skip..]);
             } else {
-                out.push_str(&value);
+                // As the browser serializes text (quotes stay as they are).
+                let value = value.replace('&', "&amp;");
+                out.push_str(&value.replace('<', "&lt;").replace('>', "&gt;"));
             }
         }
         out.push_str(rest);

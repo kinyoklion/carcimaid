@@ -187,7 +187,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     out.push_str(seq_defs::SYMBOL_DEFS);
     out.push_str(seq_defs::MARKER_DEFS);
 
-    let actor_border = s.theme_vars.inline_color("actorBorder");
+    let actor_border = esc(&s.theme_vars.inline_color("actorBorder"));
     // 6b. Actor-type stick-figure glyphs (non-lowered, so they land here in
     //     participant order — all top glyphs, then all bottom glyphs). The
     //     torso/arms id index is the participant index for top glyphs, and the
