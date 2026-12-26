@@ -1,0 +1,20 @@
+---
+config:
+  layout: elk
+  elk:
+    mergeEdges: true
+    cycleBreakingStrategy: GREEDY_MODEL_ORDER
+    considerModelOrder: PREFER_NODES
+    forceNodeModelOrder: true
+---
+flowchart TD
+    a --> b & c & d
+    b & c --> e
+    d -->|back| a
+    d --> e --> f
+    f --> b
+    subgraph s [Sub]
+        g --> h & i
+    end
+    e --> g
+    i --> f

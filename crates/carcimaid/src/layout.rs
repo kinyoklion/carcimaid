@@ -263,6 +263,8 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
     match diagram {
         Diagram::Flowchart(f) => Ok(LaidOut::Flowchart(match f.layout {
             LayoutEngine::Dagre => layout_flowchart(f),
+            // Without the `elk` feature (the port of ELK), the default layout.
+            #[cfg(feature = "elk")]
             LayoutEngine::Elk if !f.nodes.is_empty() => elk::layout_flowchart(f),
             LayoutEngine::Elk => layout_flowchart(f),
         })),
@@ -880,14 +882,13 @@ fn layout_scope(
     out
 }
 
-/// The width a subgraph's title wraps at, given the width its contents need. A
-/// plain title stays on one row and a markdown one wraps at that width, but
-/// with ELK they wrap as nodes' labels do.
+/// The width a subgraph's title wraps at, given the width its contents need: a
+/// plain title stays on one row and a markdown one wraps at that width.
 fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
-    match (chart.layout, chart.subgraphs[s].markdown) {
-        (LayoutEngine::Elk, _) => crate::label::WRAP,
-        (_, true) => width,
-        (_, false) => f64::INFINITY,
+    if chart.subgraphs[s].markdown {
+        width
+    } else {
+        f64::INFINITY
     }
 }
 
@@ -896,7 +897,7 @@ fn title_wrap(chart: &Flowchart, s: usize, width: f64) -> f64 {
 fn titled_width(chart: &Flowchart, s: usize, width: f64, font: Font) -> f64 {
     let sg = &chart.subgraphs[s];
     if sg.title.is_empty() {
-        return width;
+        return width.max(CLUSTER_PADDING);
     }
     let title = crate::label::label(&sg.title, sg.markdown, title_wrap(chart, s, width), font);
     width.max(title.width + CLUSTER_PADDING)

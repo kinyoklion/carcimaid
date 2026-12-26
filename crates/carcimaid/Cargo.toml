@@ -15,6 +15,15 @@ path = "src/lib.rs"
 ttf-parser = "0.25"
 dagre = "0.1"
 roughr = { path = "../roughr" }
+# The port of ELK, under the EPL-2.0 (or GPL-3.0 or later): see its README.
+carcimaid-elk = { path = "../carcimaid-elk", optional = true }
+
+[features]
+default = ["elk"]
+# `layout: elk` with the port of ELK (carcimaid-elk, EPL-2.0 OR
+# GPL-3.0-or-later). Without it, ELK flowcharts use the default layout and
+# carcimaid is MIT throughout.
+elk = ["dep:carcimaid-elk"]
 
 [dev-dependencies]
 roxmltree = "0.20"

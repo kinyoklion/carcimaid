@@ -14,3 +14,8 @@ path = "src/main.rs"
 [dependencies]
 carcimaid.workspace = true
 clap = { version = "4", features = ["derive"] }
+
+[features]
+default = ["elk"]
+# carcimaid's `elk` feature: the port of ELK (EPL-2.0 OR GPL-3.0-or-later).
+elk = ["carcimaid/elk"]

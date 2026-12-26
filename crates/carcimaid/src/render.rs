@@ -1989,6 +1989,23 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
     Some((x, y, x + label.width, y + label.height))
 }
 
+/// The box of a subgraph's title as drawn. It can be larger than the subgraph's
+/// box if that is empty. Only the ELK layout needs it.
+#[cfg(feature = "elk")]
+pub(crate) fn title_bounds(cluster: &PlacedCluster) -> Option<(f64, f64, f64, f64)> {
+    let title = cluster.title_label();
+    if title.width == 0.0 {
+        return None;
+    }
+    let (x, y) = (
+        cluster.cx - title.width / 2.0,
+        // The first baseline is 1em down; the text's box starts an ascent
+        // above it.
+        cluster.cy - cluster.height / 2.0 + cluster.font.size - cluster.font.ascent_descent().0,
+    );
+    Some((x, y, x + title.width, y + title.height))
+}
+
 fn node_label(node: &PlacedNode) -> Label {
     crate::label::node(&node.label, node.markdown, node.font, &node.label_style)
 }

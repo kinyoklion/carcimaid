@@ -1,0 +1,25 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+    subgraph one [One]
+        direction TB
+        a --> b --> c
+        d --> e
+        f
+    end
+    subgraph two [A title that is wider than its contents]
+        direction BT
+        g --> h
+    end
+    subgraph three
+        direction RL
+        i --> j
+        subgraph four
+            k
+        end
+    end
+    one -->|to two| two
+    two --> j
+    k --> x

@@ -40,9 +40,15 @@ jobs:
 
       - name: Package binary
         run: |
-          mkdir -p dist
+          # The binary contains the port of ELK (EPL-2.0 OR GPL-3.0-or-later),
+          # so it ships with the licenses and ATTRIBUTION.md, which says where
+          # the source is.
+          mkdir -p dist package
+          cp target/release/carcimaid LICENSE ATTRIBUTION.md \
+            crates/carcimaid-elk/LICENSE-EPL-2.0.md \
+            crates/carcimaid-elk/LICENSE-GPL-3.0.txt package/
           tar -czf "dist/carcimaid-${{ needs.release.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz" \
-            -C target/release carcimaid
+            -C package carcimaid LICENSE LICENSE-EPL-2.0.md LICENSE-GPL-3.0.txt ATTRIBUTION.md
 
       - name: Upload artifact to draft release
         env:

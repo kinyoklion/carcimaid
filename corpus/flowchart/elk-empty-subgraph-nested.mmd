@@ -1,0 +1,14 @@
+---
+config:
+  layout: elk
+---
+flowchart TB
+    subgraph outer [Outer]
+        subgraph inner [An empty subgraph]
+        end
+        a --> b
+    end
+    subgraph last [Last]
+        direction LR
+    end
+    b --> c
