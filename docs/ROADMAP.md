@@ -26,7 +26,7 @@ ones). All 23 types are implemented:
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 232 | 207 |
-| sequence  | 156 | 22 |
+| sequence  | 162 | 58 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
@@ -127,7 +127,8 @@ and any `themeVariables`, so renders match visually.
 
 Done: `participant`/`actor` (stick figure) declarations · `box` groupings (with
 title-driven width) · all message arrow types incl. the 16 directional arrows
-(`-|/` solid / `-//` stick + reverse/dotted) · notes (left/right/over) · blocks
+(`-|/` solid / `-//` stick + reverse/dotted) · central connections
+(`()`) · notes (left/right/over) · blocks
 (loop/alt/opt/par, sections) with depth-proportional nested margins · rect
 background regions (nested, drawn outer-first) · activations (`+`/`-` bars) ·
 create/destroy participants · autonumber · title · multi-line (`<br>`) labels ·

@@ -1,0 +1,12 @@
+sequenceDiagram
+    autonumber
+    participant Alice
+    create participant Bob
+    Alice()->>()Bob: Hello
+    Bob()/|-()Alice: Reverse from the right
+    Alice()/|-()Bob: Reverse from the left
+    Alice()<<->>Bob: Both heads
+    Bob()<<->>()Alice: Both heads back
+    Alice//-()Bob: Stick
+    destroy Bob
+    Bob()-x()Alice: Goodbye

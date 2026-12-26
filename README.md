@@ -157,7 +157,8 @@ Early but real: all 23 diagram types render.
   licenses (see License), included through the default `elk` feature; without
   it, these flowcharts use the default layout.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
-  create/destroy), all message arrow types, activations, `autonumber`, notes,
+  create/destroy), all message arrow types, central connections (`()`),
+  activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels,
   themes and `themeVariables`.
 - **Class**: classes with generics, labels, annotations, members/methods

@@ -2,7 +2,8 @@
 //!
 //! Like the flowchart parser this is a hand-written subset that grows with the
 //! corpus. It handles participant/actor declarations (with `as` aliases),
-//! messages (all arrow operators, with `+`/`-` activation suffixes), notes,
+//! messages (all arrow operators, with `+`/`-` activation suffixes and `()`
+//! central connections), notes,
 //! `activate`/`deactivate`, `autonumber`, `title`, and the block constructs
 //! (`loop`/`alt`/`else`/`opt`/`par`/`and`/`critical`/`break`/`rect` … `end`).
 //! Participants referenced by a message before declaration are auto-created,
@@ -411,12 +412,17 @@ fn parse_note(rest: &str, d: &mut SequenceDiagram) {
     }));
 }
 
-/// Parse a message statement: `LHS <arrow>[+/-] RHS : text`.
+/// Parse a message statement: `LHS [()]<arrow>[+/-][()] RHS : text`.
 fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
     let Some((op_start, op_end, arrow)) = find_arrow(stmt) else {
         return; // not a message we recognise; skip
     };
+    // `()` next to the arrow, on either side, is a central connection.
     let from_str = stmt[..op_start].trim();
+    let (from_str, central_from) = match from_str.strip_suffix("()") {
+        Some(f) => (f.trim_end(), true),
+        None => (from_str, false),
+    };
     let mut rhs = &stmt[op_end..];
 
     // `+`/`-` activation suffix directly after the arrow, before the target.
@@ -427,6 +433,11 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
         rhs = r;
     } else if let Some(r) = rhs_trimmed.strip_prefix('-') {
         deactivate = true;
+        rhs = r;
+    }
+    let mut central_to = false;
+    if let Some(r) = rhs.trim_start().strip_prefix("()") {
+        central_to = true;
         rhs = r;
     }
 
@@ -454,6 +465,8 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
         arrow,
         activate,
         deactivate,
+        central_from,
+        central_to,
         wrap,
     }));
 }
@@ -598,6 +611,31 @@ mod tests {
         let m = messages(&d);
         assert!(m[0].activate && !m[0].deactivate);
         assert!(m[1].deactivate && !m[1].activate);
+    }
+
+    #[test]
+    fn central_connections() {
+        let d = parse(
+            "sequenceDiagram\nA ()->>() B: a\nA->>()B: b\nB()-->>A: c\nA()--)()B: d\nA()<<-->>()B\nA->>B: f()\n",
+        )
+        .unwrap();
+        let ids: Vec<&str> = d.participants.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B"]);
+        let got: Vec<_> = messages(&d)
+            .iter()
+            .map(|m| (m.arrow, m.central_from, m.central_to))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (SeqArrow::SolidArrow, true, true),
+                (SeqArrow::SolidArrow, false, true),
+                (SeqArrow::DottedArrow, true, false),
+                (SeqArrow::DottedPoint, true, true),
+                (SeqArrow::BiDotted, true, true),
+                (SeqArrow::SolidArrow, false, false),
+            ]
+        );
     }
 
     #[test]

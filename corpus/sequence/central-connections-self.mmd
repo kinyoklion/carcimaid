@@ -1,0 +1,15 @@
+sequenceDiagram
+    autonumber
+    Alice()->>Alice: Source
+    Alice->>()Alice: Target
+    Alice()<<-->>()Alice: Both heads
+    Alice/|-()Alice: Reverse
+    Alice()/|-Alice: Reverse source
+    Alice->>Bob: Wide enough
+    autonumber off
+    Alice()->>Alice: Source
+    Alice->>()Alice: Target
+    Alice()->>()Alice: Both
+    Alice()<<-->>()Alice: Both heads
+    Alice/|-()Alice: Reverse
+    Alice()->>()Bob: Plain
