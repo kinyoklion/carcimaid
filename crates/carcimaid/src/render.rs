@@ -1990,7 +1990,8 @@ pub(crate) fn label_bounds(node: &PlacedNode) -> Option<(f64, f64, f64, f64)> {
 }
 
 /// The box of a subgraph's title as drawn. It can be larger than the subgraph's
-/// box if that is empty.
+/// box if that is empty. Only the ELK layout needs it.
+#[cfg(feature = "elk")]
 pub(crate) fn title_bounds(cluster: &PlacedCluster) -> Option<(f64, f64, f64, f64)> {
     let title = cluster.title_label();
     if title.width == 0.0 {

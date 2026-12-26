@@ -153,7 +153,9 @@ Early but real: all 23 diagram types render.
   port of the ELK layered algorithm with orthogonal edge routing. It lays out
   nested subgraphs, self-loops and labels as mermaid's ELK does and takes the
   `config.elk` options `mergeEdges`, `considerModelOrder` and
-  `forceNodeModelOrder`.
+  `forceNodeModelOrder`. The port is the `carcimaid-elk` crate, under ELK's
+  licenses (see License), included through the default `elk` feature; without
+  it, these flowcharts use the default layout.
 - **Sequence** (in progress): participants/actors (UML shapes, boxes,
   create/destroy), all message arrow types, activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`rect` blocks, text wrapping, multi-line labels,
@@ -338,9 +340,11 @@ Not production-ready.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE) — except for the port of the Eclipse Layout Kernel
-in [`crates/carcimaid/src/layout/elk/alg`](crates/carcimaid/src/layout/elk/alg),
-which is under the
-[EPL-2.0](crates/carcimaid/src/layout/elk/alg/LICENSE-EPL-2.0.md). Bundled third-party material (mermaid-derived
+MIT — see [`LICENSE`](LICENSE) — except for the port of the Eclipse Layout Kernel,
+the [`carcimaid-elk`](crates/carcimaid-elk) crate, which is under ELK's licenses:
+the [EPL-2.0](crates/carcimaid-elk/LICENSE-EPL-2.0.md) or the
+[GPL-3.0 or later](crates/carcimaid-elk/LICENSE-GPL-3.0.txt). carcimaid includes
+it through its default `elk` feature; build with `default-features = false` to
+leave it out (`layout: elk` then uses the default layout). Bundled third-party material (mermaid-derived
 corpus and SVG fragments, the rough.js port, the DejaVu Sans font) is
 inventoried with full license texts in [`ATTRIBUTION.md`](ATTRIBUTION.md).

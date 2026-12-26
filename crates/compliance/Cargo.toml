@@ -17,5 +17,5 @@ name = "compliance"
 path = "src/main.rs"
 
 [dependencies]
-carcimaid.workspace = true
+carcimaid = { workspace = true, features = ["elk"] }
 roxmltree = "0.20"

@@ -2,10 +2,16 @@
 //
 // A Rust port of parts of the Eclipse Layout Kernel (ELK), modified for
 // carcimaid. Unlike the rest of carcimaid, this file is made available under
-// the terms of the Eclipse Public License 2.0, see LICENSE-EPL-2.0.md in this
-// directory or https://www.eclipse.org/legal/epl-2.0.
+// the terms of the Eclipse Public License 2.0, see LICENSE-EPL-2.0.md in
+// the carcimaid-elk crate or https://www.eclipse.org/legal/epl-2.0.
 //
-// SPDX-License-Identifier: EPL-2.0
+// This Source Code may also be made available under the following Secondary
+// Licenses when the conditions for such availability set forth in the Eclipse
+// Public License v. 2.0 are satisfied: GPL-3.0 or later, see
+// LICENSE-GPL-3.0.txt in the carcimaid-elk crate or
+// https://www.gnu.org/licenses/gpl-3.0-standalone.html.
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-3.0-or-later
 
 //! Counting the crossings between two neighbouring layers
 //! (`AllCrossingsCounter`, `CrossingsCounter`, `HyperedgeCrossingsCounter`).

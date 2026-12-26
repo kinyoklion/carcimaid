@@ -109,7 +109,7 @@ against the wrong element. Remaining flowchart gaps, by corpus frequency:
 - **Edge-label positioning** — `g.edgeLabel` groups need to sit at the edge
   midpoint with sized background rects.
 - **ELK layout** — `layout: elk` / `flowchart-elk` run a port of ELK layered
-  (`layout/elk/alg/`), followed by mermaid's `layout-elk` post-processing. The
+  (the `carcimaid-elk` crate), followed by mermaid's `layout-elk` post-processing. The
   port was compared with elkjs on thousands of random graphs (nested subgraphs
   with and without their own direction, self-loops, labels, merged edges, all
   model-order options) and some of them are kept as tests. Not supported: node

@@ -263,6 +263,8 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
     match diagram {
         Diagram::Flowchart(f) => Ok(LaidOut::Flowchart(match f.layout {
             LayoutEngine::Dagre => layout_flowchart(f),
+            // Without the `elk` feature (the port of ELK), the default layout.
+            #[cfg(feature = "elk")]
             LayoutEngine::Elk if !f.nodes.is_empty() => elk::layout_flowchart(f),
             LayoutEngine::Elk => layout_flowchart(f),
         })),

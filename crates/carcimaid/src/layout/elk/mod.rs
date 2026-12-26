@@ -3,11 +3,21 @@
 //! mermaid's `@mermaid-js/layout-elk` hands the flowchart to ELK's *layered*
 //! algorithm as a compound graph, and post-processes the result (edge
 //! endpoints are cut at the node shapes, corners are rounded). This module
-//! does the same around [`alg`], a port of that algorithm: it translates the
-//! chart, with the options mermaid sets, and applies mermaid's `cutter2`
-//! endpoint clipping to the routes. See `ATTRIBUTION.md`.
+//! does the same around `carcimaid-elk`, a port of that algorithm: it
+//! translates the chart, with the options mermaid sets, and applies mermaid's
+//! `cutter2` endpoint clipping to the routes. See `ATTRIBUTION.md`.
+//!
+//! The port is under ELK's licenses (EPL-2.0 OR GPL-3.0-or-later), so it is
+//! behind the default `elk` feature. Without it, only the edge drawing here
+//! (used for every flowchart) is built, and `layout: elk` falls back to the
+//! default layout.
 
-mod alg;
+// Most of this module drives the port: without it, only the edge drawing
+// is used.
+#![cfg_attr(not(feature = "elk"), allow(dead_code, unused_imports))]
+
+#[cfg(feature = "elk")]
+use carcimaid_elk as alg;
 
 use std::collections::HashMap;
 
@@ -51,12 +61,14 @@ enum Hierarchy {
 }
 
 /// The chart as mermaid describes it to ELK.
+#[cfg(feature = "elk")]
 struct ElkInput {
     input: alg::Input,
     items: Vec<Item>,
     index: HashMap<Item, usize>,
 }
 
+#[cfg(feature = "elk")]
 fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> ElkInput {
     // Subgraphs come before what they contain, siblings in model order.
     let mut items = vec![];
@@ -163,6 +175,7 @@ fn elk_input(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> ElkInput {
     }
 }
 
+#[cfg(feature = "elk")]
 fn elk_direction(d: Direction) -> alg::Direction {
     match d {
         Direction::LeftRight => alg::Direction::Right,
@@ -235,6 +248,7 @@ fn title_label(sg: &crate::ir::Subgraph, font: Font) -> super::er::Label {
 }
 
 /// Lay out a flowchart with ELK.
+#[cfg(feature = "elk")]
 pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     let theme_vars = super::theme_vars(chart);
     let font = theme_vars.font();
@@ -853,7 +867,7 @@ fn js_round(v: f64) -> i64 {
     (v + 0.5).floor() as i64
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "elk"))]
 mod tests {
     use crate::layout::{layout, LaidOut, LaidOutFlowchart};
     use crate::parser;
