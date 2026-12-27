@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant P
+    create participant B@{ "type": "boundary" }
+    P->>B: 1
+    create participant C@{ "type": "control" }
+    P->>C: 2
+    create participant E@{ "type": "entity" }
+    P->>E: 3
+    create participant D@{ "type": "database" }
+    P->>D: 4
+    create participant L@{ "type": "collections" }
+    P->>L: 5
+    create participant Q@{ "type": "queue" }
+    P->>Q: 6
+    destroy B
+    P->>B: 7
+    destroy C
+    C->>P: 8
+    destroy E
+    P->>E: 9
+    destroy D
+    D->>P: 10
+    destroy L
+    P->>L: 11
+    destroy Q
+    Q->>P: 12

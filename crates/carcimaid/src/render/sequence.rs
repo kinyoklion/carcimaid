@@ -8,8 +8,10 @@
 
 use super::seq_defs;
 use super::ID;
-use crate::ir::SeqArrow;
-use crate::layout::sequence::{LaidOutSequence, PlacedActor, PlacedMessage};
+use crate::ir::{ParticipantKind, SeqArrow};
+use crate::layout::sequence::{
+    LaidOutSequence, PlacedActor, PlacedMessage, PARTICIPANT_CIRCLE_RADIUS,
+};
 use std::fmt::Write;
 
 /// Render a laid-out sequence diagram to an SVG document string.
@@ -32,13 +34,6 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         vh = n(s.vb_h),
         id = ID,
     );
-
-    // Lifeline start y differs for actor-type (glyph, +80) vs box (+65).
-    // Lifeline runs from the bottom of the (possibly created-and-lowered) top
-    // box to the actor's stopy (bottom, or the destroy point).
-    let lifeline_y1 = |a: &crate::layout::sequence::PlacedActor| {
-        a.starty + if a.is_actor { ACTOR_GLYPH_H } else { a.height }
-    };
 
     // 0a. Participant `box` groupings (drawn behind everything, lowered to front).
     for b in &s.boxes {
@@ -87,94 +82,62 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         );
     }
 
-    // 1. Bottom (footer) actors, reverse participant order. A box footer is a
-    //    `<g>` with rect+label; an actor footer's *lowered* part is an empty
-    //    `<g>` (its glyph is emitted later, after the defs).
-    for a in s.actors.iter().rev() {
+    // 1. Bottom (footer) participants, reverse order. A figure leaves only an
+    //    empty `<g>` here: mermaid lowers the group of its (missing) lifeline,
+    //    and draws the figure later.
+    let actor_border = esc(&s.theme_vars.inline_color("actorBorder"));
+    let actor_bkg = esc(&s.theme_vars.inline_color("actorBkg"));
+    let last = s.actors.len().saturating_sub(1);
+    let footer = |actor| Head {
+        actor,
         // A destroyed actor's footer sits at its destroy point, not the bottom.
-        let fy = if a.destroyed { a.stopy } else { s.bottom_y };
-        if a.is_actor {
-            out.push_str("<g></g>");
-        } else if let Some(shape) = &a.shape {
-            draw_shape(
-                &mut out,
-                shape,
-                a.cx(),
-                a.x,
-                fy,
-                a.width,
-                a.height,
-                &a.label_lines,
-                &a.id,
-                false,
-            );
+        y: if actor.destroyed {
+            actor.stopy
         } else {
-            actor_box(
-                &mut out,
-                a.cx(),
-                a.x,
-                fy,
-                a.width,
-                a.height,
-                &a.label_lines,
-                &a.id,
-                false,
-            );
+            s.bottom_y
+        },
+        height: actor.footer_height,
+        top: false,
+        // mermaid's counter stays at the last participant.
+        index: last,
+        border: &actor_border,
+        fill: &actor_bkg,
+    };
+    let header = |index, actor| Head {
+        actor,
+        y: actor.starty,
+        height: actor.height,
+        top: true,
+        index,
+        border: &actor_border,
+        fill: &actor_bkg,
+    };
+    for a in s.actors.iter().rev() {
+        if is_figure(a.kind) {
+            out.push_str("<g></g>");
+        } else {
+            footer(a).draw_box(&mut out);
         }
     }
-    // 2. Top actors with lifelines, reverse participant order (id carries the
-    //    forward index, matching mermaid's `actor{N}`/`root-{N}`). For actors,
-    //    only the lifeline `<g>` is lowered here; the glyph comes after defs.
+    // 2. Top participants with lifelines, reverse participant order (id carries
+    //    the forward index, matching mermaid's `actor{N}`/`root-{N}`). For
+    //    figures, only the lifeline `<g>` is lowered here.
     for (i, a) in s.actors.iter().enumerate().rev() {
-        let cx = a.cx();
-        let _ = write!(out, "<g>");
         let _ = write!(
             out,
             concat!(
-                r#"<line id="actor{i}" x1="{cx}" y1="{y1}" x2="{cx}" y2="{y2}" "#,
+                r#"<g><line id="actor{i}" x1="{cx}" y1="{y1}" x2="{cx}" y2="{y2}" "#,
                 r##"class="actor-line 200" stroke-width="0.5px" stroke="#999" "##,
                 r#"name="{name}" data-et="life-line" data-id="{name}"/>"#,
             ),
             i = i,
-            cx = n(cx),
-            y1 = n(lifeline_y1(a)),
+            cx = n(a.cx()),
+            y1 = n(a.starty + lifeline_offset(a)),
             y2 = n(a.stopy),
             name = esc(&a.id),
         );
-        if !a.is_actor {
-            let _ = write!(
-                out,
-                r#"<g id="root-{i}" data-et="participant" data-type="participant" data-id="{id}">"#,
-                i = i,
-                id = esc(&a.id),
-            );
-            if let Some(shape) = &a.shape {
-                draw_shape(
-                    &mut out,
-                    shape,
-                    cx,
-                    a.x,
-                    a.starty,
-                    a.width,
-                    a.height,
-                    &a.label_lines,
-                    &a.id,
-                    true,
-                );
-            } else {
-                actor_box(
-                    &mut out,
-                    cx,
-                    a.x,
-                    a.starty,
-                    a.width,
-                    a.height,
-                    &a.label_lines,
-                    &a.id,
-                    true,
-                );
-            }
-            out.push_str("</g>");
+        if !is_figure(a.kind) {
+            header(i, a).draw_box(&mut out);
         }
         out.push_str("</g>");
     }
@@ -187,18 +150,8 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     out.push_str(seq_defs::SYMBOL_DEFS);
     out.push_str(seq_defs::MARKER_DEFS);
 
-    let actor_border = esc(&s.theme_vars.inline_color("actorBorder"));
-    // 6b. Actor-type stick-figure glyphs (non-lowered, so they land here in
-    //     participant order — all top glyphs, then all bottom glyphs). The
-    //     torso/arms id index is the participant index for top glyphs, and the
-    //     last actor index (n-1) for every bottom glyph (mermaid freezes its
-    //     `actorCnt` during the footer pass).
-    for (i, a) in s.actors.iter().enumerate().filter(|(_, a)| a.is_actor) {
-        actor_glyph(&mut out, a, a.starty, true, i, &actor_border);
-    }
-
-    // 7. Notes and control-structure boxes, in event order (both precede all
-    //    messages in mermaid's DOM), then messages.
+    // 7. Notes and control-structure boxes, in event order (both precede the
+    //    figures and all messages in mermaid's DOM).
     let mut pre: Vec<(usize, PreElem)> = Vec::new();
     pre.extend(s.notes.iter().map(|nt| (nt.id, PreElem::Note(nt))));
     pre.extend(s.blocks.iter().map(|b| (b.id, PreElem::Block(b))));
@@ -217,16 +170,19 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
             PreElem::Anchor => out.push_str("<g></g>"),
         }
     }
+    // 7b. Top figures (not lowered, so they land here in participant order).
+    for (i, a) in s.actors.iter().enumerate() {
+        if is_figure(a.kind) {
+            header(i, a).draw_figure(&mut out);
+        }
+    }
     for m in &s.messages {
         message(&mut out, m, &s.actors);
     }
 
-    // Bottom (footer) actor glyphs are drawn after the messages (footer pass);
-    // their torso/arms id index is frozen at the last actor index.
-    let last = s.actors.len().saturating_sub(1);
-    for a in s.actors.iter().filter(|a| a.is_actor) {
-        let fy = if a.destroyed { a.stopy } else { s.bottom_y };
-        actor_glyph(&mut out, a, fy, false, last, &actor_border);
+    // Bottom (footer) figures are drawn after the messages (footer pass).
+    for a in s.actors.iter().filter(|a| is_figure(a.kind)) {
+        footer(a).draw_figure(&mut out);
     }
 
     // 8. Title.
@@ -244,292 +200,317 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     out
 }
 
-/// Height of the actor stick-figure glyph (its lifeline starts `actorY + 80`).
-const ACTOR_GLYPH_H: f64 = 80.0;
-
-/// Emit an `actor`-type stick-figure glyph (head/torso/arms/legs + label),
-/// matching mermaid's `drawActorTypeActor`. `top` selects the top/bottom class;
-/// `stroke` is the theme's `actorBorder`, which mermaid also writes inline.
-fn actor_glyph(
-    out: &mut String,
-    actor: &PlacedActor,
-    y: f64,
-    top: bool,
-    n_idx: usize,
-    stroke: &str,
-) {
-    let (cx, lines, id) = (actor.cx(), &actor.label_lines, &actor.id);
-    let class = if top {
-        "actor-man actor-top"
-    } else {
-        "actor-man actor-bottom"
-    };
-    // The `data-*` participant attrs are only on the top glyph.
-    let data = if top {
-        r#" data-et="participant" data-type="actor""#
-    } else {
-        ""
-    };
-    let did = if top {
-        format!(r#" data-id="{}""#, esc(id))
-    } else {
-        String::new()
-    };
-    let _ = write!(
-        out,
-        r#"<g class="{class}" name="{name}"{data}{did} style="stroke: {stroke};">"#,
-        class = class,
-        name = esc(id),
-        data = data,
-        did = did,
-    );
-    // torso + arms carry ids; legs don't (offsets calibrated to the oracle).
-    let _ = write!(
-        out,
-        r#"<line id="actor-man-torso{n}" x1="{cx}" y1="{y1}" x2="{cx}" y2="{y2}"/>"#,
-        n = n_idx,
-        cx = n(cx),
-        y1 = n(y + 25.0),
-        y2 = n(y + 45.0),
-    );
-    let _ = write!(
-        out,
-        r#"<line id="actor-man-arms{n}" x1="{x1}" y1="{yy}" x2="{x2}" y2="{yy}"/>"#,
-        n = n_idx,
-        x1 = n(cx - 18.0),
-        x2 = n(cx + 18.0),
-        yy = n(y + 33.0),
-    );
-    let l = |out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64| {
-        let _ = write!(
-            out,
-            r#"<line x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
-            n(x1),
-            n(y1),
-            n(x2),
-            n(y2)
-        );
-    };
-    l(out, cx - 18.0, y + 60.0, cx, y + 45.0); // left leg
-    l(out, cx, y + 45.0, cx + 16.0, y + 60.0); // right leg
-    let _ = write!(
-        out,
-        r#"<circle cx="{cx}" cy="{cy}" r="15" width="150" height="65"/>"#,
-        cx = n(cx),
-        cy = n(y + 10.0),
-    );
-    actor_label(out, cx, y + 67.5, lines, "actor actor-man");
-    out.push_str("</g>");
+/// Whether mermaid draws `kind` as a figure with its label below, on top of the
+/// lifelines. The others are lowered behind everything, with their lifeline.
+fn is_figure(kind: ParticipantKind) -> bool {
+    matches!(
+        kind,
+        ParticipantKind::Actor
+            | ParticipantKind::Boundary
+            | ParticipantKind::Control
+            | ParticipantKind::Entity
+    )
 }
 
-/// Emit an actor box rect + centred label. `top` selects the top vs bottom
-/// (`actor-top`/`actor-bottom`) class.
-#[allow(clippy::too_many_arguments)]
-fn actor_box(
-    out: &mut String,
-    cx: f64,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    lines: &[String],
-    id: &str,
-    top: bool,
-) {
-    let class = if top {
-        "actor actor-top"
-    } else {
-        "actor actor-bottom"
-    };
-    if !top {
-        out.push_str("<g>");
-    }
-    let _ = write!(
-        out,
-        concat!(
-            r##"<rect x="{x}" y="{y}" fill="#eaeaea" stroke="#666" width="{w}" height="{h}" "##,
-            r#"name="{name}" rx="3" ry="3" class="{class}"/>"#,
-        ),
-        x = n(x),
-        y = n(y),
-        w = n(w),
-        h = n(h),
-        name = esc(id),
-        class = class,
-    );
-    actor_label(out, cx, y + h / 2.0, lines, "actor actor-box");
-    if !top {
-        out.push_str("</g>");
+/// How far below the top of a participant its lifeline starts.
+fn lifeline_offset(a: &PlacedActor) -> f64 {
+    match a.kind {
+        ParticipantKind::Participant | ParticipantKind::Collections | ParticipantKind::Queue => {
+            a.height
+        }
+        ParticipantKind::Database => a.height + 10.0,
+        ParticipantKind::Control | ParticipantKind::Entity => 75.0,
+        ParticipantKind::Actor | ParticipantKind::Boundary => 80.0,
     }
 }
 
-/// Emit a UML participant shape (`@{type}`): boundary/control/entity/database
-/// (icon + label below) or queue/collections (box-like, label inside). Geometry
-/// is a visual approximation of mermaid's shapes (which use browser `getBBox`).
-#[allow(clippy::too_many_arguments)]
-fn draw_shape(
-    out: &mut String,
-    shape: &str,
-    cx: f64,
-    x: f64,
+/// A participant as drawn at one end of its lifeline. The shapes are those of
+/// mermaid's `drawActorType*` functions, whose offsets often differ between the
+/// two ends.
+struct Head<'a> {
+    actor: &'a PlacedActor,
     y: f64,
-    w: f64,
-    h: f64,
-    lines: &[String],
-    id: &str,
+    height: f64,
+    /// At the top of the lifeline, not the foot.
     top: bool,
-) {
-    let cls = if top {
-        "actor actor-top"
-    } else {
-        "actor actor-bottom"
-    };
-    let fill = r##"fill="#eaeaea" stroke="#666""##;
-    if !top {
-        out.push_str("<g>");
+    /// The number in the ids.
+    index: usize,
+    /// The theme's `actorBorder` and `actorBkg`, which mermaid writes inline.
+    border: &'a str,
+    fill: &'a str,
+}
+
+impl Head<'_> {
+    fn end_class(&self) -> &'static str {
+        if self.top {
+            "actor-top"
+        } else {
+            "actor-bottom"
+        }
     }
-    let circle = |out: &mut String, ccx: f64, ccy: f64, r: f64| {
-        let _ = write!(
-            out,
-            r#"<circle cx="{cx}" cy="{cy}" r="{r}" {f} name="{id}" class="{cls}"/>"#,
-            cx = n(ccx),
-            cy = n(ccy),
-            r = n(r),
-            f = fill,
-            id = esc(id),
-            cls = cls,
-        );
-    };
-    let line = |out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64| {
-        let _ = write!(
-            out,
-            r##"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#666" stroke-width="1"/>"##,
-            x1 = n(x1),
-            y1 = n(y1),
-            x2 = n(x2),
-            y2 = n(y2),
-        );
-    };
-    match shape {
-        // Box-like shapes carry the label inside; the icon frames the whole box.
-        "queue" => {
-            // Horizontal cylinder (mermaid's queue): elliptical end caps.
-            let ry = h / 2.0;
-            let rx = ry / (2.5 + h / 50.0);
-            let body = format!(
-                "M {sx},{y} a {rx},{ry} 0 0 0 0,{h} h {hw} a {rx},{ry} 0 0 0 0,{nh} Z",
-                sx = n(x + rx),
-                y = n(y),
-                rx = n(rx),
-                ry = n(ry),
-                h = n(h),
-                hw = n(w - 2.0 * rx),
-                nh = n(-h),
-            );
-            let cap = format!(
-                "M {sx},{y} a {rx},{ry} 0 0 0 0,{h}",
-                sx = n(x + w - rx),
-                y = n(y),
-                rx = n(rx),
-                ry = n(ry),
-                h = n(h),
-            );
-            let _ = write!(
-                out,
-                r#"<path d="{d}" {f} name="{id}" class="{cls}"/>"#,
-                d = body,
-                f = fill,
-                id = esc(id),
-                cls = cls
-            );
-            let _ = write!(
-                out,
-                r##"<path d="{d}" fill="none" stroke="#666"/>"##,
-                d = cap
-            );
-            actor_label(out, cx, y + h / 2.0, lines, "actor actor-box");
+
+    /// The `data-*` attributes, which only the top has.
+    fn data(&self) -> String {
+        if !self.top {
+            return String::new();
         }
-        "collections" => {
-            // A shadow box offset behind, then the front box; label inside.
-            let _ = write!(
-                out,
-                r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" {f} name="{id}" class="{cls}"/>"#,
-                x = n(x + 6.0),
-                y = n(y - 6.0),
-                w = n(w),
-                h = n(h),
-                f = fill,
-                id = esc(id),
-                cls = cls,
-            );
-            let _ = write!(
-                out,
-                r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" {f} name="{id}" class="{cls}"/>"#,
-                x = n(x),
-                y = n(y),
-                w = n(w),
-                h = n(h),
-                f = fill,
-                id = esc(id),
-                cls = cls,
-            );
-            actor_label(out, cx, y + h / 2.0, lines, "actor actor-box");
+        format!(
+            r#" data-et="participant" data-type="{}" data-id="{}""#,
+            self.actor.kind.name(),
+            esc(&self.actor.id),
+        )
+    }
+
+    /// Emit the label centred in a box of the head's height, `dy` below it.
+    fn label(&self, out: &mut String, dx: f64, dy: f64, class: &str) {
+        // A stick figure's label goes by the figure's own height.
+        let height = match self.actor.kind {
+            ParticipantKind::Actor => self.actor.footer_height,
+            _ => self.height,
+        };
+        let (cx, cy) = (self.actor.cx() + dx, self.y + dy + height / 2.0);
+        actor_label(out, cx, cy, &self.actor.label_lines, class);
+    }
+
+    /// Emit a box-like participant.
+    fn draw_box(&self, out: &mut String) {
+        out.push_str("<g");
+        if self.top {
+            let _ = write!(out, r#" id="root-{}""#, self.index);
         }
-        // Icon shapes: small glyph in the upper area, label centred below it.
-        "database" => {
-            let rw = 18.0;
-            let ry = 5.0;
-            let bh = 26.0;
-            let (l, ty) = (cx - rw, y + 6.0);
-            let d = format!(
-                "M {l},{t} a {rw},{ry} 0 0 0 {d2},0 a {rw},{ry} 0 0 0 {nd2},0 l 0,{bh} a {rw},{ry} 0 0 0 {d2},0 l 0,{nbh}",
-                l = n(l), t = n(ty + ry), rw = n(rw), ry = n(ry),
-                d2 = n(rw * 2.0), nd2 = n(-rw * 2.0), bh = n(bh), nbh = n(-bh),
-            );
-            let _ = write!(
-                out,
-                r#"<path d="{d}" {f} name="{id}" class="{cls}"/>"#,
-                d = d,
-                f = fill,
-                id = esc(id),
-                cls = cls
-            );
-            actor_label(out, cx, y + h - 8.0, lines, "actor actor-box");
+        if self.actor.kind == ParticipantKind::Queue {
+            let _ = write!(out, r#" class="actor {}""#, self.end_class());
         }
-        _ => {
-            let (ccy, r) = (y + 18.0, 16.0);
-            match shape {
-                "boundary" => {
-                    line(out, cx - r - 12.0, y + 4.0, cx - r - 12.0, y + 32.0);
-                    line(out, cx - r - 12.0, ccy, cx - r, ccy);
-                    circle(out, cx, ccy, r);
-                }
-                "entity" => {
-                    circle(out, cx, ccy, r);
-                    line(out, cx - r, ccy + r + 4.0, cx + r, ccy + r + 4.0);
-                }
-                // control: circle with mermaid's concave arrowhead flick at the
-                // top (its `filled-head-control` marker, angled 172.5°).
-                _ => {
-                    circle(out, cx, ccy, r);
-                    let _ = write!(
-                        out,
-                        concat!(
-                            r##"<path d="M 14.4 5.6 L 7.2 10.4 L 8.8 5.6 L 7.2 0.8 Z" "##,
-                            r##"transform="translate({tx},{ty}) rotate(172.5) translate(-11,-5.8)" "##,
-                            r##"fill="#666" stroke="#666" stroke-width="1.2"/>"##,
-                        ),
-                        tx = n(cx),
-                        ty = n(ccy - r),
-                    );
-                }
+        let _ = write!(out, "{}>", self.data());
+        match self.actor.kind {
+            ParticipantKind::Collections => self.collections(out),
+            ParticipantKind::Queue => self.queue(out),
+            ParticipantKind::Database => self.database(out),
+            _ => {
+                let class = format!("actor {}", self.end_class());
+                self.rect(out, 0.0, r#" rx="3" ry="3""#, &class);
+                self.label(out, 0.0, 0.0, "actor actor-box");
             }
-            actor_label(out, cx, y + h - 8.0, lines, "actor actor-box");
         }
-    }
-    if !top {
         out.push_str("</g>");
     }
+
+    /// Emit the participant's rect, moved down and to the left by `offset`.
+    fn rect(&self, out: &mut String, offset: f64, corners: &str, class: &str) {
+        let _ = write!(
+            out,
+            concat!(
+                r##"<rect x="{x}" y="{y}" fill="#eaeaea" stroke="#666" width="{w}" "##,
+                r#"height="{h}" name="{name}"{corners} class="{class}"/>"#,
+            ),
+            x = n(self.actor.x - offset),
+            y = n(self.y + offset),
+            w = n(self.actor.width),
+            h = n(self.height),
+            name = esc(&self.actor.id),
+            corners = corners,
+            class = class,
+        );
+    }
+
+    fn collections(&self, out: &mut String) {
+        const OFFSET: f64 = 6.0;
+        self.rect(out, 0.0, "", &format!("actor {}", self.end_class()));
+        self.rect(out, OFFSET, "", "actor");
+        self.label(out, -OFFSET, OFFSET, "actor actor-box");
+    }
+
+    fn queue(&self, out: &mut String) {
+        let (w, h) = (self.actor.width, self.height);
+        let ry = h / 2.0;
+        let rx = ry / (2.5 + h / 50.0);
+        let start = format!("M {},{}", n(self.actor.x), n(self.y + ry));
+        let arc = format!("a {},{} 0 0 0 0,", n(rx), n(ry));
+        // The paths keep the line breaks of mermaid's.
+        let _ = write!(
+            out,
+            concat!(
+                r#"<g transform="translate({rx}, {up})"><path d="{start}&#10;    {arc}{h}&#10;"#,
+                r#"    h {inner}&#10;    {arc}-{h}&#10;    Z&#10;  "/></g>"#,
+                r#"<g transform="translate({right}, {up})">"#,
+                r#"<path d="{start}&#10;      {arc}{h}"/></g>"#,
+            ),
+            rx = n(rx),
+            up = n(-ry),
+            start = start,
+            arc = arc,
+            h = n(h),
+            inner = n(w - 2.0 * rx),
+            right = n(w - rx),
+        );
+        self.label(out, 0.0, 0.0, "actor actor-box");
+    }
+
+    fn database(&self, out: &mut String) {
+        // As tall as it is wide.
+        let w = self.actor.width / 3.0;
+        let rx = w / 2.0;
+        let ry = rx / (2.5 + w / 50.0);
+        let _ = write!(
+            out,
+            concat!(
+                r#"<g class="actor {end}" transform="translate({w}, {ry})" style="stroke: {border};">"#,
+                r#"<path d="&#10;  M {x},{y}&#10;  a {rx},{ry} 0 0 0 {w},0&#10;"#,
+                r#"  a {rx},{ry} 0 0 0 -{w},0&#10;  l 0,{side}&#10;"#,
+                r#"  a {rx},{ry} 0 0 0 {w},0&#10;  l 0,-{side}&#10;"/></g>"#,
+            ),
+            end = self.end_class(),
+            border = self.border,
+            x = n(self.actor.x),
+            y = n(self.y + ry),
+            w = n(w),
+            rx = n(rx),
+            ry = n(ry),
+            side = n(w - 2.0 * ry),
+        );
+        self.label(out, 0.0, 35.0, "actor actor-box");
+    }
+
+    /// Emit a figure.
+    fn draw_figure(&self, out: &mut String) {
+        let kind = self.actor.kind;
+        let (class, transform, style) = match kind {
+            ParticipantKind::Entity => (
+                "actor",
+                if self.top {
+                    "translate(0, 6)"
+                } else {
+                    "translate(0, 22)"
+                },
+                String::new(),
+            ),
+            ParticipantKind::Control => (
+                "actor-man",
+                "",
+                format!("stroke: {}; fill: {};", self.border, self.fill),
+            ),
+            ParticipantKind::Boundary => (
+                "actor-man",
+                "translate(0,21)",
+                format!("stroke: {};", self.border),
+            ),
+            _ => ("actor-man", "", format!("stroke: {};", self.border)),
+        };
+        let _ = write!(
+            out,
+            r#"<g class="{class} {end}" name="{name}""#,
+            class = class,
+            end = self.end_class(),
+            name = esc(&self.actor.id),
+        );
+        for (name, value) in [("transform", transform), ("style", style.as_str())] {
+            if !value.is_empty() {
+                let _ = write!(out, r#" {name}="{value}""#);
+            }
+        }
+        let _ = write!(out, "{}>", self.data());
+        let label_dy = match kind {
+            ParticipantKind::Boundary => self.boundary(out),
+            ParticipantKind::Control => self.control(out),
+            ParticipantKind::Entity => self.entity(out),
+            _ => self.stick_figure(out),
+        };
+        self.label(out, 0.0, label_dy, "actor actor-man");
+        out.push_str("</g>");
+    }
+
+    // Each figure returns how far its label is moved down.
+
+    fn stick_figure(&self, out: &mut String) -> f64 {
+        let (cx, y) = (self.actor.cx(), self.y);
+        // Only the torso and arms carry ids.
+        let torso = format!(r#" id="actor-man-torso{}""#, self.index);
+        let arms = format!(r#" id="actor-man-arms{}""#, self.index);
+        line(out, &torso, (cx, y + 25.0), (cx, y + 45.0));
+        line(out, &arms, (cx - 18.0, y + 33.0), (cx + 18.0, y + 33.0));
+        line(out, "", (cx - 18.0, y + 60.0), (cx, y + 45.0));
+        line(out, "", (cx, y + 45.0), (cx + 16.0, y + 60.0));
+        self.sized_circle(out, y + 10.0, 15.0);
+        35.0
+    }
+
+    fn boundary(&self, out: &mut String) -> f64 {
+        let r = PARTICIPANT_CIRCLE_RADIUS;
+        let (cx, cy) = (self.actor.cx(), self.y + 12.0);
+        let bar = cx - r * 2.5;
+        let torso = format!(r#" id="actor-man-torso{}""#, self.index);
+        let arms = format!(r#" id="actor-man-arms{}""#, self.index);
+        line(out, &torso, (bar, cy), (cx - 15.0, cy));
+        line(out, &arms, (bar, cy - 10.0), (bar, cy + 10.0));
+        let _ = write!(
+            out,
+            r#"<circle cx="{}" cy="{}" r="{}"/>"#,
+            n(cx),
+            n(cy),
+            n(r)
+        );
+        15.0
+    }
+
+    fn control(&self, out: &mut String) -> f64 {
+        let r = PARTICIPANT_CIRCLE_RADIUS;
+        let (cx, cy) = (self.actor.cx(), self.y + 32.0);
+        let _ = write!(
+            out,
+            concat!(
+                r#"<defs><marker id="{id}-filled-head-control" refX="11" refY="5.8" "#,
+                r#"markerWidth="20" markerHeight="28" orient="172.5" stroke-width="1.2">"#,
+                r#"<path d="M 14.4 5.6 L 7.2 10.4 L 8.8 5.6 L 7.2 0.8 Z"/></marker></defs>"#,
+                r#"<circle cx="{cx}" cy="{cy}" r="{r}" filter=""/>"#,
+                r#"<line marker-end="url(#{id}-filled-head-control)" transform="translate({cx}, {top})"/>"#,
+            ),
+            id = ID,
+            cx = n(cx),
+            cy = n(cy),
+            r = n(r),
+            top = n(cy - r),
+        );
+        r + if self.top { 12.0 } else { 5.0 }
+    }
+
+    fn entity(&self, out: &mut String) -> f64 {
+        let r = PARTICIPANT_CIRCLE_RADIUS;
+        let cx = self.actor.cx();
+        let (cy, label_dy) = if self.top {
+            (self.y + 25.0, 30.0)
+        } else {
+            (self.y + 10.0, 15.0)
+        };
+        self.sized_circle(out, cy, r);
+        let base = cy + r;
+        line(out, r#" stroke-width="2""#, (cx - r, base), (cx + r, base));
+        label_dy
+    }
+
+    /// Emit a circle with the participant's size on it, which has no effect.
+    fn sized_circle(&self, out: &mut String, cy: f64, r: f64) {
+        let _ = write!(
+            out,
+            r#"<circle cx="{}" cy="{}" r="{}" width="{}" height="{}"/>"#,
+            n(self.actor.cx()),
+            n(cy),
+            n(r),
+            n(self.actor.width),
+            n(self.height),
+        );
+    }
+}
+
+/// Emit a `<line>` with `attrs` (each after a space) on it.
+fn line(out: &mut String, attrs: &str, from: (f64, f64), to: (f64, f64)) {
+    let _ = write!(
+        out,
+        r#"<line{attrs} x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
+        n(from.0),
+        n(from.1),
+        n(to.0),
+        n(to.1),
+    );
 }
 
 /// Emit an actor/participant label (`byTspan`): one `<text>` per `<br>` line,

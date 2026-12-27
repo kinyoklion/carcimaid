@@ -10,8 +10,8 @@
 //! matching mermaid.
 
 use crate::ir::{
-    BlockBoundary, NotePlacement, Participant, SeqArrow, SeqEvent, SeqMessage, SeqNote,
-    SequenceDiagram,
+    BlockBoundary, NotePlacement, Participant, ParticipantKind, SeqArrow, SeqEvent, SeqMessage,
+    SeqNote, SequenceDiagram,
 };
 use crate::Result;
 
@@ -46,9 +46,11 @@ pub fn parse(source: &str) -> Result<SequenceDiagram> {
 
 /// Split source into statements on newlines and `;`, dropping `%%` comments.
 /// Sequence syntax has no bracket-nested newlines to protect, so this is a
-/// straightforward scan.
+/// straightforward scan. Only a participant's `@{ … }` block can span lines.
 fn split_statements(source: &str) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out: Vec<String> = Vec::new();
+    // Whether the last statement is a declaration whose `@{` is still open.
+    let mut in_config = false;
     for line in source.lines() {
         // Strip a `%%` line comment (sequence has no inline `%%{}` directives
         // we need mid-line, so cut at the first `%%`).
@@ -59,9 +61,26 @@ fn split_statements(source: &str) -> Vec<String> {
         // Sequence statements are newline-terminated (unlike flowchart, `;` is
         // not a separator — splitting on it would break `#lt;`-style entity
         // escapes and any label containing a semicolon).
-        out.push(line.to_string());
+        match out.last_mut() {
+            Some(stmt) if in_config => {
+                stmt.push('\n');
+                stmt.push_str(line);
+            }
+            _ => out.push(line.to_string()),
+        }
+        in_config = out.last().is_some_and(|stmt| opens_config(stmt));
     }
     out
+}
+
+/// Whether `stmt` declares a participant and ends inside its `@{ … }` block.
+fn opens_config(stmt: &str) -> bool {
+    let stmt = stmt.trim_start();
+    let stmt = keyword(stmt, "create").unwrap_or(stmt);
+    let declares = keyword(stmt, "participant").or_else(|| keyword(stmt, "actor"));
+    declares
+        .and_then(|body| body.split_once("@{"))
+        .is_some_and(|(_, config)| !config.contains('}'))
 }
 
 /// Parse one statement into the diagram, dispatching on its leading keyword.
@@ -94,21 +113,21 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
     }
     // participant / actor declarations
     if let Some(rest) = keyword(stmt, "participant") {
-        declare_participant(rest, false, d, *cur_box);
+        declare_participant(rest, ParticipantKind::Participant, d, *cur_box);
         return;
     }
     if let Some(rest) = keyword(stmt, "actor") {
-        declare_participant(rest, true, d, *cur_box);
+        declare_participant(rest, ParticipantKind::Actor, d, *cur_box);
         return;
     }
     if let Some(rest) = keyword(stmt, "create") {
         // `create participant X` / `create actor X` / `create X`
         let idx = if let Some(r) = keyword(rest, "participant") {
-            declare_participant(r, false, d, *cur_box)
+            declare_participant(r, ParticipantKind::Participant, d, *cur_box)
         } else if let Some(r) = keyword(rest, "actor") {
-            declare_participant(r, true, d, *cur_box)
+            declare_participant(r, ParticipantKind::Actor, d, *cur_box)
         } else {
-            declare_participant(rest, false, d, *cur_box)
+            declare_participant(rest, ParticipantKind::Participant, d, *cur_box)
         };
         if let Some(i) = idx {
             d.events.push(SeqEvent::Create(i));
@@ -116,18 +135,18 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
         return;
     }
     if let Some(rest) = keyword(stmt, "destroy") {
-        let i = ensure_participant(rest.trim(), false, d);
+        let i = ensure_participant(rest.trim(), d);
         d.events.push(SeqEvent::Destroy(i));
         return;
     }
     // activation
     if let Some(rest) = keyword(stmt, "activate") {
-        let i = ensure_participant(rest.trim(), false, d);
+        let i = ensure_participant(rest.trim(), d);
         d.events.push(SeqEvent::Activate(i));
         return;
     }
     if let Some(rest) = keyword(stmt, "deactivate") {
-        let i = ensure_participant(rest.trim(), false, d);
+        let i = ensure_participant(rest.trim(), d);
         d.events.push(SeqEvent::Deactivate(i));
         return;
     }
@@ -204,75 +223,83 @@ fn parse_block_boundary(stmt: &str, _d: &mut SequenceDiagram) -> Option<BlockBou
     None
 }
 
-/// Parse a `participant`/`actor` declaration body: `X` or `X as Alias`.
-/// `box_idx` is the enclosing `box` grouping, if any. Returns the participant
+/// Parse a `participant`/`actor` declaration body: `X`, `X as Alias`, either
+/// with an `@{ … }` block after the id. `kind` is what the keyword declares and
+/// `box_idx` the enclosing `box` grouping, if any. Returns the participant
 /// index (or `None` for an empty body).
 fn declare_participant(
     body: &str,
-    is_actor: bool,
+    kind: ParticipantKind,
     d: &mut SequenceDiagram,
     box_idx: Option<usize>,
 ) -> Option<usize> {
-    let body = body.trim();
-    // A trailing `@{ ... }` metadata block carries the participant shape and/or a
-    // display alias (e.g. `@{ "type": "boundary", "alias": "Auth" }`); capture
-    // them, then strip the block.
-    let shape = parse_shape_meta(body);
-    let meta_alias = parse_meta_value(body, "alias");
-    let body = body.split('@').next().unwrap_or(body).trim();
-    let (id, label) = match split_as(body) {
-        Some((id, alias)) => (id.trim().to_string(), alias.trim().to_string()),
-        None => (body.to_string(), body.to_string()),
+    let (id, alias, config) = match body.split_once("@{") {
+        Some((id, rest)) => {
+            let (config, after) = rest.split_once('}').unwrap_or((rest, ""));
+            (id, split_as(after).map(|(_, alias)| alias), config)
+        }
+        None => match split_as(body) {
+            Some((id, alias)) => (id, Some(alias), ""),
+            None => (body, None, ""),
+        },
     };
+    let id = id.trim();
     if id.is_empty() {
         return None;
     }
-    // An `@{ "alias": … }` sets the display label (unless an `as` alias already
-    // did, which `split_as` handled above by making label != id).
-    let label = match meta_alias {
-        Some(a) if label == id => a,
-        _ => label,
+    let config = super::flowchart::parse_metadata(config);
+    let config = |key: &str| {
+        let entry = config.iter().rfind(|(k, _)| k == key);
+        entry.map(|(_, value)| value.as_str())
     };
-    // A `wrap:` / `nowrap:` prefix on the label is a directive.
-    let mut wrap = false;
-    let mut label = label;
-    if let Some(l) = label.strip_prefix("wrap:") {
-        wrap = true;
-        label = l.trim().to_string();
-    } else if let Some(l) = label.strip_prefix("nowrap:") {
-        label = l.trim().to_string();
-    }
-    match d.participant_index(&id) {
+    let kind = config("type")
+        .and_then(ParticipantKind::from_name)
+        .unwrap_or(kind);
+    // A `wrap:` / `nowrap:` prefix on an `as` label is a directive.
+    let (wrap, alias) = match alias.map(str::trim) {
+        Some(a) => match (a.strip_prefix("wrap:"), a.strip_prefix("nowrap:")) {
+            (Some(a), _) => (true, Some(a.trim())),
+            (_, Some(a)) => (false, Some(a.trim())),
+            _ => (false, Some(a)),
+        },
+        None => (false, None),
+    };
+    // The block's `alias` only counts where there is no `as` label.
+    let label = match alias {
+        Some(a) if a != id => Some(a),
+        _ => config("alias").filter(|a| !a.is_empty()).or(alias),
+    };
+    let i = match d.participant_index(id) {
         Some(i) => {
-            // Re-declaration updates label/kind.
-            d.participants[i].label = label;
-            d.participants[i].is_actor = is_actor;
-            d.participants[i].wrap = wrap;
-            if shape.is_some() {
-                d.participants[i].shape = shape;
+            // Without a label, declaring a known participant again only puts it
+            // in a box.
+            if let Some(label) = label {
+                let p = &mut d.participants[i];
+                p.label = label.to_string();
+                p.kind = kind;
+                p.wrap = wrap;
             }
-            if box_idx.is_some() {
-                d.participants[i].box_idx = box_idx;
-            }
-            Some(i)
+            i
         }
         None => {
             d.participants.push(Participant {
-                id,
-                label,
-                is_actor,
-                box_idx,
+                id: id.to_string(),
+                label: label.unwrap_or(id).to_string(),
+                kind,
+                box_idx: None,
                 wrap,
-                shape,
             });
-            Some(d.participants.len() - 1)
+            d.participants.len() - 1
         }
-    }
+    };
+    let p = &mut d.participants[i];
+    p.box_idx = p.box_idx.or(box_idx);
+    Some(i)
 }
 
 /// Ensure a participant with id `id` exists (auto-created on first message
 /// reference), returning its index.
-fn ensure_participant(id: &str, is_actor: bool, d: &mut SequenceDiagram) -> usize {
+fn ensure_participant(id: &str, d: &mut SequenceDiagram) -> usize {
     let id = id.trim();
     if let Some(i) = d.participant_index(id) {
         return i;
@@ -280,37 +307,11 @@ fn ensure_participant(id: &str, is_actor: bool, d: &mut SequenceDiagram) -> usiz
     d.participants.push(Participant {
         id: id.to_string(),
         label: id.to_string(),
-        is_actor,
+        kind: ParticipantKind::Participant,
         box_idx: None,
         wrap: false,
-        shape: None,
     });
     d.participants.len() - 1
-}
-
-/// Extract a string value for `key` from a `@{ … "key": "value" … }` metadata
-/// block, if present.
-fn parse_meta_value(body: &str, key: &str) -> Option<String> {
-    let at = body.find("@{")?;
-    let meta = &body[at..];
-    let ki = meta.find(key)?;
-    // Value = the quoted string after the `:` that follows the key.
-    let after_key = &meta[ki + key.len()..];
-    let colon = after_key.find(':')?;
-    let rest = &after_key[colon + 1..];
-    let q1 = rest.find('"')?;
-    let q2 = rest[q1 + 1..].find('"')?;
-    Some(rest[q1 + 1..q1 + 1 + q2].to_string())
-}
-
-/// The `type` value from a `@{ … }` block, restricted to shapes we render.
-fn parse_shape_meta(body: &str) -> Option<String> {
-    parse_meta_value(body, "type").filter(|ty| {
-        matches!(
-            ty.as_str(),
-            "boundary" | "control" | "entity" | "database" | "collections" | "queue"
-        )
-    })
 }
 
 /// Parse a `box` header: an optional leading colour (`rgb(...)`, `#hex`, or a
@@ -399,7 +400,7 @@ fn parse_note(rest: &str, d: &mut SequenceDiagram) {
     }
     let actors: Vec<usize> = actors_str
         .split(',')
-        .map(|a| ensure_participant(a.trim(), false, d))
+        .map(|a| ensure_participant(a.trim(), d))
         .collect();
     if actors.is_empty() {
         return;
@@ -456,8 +457,8 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
     if from_str.is_empty() || to_str.is_empty() {
         return;
     }
-    let from = ensure_participant(from_str, false, d);
-    let to = ensure_participant(to_str, false, d);
+    let from = ensure_participant(from_str, d);
+    let to = ensure_participant(to_str, d);
     d.events.push(SeqEvent::Message(SeqMessage {
         from,
         to,
@@ -523,9 +524,14 @@ fn find_arrow(stmt: &str) -> Option<(usize, usize, SeqArrow)> {
     best
 }
 
-/// Split `X as Alias` at the ` as ` separator (whitespace-delimited).
+/// Split `X as Alias` at the ` as ` separator (whitespace-delimited, in any
+/// case).
 fn split_as(s: &str) -> Option<(&str, &str)> {
-    s.find(" as ").map(|at| (&s[..at], &s[at + 4..]))
+    let at = s
+        .as_bytes()
+        .windows(4)
+        .position(|w| w.eq_ignore_ascii_case(b" as "))?;
+    Some((&s[..at], &s[at + 4..]))
 }
 
 /// If `stmt` begins with keyword `kw` followed by whitespace or `:` (or is
@@ -581,6 +587,54 @@ mod tests {
         assert_eq!(d.participants[0].id, "J");
         assert_eq!(d.participants[0].label, "John");
         assert_eq!(d.participants[1].id, "Alice");
+    }
+
+    #[test]
+    fn participant_config() {
+        let d = parse(concat!(
+            "sequenceDiagram\n",
+            "participant A@{ \"type\": \"database\" }\n",
+            "participant B@{ type: queue, alias: Jobs }\n",
+            "actor C@{ \"type\": \"control\", \"alias\": \"Inner\" } AS Outer\n",
+            "participant D@{ \"alias\": \"type\" }\n",
+            "actor E@{\n  type: entity\n  alias: Lines\n}\n",
+            "participant F@{ \"type\": \"actor\" }\n",
+        ))
+        .unwrap();
+        let got: Vec<_> = d
+            .participants
+            .iter()
+            .map(|p| (p.id.as_str(), p.label.as_str(), p.kind))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("A", "A", ParticipantKind::Database),
+                ("B", "Jobs", ParticipantKind::Queue),
+                ("C", "Outer", ParticipantKind::Control),
+                ("D", "type", ParticipantKind::Participant),
+                ("E", "Lines", ParticipantKind::Entity),
+                ("F", "F", ParticipantKind::Actor),
+            ]
+        );
+    }
+
+    #[test]
+    fn declaring_a_participant_again_needs_a_label_to_change_it() {
+        let d = parse("sequenceDiagram\nactor A as Ann\nparticipant A\nB->>A: x\nactor B as Bob\n")
+            .unwrap();
+        let got: Vec<_> = d
+            .participants
+            .iter()
+            .map(|p| (p.label.as_str(), p.kind))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Ann", ParticipantKind::Actor),
+                ("Bob", ParticipantKind::Actor)
+            ]
+        );
     }
 
     #[test]
