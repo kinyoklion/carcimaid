@@ -160,7 +160,8 @@ Early but real: all 23 diagram types render.
   create/destroy), all message arrow types, central connections (`()`),
   activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`critical`/`break`/`rect` blocks, text wrapping
-  (`wrap`), multi-line labels, `mirrorActors`, themes and `themeVariables`.
+  (`wrap`), multi-line labels, `mirrorActors`, `showSequenceNumbers`,
+  themes and `themeVariables`.
 - **Class**: classes with generics, labels, annotations, members/methods
   (visibility, `$` static, `*` abstract), all relation types with cardinality
   labels, notes, lollipop interfaces, namespaces (nested, dotted, and
