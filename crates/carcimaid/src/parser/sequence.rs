@@ -320,36 +320,75 @@ fn decode_placeholders(s: &str) -> String {
         .replace("\u{b6}\u{df}", ";")
 }
 
-/// The entries of a flat JSON object. A value that is not a string is `None`.
-/// Like mermaid, this takes nothing from text that is not proper JSON.
-fn parse_json_object(text: &str) -> Option<Vec<(String, Option<String>)>> {
-    let mut rest = text.trim().strip_prefix('{')?.trim_start();
+/// The keys and values of a JSON object. A value that is not a string is `None`.
+type JsonEntries = Vec<(String, Option<String>)>;
+
+/// Parse a JSON object. Like mermaid, this takes nothing from text that is not proper JSON.
+fn parse_json_object(text: &str) -> Option<JsonEntries> {
+    let (entries, rest) = parse_json_entries(text.trim(), 0)?;
+    rest.is_empty().then_some(entries)
+}
+
+/// Read the JSON object at the start of `text`; returns its entries and what
+/// follows. `depth` is how many objects and arrays it is in.
+fn parse_json_entries(text: &str, depth: usize) -> Option<(JsonEntries, &str)> {
+    let mut rest = text.strip_prefix('{')?.trim_start();
     let mut out = Vec::new();
     if let Some(after) = rest.strip_prefix('}') {
-        return after.is_empty().then_some(out);
+        return Some((out, after));
     }
     loop {
         let (key, after) = parse_json_string(rest)?;
         rest = after.trim_start().strip_prefix(':')?.trim_start();
-        let value = if rest.starts_with('"') {
-            let (value, after) = parse_json_string(rest)?;
-            rest = after.trim_start();
-            Some(value)
-        } else {
-            let end = rest.find([',', '}'])?;
-            let scalar = rest[..end].trim();
-            if !matches!(scalar, "true" | "false" | "null") {
-                scalar.parse::<f64>().ok()?;
-            }
-            rest = &rest[end..];
-            None
-        };
+        let (value, after) = parse_json_value(rest, depth + 1)?;
         out.push((key, value));
+        rest = after.trim_start();
         if let Some(after) = rest.strip_prefix('}') {
-            return after.is_empty().then_some(out);
+            return Some((out, after));
         }
         rest = rest.strip_prefix(',')?.trim_start();
     }
+}
+
+/// Read the JSON value at the start of `text`; returns it, if it is a string,
+/// and what follows.
+fn parse_json_value(text: &str, depth: usize) -> Option<(Option<String>, &str)> {
+    // Keeps hostile input from overflowing the stack.
+    const MAX_DEPTH: usize = 100;
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    if text.starts_with('"') {
+        let (value, rest) = parse_json_string(text)?;
+        return Some((Some(value), rest));
+    }
+    if text.starts_with('{') {
+        return Some((None, parse_json_entries(text, depth)?.1));
+    }
+    if let Some(items) = text.strip_prefix('[') {
+        let mut rest = items.trim_start();
+        if let Some(after) = rest.strip_prefix(']') {
+            return Some((None, after));
+        }
+        loop {
+            rest = parse_json_value(rest, depth + 1)?.1.trim_start();
+            if let Some(after) = rest.strip_prefix(']') {
+                return Some((None, after));
+            }
+            rest = rest.strip_prefix(',')?.trim_start();
+        }
+    }
+    let end = text.find([',', '}', ']']).unwrap_or(text.len());
+    let scalar = text[..end].trim_end();
+    if !matches!(scalar, "true" | "false" | "null") {
+        // Rust also reads `inf`, `NaN` and `+1`.
+        let digits = scalar.strip_prefix('-').unwrap_or(scalar);
+        if !digits.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
+        scalar.parse::<f64>().ok()?;
+    }
+    Some((None, &text[end..]))
 }
 
 /// Read the JSON string at the start of `text`; returns it and what follows.
@@ -941,6 +980,32 @@ mod tests {
             assert_eq!(parse_json_object(text), None, "{text:?}");
         }
         assert_eq!(parse_json_object(" {} "), Some(Vec::new()));
+    }
+
+    #[test]
+    fn properties_with_nested_values() {
+        let class = |json: &str| {
+            let d = parse(&format!("sequenceDiagram\nproperties A: {json}\n")).unwrap();
+            d.participants[0].class.clone()
+        };
+        for json in [
+            r#"{"class": "svc", "tags": ["x", "y"], "o": {"k": 1}}"#,
+            r#"{"tags": ["]", "a, }", {"class": "no"}, [], [1, null]], "class": "svc"}"#,
+            r#"{"o": {"class": "no", "s": "}\"{"}, "e": {}, "class" : "svc" }"#,
+        ] {
+            assert_eq!(class(json).as_deref(), Some("svc"), "{json}");
+        }
+        let deep = format!(r#"{{"class": "svc", "a": {}"#, "[".repeat(100_000));
+        for json in [
+            r#"{"class": "svc", "tags": ["x",]}"#,
+            r#"{"class": "svc", "tags": ["x"}"#,
+            r#"{"class": "svc", "o": {"k"}}"#,
+            r#"{"class": "svc", "o": {"k": 1}"#,
+            r#"{"class": "svc", "n": -inf}"#,
+            &deep,
+        ] {
+            assert_eq!(class(json), None, "{:.60}", json);
+        }
     }
 
     #[test]
