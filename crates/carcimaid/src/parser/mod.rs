@@ -30,6 +30,7 @@ pub mod sequence;
 pub mod state;
 pub mod timeline;
 pub mod treemap;
+pub mod treeview;
 pub mod venn;
 pub mod xychart;
 pub mod zenuml;
@@ -243,6 +244,11 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h.starts_with("venn-beta") => Ok(Diagram::Venn(venn::parse(&original, source)?)),
         // mermaid's detector is `/^\s*ishikawa(-beta)?\b/i`.
         h if ishikawa::is_header(h) => Ok(Diagram::Ishikawa(ishikawa::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*treeView-beta/`; the grammar then wants it
+        // as a whole word.
+        h if h.starts_with("treeView-beta") => {
+            Ok(Diagram::TreeView(treeview::parse(&original, source)?))
+        }
         // mermaid's detector is `/^\s*zenuml/`.
         h if h.starts_with("zenuml") => Ok(Diagram::Zenuml(zenuml::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),

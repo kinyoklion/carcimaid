@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1540 cases across 25 diagram types** (harvested from mermaid's
+The corpus is **1602 cases across 26 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). All 25 types are implemented:
+ones). All 26 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -50,7 +50,8 @@ ones). All 25 types are implemented:
 | zenuml    | 41  | 40  |
 | venn      | 58  | 54  |
 | ishikawa  | 50  | 45  |
-| **total compared** | 1552 | **1322** |
+| treeview  | 62  | 54  |
+| **total compared** | 1614 | **1376** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -61,7 +62,8 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
 comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 45
-of the 47 comparable ones pass. The `pie/negative` case gives a slice a negative value,
+of the 47 comparable ones pass. Eight tree view cases are inputs mermaid
+rejects, so all 54 comparable ones pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
@@ -483,6 +485,18 @@ Remaining:
 - The effect is in bold, and only DejaVu Sans's bold face (and Open Sans's) is
   there to measure it with: in DejaVu Serif its width comes from the regular
   face, and characters DejaVu lacks (CJK) are taken to be 1em wide.
+
+## Tree view
+
+Done (54 cases compared, all without structural differences and nearly all of
+them byte for byte): the Langium grammar, where blanks at the end of a line
+indent the next name (or are an error, as in mermaid) and statements come
+before the names · rows as high as their label's `getBBox`, down to nothing
+for a blank name · the `config.treeView` options and
+`themeVariables.treeView` · accessibility text. As in mermaid, the `title` is
+read but not drawn, the root is always `/`, `look` changes nothing, and labels
+and lines are black in every theme unless `themeVariables.treeView` says
+otherwise.
 
 ## Mindmap
 

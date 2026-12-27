@@ -54,6 +54,8 @@ pub enum Diagram {
     Venn(VennDiagram),
     /// `ishikawa` / `ishikawa-beta` (fishbone) diagrams.
     Ishikawa(IshikawaDiagram),
+    /// `treeView-beta` diagrams.
+    TreeView(TreeViewDiagram),
     /// ZenUML sequence diagrams (`zenuml`).
     Zenuml(ZenumlDiagram),
 }
@@ -140,6 +142,11 @@ impl Diagram {
                 }
             }
             Diagram::Ishikawa(d) => {
+                if !d.theme_explicit {
+                    d.theme = theme;
+                }
+            }
+            Diagram::TreeView(d) => {
                 if !d.theme_explicit {
                     d.theme = theme;
                 }
@@ -2955,6 +2962,50 @@ pub struct IshikawaDiagram {
 pub struct IshikawaNode {
     pub text: String,
     pub children: Vec<IshikawaNode>,
+}
+
+/// A tree view: names nested like the files of a directory.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TreeViewDiagram {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, for
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// `themeVariables.treeView.labelFontSize` (default `16px`), as CSS.
+    pub label_font_size: String,
+    /// `themeVariables.treeView.labelColor` (default `black`).
+    pub label_color: String,
+    /// `themeVariables.treeView.lineColor` (default `black`).
+    pub line_color: String,
+    /// `treeView.rowIndent` (default 10): the length of the line in front of a
+    /// name.
+    pub row_indent: f64,
+    /// `treeView.paddingX` (default 5): the space on both sides of a name.
+    pub padding_x: f64,
+    /// `treeView.paddingY` (default 5): the space above and below a name.
+    pub padding_y: f64,
+    /// `treeView.lineThickness` (default 1).
+    pub line_thickness: f64,
+    /// `treeView.useMaxWidth` (default on).
+    pub use_max_width: bool,
+    /// The names in the order they are written, which is the order they are
+    /// drawn in. The root (`/`), which mermaid adds, is not among them.
+    pub nodes: Vec<TreeViewNode>,
+}
+
+/// A name in a tree view.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TreeViewNode {
+    /// How many nodes it is in, the root included. At most one more than that
+    /// of the node before it.
+    pub depth: usize,
+    pub name: String,
 }
 
 /// A kanban board (`kanban`).

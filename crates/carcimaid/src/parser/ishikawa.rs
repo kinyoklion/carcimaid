@@ -54,8 +54,8 @@ pub(super) fn is_header(word: &str) -> bool {
 }
 
 /// mermaid's `cleanupComments`: `%%` comment lines go, with the blank lines
-/// before them (which matter to the grammar).
-fn remove_comments(text: &str) -> String {
+/// before them (which matter to some grammars).
+pub(super) fn remove_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {

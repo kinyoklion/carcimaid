@@ -348,6 +348,34 @@ impl Font {
         (units.unwrap_or(0.0) * self.size / f64::from(f.units_per_em())).round()
     }
 
+    /// The font of an element in this one whose own `font-size` is the CSS
+    /// value `size`: this one's size where CSS would reject the value.
+    pub fn sized(self, size: &str) -> Font {
+        let v = size.trim().to_ascii_lowercase();
+        let relative = |unit: &str| {
+            let n: f64 = v.strip_suffix(unit)?.parse().ok()?;
+            (n > 0.0 && n.is_finite()).then_some(n)
+        };
+        let px = match v.as_str() {
+            "xx-small" => 9.0,
+            "x-small" => 10.0,
+            "small" => 13.0,
+            "medium" => 16.0,
+            "large" => 18.0,
+            "x-large" => 24.0,
+            "xx-large" => 32.0,
+            "xxx-large" => 48.0,
+            "smaller" => self.size / 1.2,
+            "larger" => self.size * 1.2,
+            _ if v.ends_with('%') => relative("%").map_or(self.size, |n| self.size * n / 100.0),
+            _ if v.ends_with("em") && !v.ends_with("rem") => {
+                relative("em").map_or(self.size, |n| self.size * n)
+            }
+            _ => css_px(&v).unwrap_or(self.size),
+        };
+        Font { size: px, ..self }
+    }
+
     /// The height of a block of `lines` rows: the first row's box, and 1.1em
     /// for each one after it.
     pub fn block_height(&self, lines: usize) -> f64 {
@@ -973,6 +1001,7 @@ fn entity_char(code: &str) -> Option<char> {
         "apos" => '\'',
         "semi" => ';',
         "percnt" => '%',
+        "infin" => '∞',
         "colon" => ':',
         "nbsp" => ' ',
         "hash" | "num" => '#',
@@ -1018,6 +1047,23 @@ mod tests {
             ("DejaVu Sans Mono", "1.5em", of(Family::Mono, 24.0)),
         ] {
             assert_eq!(Font::from_css(family, size), want, "{family} {size}");
+        }
+    }
+
+    #[test]
+    fn resolves_nested_font_sizes() {
+        let font = Font::from_css("serif", "20px");
+        for (css, px) in [
+            ("11.5px", 11.5),
+            ("1.5em", 30.0),
+            ("1.5rem", 24.0),
+            (" 80% ", 16.0),
+            ("Small", 13.0),
+            ("30", 20.0),
+            ("-1em", 20.0),
+            ("", 20.0),
+        ] {
+            assert_eq!(font.sized(css), Font { size: px, ..font }, "{css}");
         }
     }
 

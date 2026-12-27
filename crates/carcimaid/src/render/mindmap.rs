@@ -362,11 +362,13 @@ pub(super) fn text_rows(s: &mut String, l: &Label, style: &str) {
 }
 
 /// A number as Chromium's CSS serialization writes it: at most six
-/// significant digits, without trailing zeros.
+/// significant digits, a tie rounded to the even one, without trailing zeros.
 pub(crate) fn css_number(v: f64) -> String {
     if !v.is_finite() || v == 0.0 || (v.abs() >= 1e-4 && v.abs() < 1e6) && v == v.round() {
         return js_num(v);
     }
+    // JavaScript's `toPrecision` rounds ties up.
+    let v = format!("{v:.5e}").parse().unwrap_or(v);
     let p = crate::numfmt::to_precision(v, 6);
     if p.contains('e') || !p.contains('.') {
         return p;
@@ -401,6 +403,16 @@ fn base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn css_numbers_round_ties_to_even() {
+        assert_eq!(css_number(80.15625), "80.1562");
+        assert_eq!(css_number(159.5625), "159.562");
+        assert_eq!(css_number(80.09375), "80.0938");
+        assert_eq!(css_number(99.96875), "99.9688");
+        assert_eq!(css_number(57.5), "57.5");
+        assert_eq!(css_number(1234567.0), "1.23457e+6");
+    }
 
     #[test]
     fn odd_inputs_render_or_fail_cleanly() {

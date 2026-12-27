@@ -76,7 +76,7 @@ pub struct RenderOptions {
     /// requirement, architecture, sankey, user journey and C4 diagrams,
     /// xycharts, gantt charts, treemaps, mindmaps, timelines, quadrant
     /// charts, radar charts, pie charts, kanban boards, packet diagrams,
-    /// venn diagrams and Ishikawa diagrams.
+    /// venn diagrams, Ishikawa diagrams and tree views.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///
