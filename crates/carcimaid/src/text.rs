@@ -322,6 +322,32 @@ impl Font {
         }
     }
 
+    /// `text`'s box as Chromium's `getBBox` takes it, in the bold face when
+    /// `bold`, relative to where it starts: `(left, right, advance)`. The
+    /// advance is rounded up to 1/64px, and the right edge is the advance or
+    /// the glyphs' ink where that reaches further (see
+    /// [`computed_text_length`] for the size it is shaped at).
+    pub fn run_box(&self, text: &str, bold: bool) -> (f64, f64, f64) {
+        let shaped = Font {
+            size: screen_font_size(self.size, 1.0),
+            ..*self
+        };
+        let (l, r, advance) = shaped.extent_styled(text, bold);
+        let advance = (advance * 64.0).ceil() / 64.0;
+        (l.min(0.0), r.max(advance), advance)
+    }
+
+    /// The font's x-height, rounded to a whole pixel (see [`x_height`]).
+    pub fn x_height(&self) -> f64 {
+        let f = self.face();
+        // Not every font's OS/2 table has it (see [`x_height`]).
+        let units = f.x_height().map(f64::from).or_else(|| {
+            let g = f.glyph_index('x')?;
+            Some(f64::from(f.glyph_bounding_box(g)?.y_max))
+        });
+        (units.unwrap_or(0.0) * self.size / f64::from(f.units_per_em())).round()
+    }
+
     /// The height of a block of `lines` rows: the first row's box, and 1.1em
     /// for each one after it.
     pub fn block_height(&self, lines: usize) -> f64 {
@@ -946,6 +972,7 @@ fn entity_char(code: &str) -> Option<char> {
         "quot" => '"',
         "apos" => '\'',
         "semi" => ';',
+        "percnt" => '%',
         "colon" => ':',
         "nbsp" => ' ',
         "hash" | "num" => '#',

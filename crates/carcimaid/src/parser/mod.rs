@@ -16,6 +16,7 @@ pub mod er;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
+pub mod ishikawa;
 pub mod journey;
 pub mod kanban;
 pub mod mindmap;
@@ -240,6 +241,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // mermaid's detector is `/^\s*venn-beta/`; the grammar then wants it
         // as a whole word.
         h if h.starts_with("venn-beta") => Ok(Diagram::Venn(venn::parse(&original, source)?)),
+        // mermaid's detector is `/^\s*ishikawa(-beta)?\b/i`.
+        h if ishikawa::is_header(h) => Ok(Diagram::Ishikawa(ishikawa::parse(&original, source)?)),
         // mermaid's detector is `/^\s*zenuml/`.
         h if h.starts_with("zenuml") => Ok(Diagram::Zenuml(zenuml::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),

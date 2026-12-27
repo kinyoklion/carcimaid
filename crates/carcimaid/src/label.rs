@@ -339,7 +339,7 @@ const KEPT_ATTRS: &[&str] = &[
 /// What DOMPurify makes of a label: known tags, normalized the way a browser
 /// serializes them (lower case, double-quoted attributes, closed), with
 /// everything else dropped. Text without a `<` is returned as is.
-fn sanitize(s: &str) -> String {
+pub(crate) fn sanitize(s: &str) -> String {
     if !s.contains('<') {
         return s.to_string();
     }

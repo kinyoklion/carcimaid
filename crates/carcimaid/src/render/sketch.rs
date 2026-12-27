@@ -112,7 +112,7 @@ fn translation(transform: &str) -> (f64, f64) {
 
 /// `getBBox` of a path that rough.js wrote (absolute `M`, `L` and `C`): the
 /// tight bounds of what it draws.
-pub(super) fn path_bounds(d: &str) -> Option<Bounds> {
+pub(crate) fn path_bounds(d: &str) -> Option<Bounds> {
     let mut bounds: Option<Bounds> = None;
     let mut pen = (0.0, 0.0);
     let mut numbers = Vec::with_capacity(6);

@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1490 cases across 24 diagram types** (harvested from mermaid's
+The corpus is **1540 cases across 25 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). All 24 types are implemented:
+ones). All 25 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -49,7 +49,8 @@ ones). All 24 types are implemented:
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
 | venn      | 58  | 54  |
-| **total compared** | 1502 | **1277** |
+| ishikawa  | 50  | 45  |
+| **total compared** | 1552 | **1322** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -59,7 +60,8 @@ One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
 mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
-comparable ones pass. The `pie/negative` case gives a slice a negative value,
+comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 45
+of the 47 comparable ones pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
@@ -463,6 +465,24 @@ Remaining:
 
 - `Math.sin` and `Math.cos` come from the standard library, whose last digit
   can differ from V8's, so a coordinate may differ in its last digits.
+
+## Ishikawa
+
+Done (47 cases compared, 45 without structural differences and nearly all of
+those byte for byte): the jison grammar, with its rules on blank lines (one
+right after the header is an error, as in mermaid) and on the header keyword,
+and `ishikawaDb`'s nesting · the renderer's bones, whose place depends on the
+measured labels · labels wrapped by characters, `<br>` breaks and entity
+escapes · `fontSize`, which only spaces the lines, and
+`themeVariables.fontSize`, which sizes the causes' labels ·
+`look: handDrawn` · the five themes with `themeVariables` overrides ·
+`diagramPadding` and `useMaxWidth`.
+
+Remaining:
+
+- The effect is in bold, and only DejaVu Sans's bold face (and Open Sans's) is
+  there to measure it with: in DejaVu Serif its width comes from the regular
+  face, and characters DejaVu lacks (CJK) are taken to be 1em wide.
 
 ## Mindmap
 

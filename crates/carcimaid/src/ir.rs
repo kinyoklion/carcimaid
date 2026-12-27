@@ -52,6 +52,8 @@ pub enum Diagram {
     Packet(PacketDiagram),
     /// `venn-beta` diagrams.
     Venn(VennDiagram),
+    /// `ishikawa` / `ishikawa-beta` (fishbone) diagrams.
+    Ishikawa(IshikawaDiagram),
     /// ZenUML sequence diagrams (`zenuml`).
     Zenuml(ZenumlDiagram),
 }
@@ -135,6 +137,11 @@ impl Diagram {
             Diagram::Venn(v) => {
                 if !v.theme_explicit {
                     v.theme = theme;
+                }
+            }
+            Diagram::Ishikawa(d) => {
+                if !d.theme_explicit {
+                    d.theme = theme;
                 }
             }
             // ZenUML draws in its own fixed colours, whatever the theme.
@@ -2915,6 +2922,39 @@ pub struct VennStyle {
     /// The names of the sets (or the id of the `text` node), sorted.
     pub targets: Vec<String>,
     pub entries: Vec<(String, String)>,
+}
+
+/// An Ishikawa (fishbone, or cause-and-effect) diagram.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IshikawaDiagram {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, for
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
+    pub look: Look,
+    /// `handDrawnSeed`: the seed of the hand-drawn look's sketches.
+    pub hand_drawn_seed: i32,
+    /// The top-level `fontSize` (default 16), which spaces the lines of a
+    /// label. The stylesheet sets the size of the text itself.
+    pub font_size: f64,
+    /// `ishikawa.diagramPadding` (default 20).
+    pub diagram_padding: f64,
+    /// `ishikawa.useMaxWidth` (default on).
+    pub use_max_width: bool,
+    /// The effect, with its causes as children. A diagram of blank lines has
+    /// none, and nothing is drawn.
+    pub root: Option<IshikawaNode>,
+}
+
+/// The effect, or a cause of its parent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IshikawaNode {
+    pub text: String,
+    pub children: Vec<IshikawaNode>,
 }
 
 /// A kanban board (`kanban`).

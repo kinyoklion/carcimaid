@@ -31,6 +31,7 @@ pub mod fcose;
 pub mod gantt;
 pub mod git;
 pub(crate) mod graphlib;
+pub mod ishikawa;
 pub mod journey;
 pub mod kanban;
 pub mod mindmap;
@@ -76,6 +77,7 @@ pub enum LaidOut {
     C4(Box<c4::LaidOutC4>),
     Packet(Box<packet::LaidOutPacket>),
     Venn(Box<venn::LaidOutVenn>),
+    Ishikawa(Box<ishikawa::LaidOutIshikawa>),
     Zenuml(Box<zenuml::LaidOutZenuml>),
 }
 
@@ -293,6 +295,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::C4(c) => Ok(LaidOut::C4(Box::new(c4::layout(c)?))),
         Diagram::Packet(p) => Ok(LaidOut::Packet(Box::new(packet::layout(p)))),
         Diagram::Venn(v) => Ok(LaidOut::Venn(Box::new(venn::layout(v)?))),
+        Diagram::Ishikawa(i) => Ok(LaidOut::Ishikawa(Box::new(ishikawa::layout(i)))),
         Diagram::Zenuml(z) => Ok(LaidOut::Zenuml(Box::new(zenuml::layout(z)))),
     }
 }

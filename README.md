@@ -132,9 +132,9 @@ any count inside matches.
 
 ## Status
 
-Early but real: all 24 diagram types render.
+Early but real: all 25 diagram types render.
 
-- **Corpus**: ~1,100 diagrams covering all 24 mermaid diagram types, harvested
+- **Corpus**: ~1,100 diagrams covering all 25 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
   in each `corpus/<type>/mermaid/SOURCES.tsv`), plus a few hand-written seeds.
 - **Flowchart** (most mature): parser covers directions, the v11 shape catalog
@@ -235,6 +235,13 @@ Early but real: all 24 diagram types render.
   `look: handDrawn`, in all five themes. Circles are placed by a port of
   venn.js, which mermaid uses; every venn diagram the oracle renders matches
   it.
+- **Ishikawa** (fishbone): `ishikawa` and `ishikawa-beta` with an effect and
+  its causes, nested to any depth by indentation, `<br>` breaks, `#…;` entity
+  escapes and comments, the `config.ishikawa` options (`diagramPadding`,
+  `useMaxWidth`), the `fontSize` setting, `themeVariables` and
+  `look: handDrawn`, in all five themes. Every Ishikawa diagram the oracle
+  renders matches it, except where the effect's bold label is in DejaVu Serif
+  or needs a fallback font.
 - **Mindmap**: `mindmap` with nesting by indentation, all seven node shapes
   (default, `[square]`, `(rounded)`, `((circle))`, `)cloud(`, `))bang((` and
   `{{hexagon}}`), quoted and markdown labels wrapped at `maxNodeWidth`,
