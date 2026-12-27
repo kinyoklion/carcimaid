@@ -1,0 +1,34 @@
+sequenceDiagram
+    participant A
+    participant B
+    A->>B: Counted, not numbered
+    B-->>A: Also counted
+    autonumber
+    A->>B: Third
+    A->>A: To itself
+    A<<->>B: Both ways
+    B<<-->>A: And back
+    autonumber off
+    A->>B: Hidden
+    autonumber
+    B->>A: Carries on
+    autonumber 10.1 .01
+    A->>B: Decimals
+    B->>B: More decimals
+    autonumber off
+    A->>B: Hidden
+    autonumber
+    B->>A: Keeps the step
+    autonumber 99.95 .05
+    A->>B: Two decimals
+    B->>A: None
+    autonumber 0 0
+    A->>B: Zeros change nothing
+    autonumber 999.99 .25
+    A->>B: Six characters
+    autonumber 5
+    A->>B: In ones again
+    B->>A: Six
+    autonumber 99999
+    A->>B: Five characters
+    B->>A: Six characters

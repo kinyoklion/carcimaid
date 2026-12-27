@@ -1,0 +1,14 @@
+---
+config:
+  sequence:
+    showSequenceNumbers: true
+---
+sequenceDiagram
+    A->>B: One
+    B->>B: Two
+    B()->>()A: Three
+    A<<->>B: Four
+    autonumber off
+    A->>B: Five
+    autonumber 10 5
+    B()->>()A: Ten

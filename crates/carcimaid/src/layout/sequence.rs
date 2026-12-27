@@ -419,8 +419,8 @@ pub struct PlacedMessage {
     pub circles: Vec<f64>,
     /// A self-message (`from == to`), drawn as a cubic loop path.
     pub self_loop: bool,
-    /// Autonumber index, if numbering is active for this message.
-    pub seq_num: Option<i64>,
+    /// The message's number, if it shows one.
+    pub seq_num: Option<f64>,
     /// Centre x of the number.
     pub num_x: f64,
 }
@@ -888,7 +888,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) ->
                 }
                 out = Arranged::Message(span);
             }
-            SeqEvent::Autonumber(_) | SeqEvent::Create(_) | SeqEvent::Destroy(_) => {}
+            SeqEvent::Autonumber { .. } | SeqEvent::Create(_) | SeqEvent::Destroy(_) => {}
         }
         arranged.push(out);
     }
@@ -1072,7 +1072,9 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let mut blocks: Vec<PlacedBlock> = Vec::new();
     let mut rects: Vec<PlacedRect> = Vec::new();
     let mut activations: Vec<PlacedActivation> = Vec::new();
-    let mut autonum: Option<(i64, i64)> = None;
+    // Every message is counted, whether or not it shows its number.
+    let (mut number, mut number_step) = (1.0, 1.0);
+    let mut autonumber = false;
     // Participants awaiting their introducing/destroying message.
     let mut pending_create: Vec<usize> = Vec::new();
     let mut pending_destroy: Vec<usize> = Vec::new();
@@ -1085,7 +1087,16 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             sid += 1;
         }
         match ev {
-            SeqEvent::Autonumber(v) => autonum = *v,
+            SeqEvent::Autonumber {
+                visible,
+                start,
+                step,
+            } => {
+                autonumber = *visible;
+                // mermaid ignores a zero.
+                number = start.filter(|n| *n != 0.0).unwrap_or(number);
+                number_step = step.filter(|n| *n != 0.0).unwrap_or(number_step);
+            }
             SeqEvent::Create(a) => {
                 actors[*a].created = true;
                 pending_create.push(*a);
@@ -1258,10 +1269,9 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     sid += 1;
                 }
 
-                let seq_num = autonum.map(|(idx, _)| idx);
-                if let Some((idx, step)) = autonum {
-                    autonum = Some((idx + step, step));
-                }
+                let numbered = autonumber || d.config.show_sequence_numbers;
+                let seq_num = numbered.then_some(number);
+                number = ((number + number_step) * 100.0).round() / 100.0;
 
                 // The number sits by the end without an arrowhead.
                 let num_x = if self_loop || (start_x <= stop_x) != m.arrow.is_reverse() {
@@ -1269,7 +1279,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 } else {
                     hi - 1.0
                 };
-                let line_x = if seq_num.is_some() {
+                let line_x = if numbered {
                     numbered_line(m, start_x, stop_x)
                 } else {
                     (start_x, stop_x)
@@ -1286,7 +1296,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     start_x,
                     stop_x,
                     line_x,
-                    circles: central_circles(m, &actors, seq_num.is_some()),
+                    // mermaid makes no room here for `showSequenceNumbers`.
+                    circles: central_circles(m, &actors, autonumber),
                     self_loop,
                     seq_num,
                     num_x,

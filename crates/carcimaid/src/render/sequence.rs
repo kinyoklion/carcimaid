@@ -820,12 +820,11 @@ fn message(out: &mut String, m: &PlacedMessage, actors: &[crate::layout::sequenc
     if let Some(seq) = m.seq_num {
         // Autonumber circle (drawn by the zero-length line's marker) + number.
         let ax = m.num_x;
-        let fs = if seq >= 100000 {
-            "7px"
-        } else if seq >= 1000 {
-            "9px"
-        } else {
-            "12px"
+        let seq = seq.to_string();
+        let fs = match seq.len() {
+            0..=3 => "12px",
+            4..=5 => "9px",
+            _ => "7px",
         };
         let _ = write!(
             out,

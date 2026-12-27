@@ -38,6 +38,8 @@ pub(crate) fn config(entries: &[(String, String)]) -> SequenceConfig {
     SequenceConfig {
         wrap: top("wrap") == Some("true") || own("wrap") == Some("true"),
         mirror_actors: top("mirrorActors").or(own("mirrorActors")) != Some("false"),
+        show_sequence_numbers: top("showSequenceNumbers").or(own("showSequenceNumbers"))
+            == Some("true"),
     }
 }
 
@@ -183,18 +185,16 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
     // autonumber
     if stmt == "autonumber" || keyword(stmt, "autonumber").is_some() {
         let rest = keyword(stmt, "autonumber").unwrap_or("").trim();
-        if rest == "off" || rest.is_empty() {
-            d.events.push(SeqEvent::Autonumber(if rest == "off" {
-                None
-            } else {
-                Some((1, 1))
-            }));
-        } else {
-            let mut it = rest.split_whitespace();
-            let start = it.next().and_then(|s| s.parse().ok()).unwrap_or(1);
-            let step = it.next().and_then(|s| s.parse().ok()).unwrap_or(1);
-            d.events.push(SeqEvent::Autonumber(Some((start, step))));
-        }
+        let mut args = rest.split_whitespace();
+        let first = args.next();
+        let start = first.and_then(sequence_number);
+        // A start without a step counts in ones again.
+        let step = start.map(|_| args.next().and_then(sequence_number).unwrap_or(1.0));
+        d.events.push(SeqEvent::Autonumber {
+            visible: first != Some("off"),
+            start,
+            step,
+        });
         return;
     }
     // notes
@@ -554,6 +554,20 @@ fn split_as(s: &str) -> Option<(&str, &str)> {
     Some((&s[..at], &s[at + 4..]))
 }
 
+/// A number as mermaid writes `autonumber`'s: digits with at most two decimals
+/// (`10`, `10.1`, `.01`).
+fn sequence_number(s: &str) -> Option<f64> {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let (whole, decimals) = match s.split_once('.') {
+        Some((whole, decimals)) if (1..=2).contains(&decimals.len()) => (whole, decimals),
+        Some(_) => return None,
+        None => (s, ""),
+    };
+    (digits(whole) && digits(decimals))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
 /// If `stmt` begins with keyword `kw` followed by whitespace or `:` (or is
 /// exactly `kw`), return the remainder (trimmed of a leading separator).
 fn keyword<'a>(stmt: &'a str, kw: &str) -> Option<&'a str> {
@@ -768,13 +782,43 @@ mod tests {
         )
         .unwrap();
         assert_eq!(d.title.as_deref(), Some("My Seq"));
-        assert!(matches!(d.events[0], SeqEvent::Autonumber(Some((1, 1)))));
+        assert!(matches!(
+            d.events[0],
+            SeqEvent::Autonumber {
+                visible: true,
+                start: None,
+                step: None
+            }
+        ));
         let note = d.events.iter().find_map(|e| match e {
             SeqEvent::Note(n) => Some(n),
             _ => None,
         });
         assert!(note.is_some());
         assert_eq!(note.unwrap().actors.len(), 2);
+    }
+
+    #[test]
+    fn autonumber_arguments() {
+        for (args, expected) in [
+            ("", (true, None, None)),
+            ("off", (false, None, None)),
+            ("5", (true, Some(5.0), Some(1.0))),
+            ("10.1 .01", (true, Some(10.1), Some(0.01))),
+            ("0 0", (true, Some(0.0), Some(0.0))),
+            ("inf", (true, None, None)),
+            ("1.234", (true, None, None)),
+            ("-1", (true, None, None)),
+        ] {
+            let d = parse(&format!("sequenceDiagram\nautonumber {args}\n")).unwrap();
+            let (visible, start, step) = expected;
+            let expected = SeqEvent::Autonumber {
+                visible,
+                start,
+                step,
+            };
+            assert_eq!(d.events, [expected], "autonumber {args}");
+        }
     }
 
     #[test]

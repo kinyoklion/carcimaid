@@ -868,6 +868,8 @@ pub struct SequenceConfig {
     pub wrap: bool,
     /// Draw the participants again at the foot of their lifelines.
     pub mirror_actors: bool,
+    /// Number the messages even where `autonumber` does not.
+    pub show_sequence_numbers: bool,
 }
 
 impl Default for SequenceConfig {
@@ -875,6 +877,7 @@ impl Default for SequenceConfig {
         SequenceConfig {
             wrap: false,
             mirror_actors: true,
+            show_sequence_numbers: false,
         }
     }
 }
@@ -979,8 +982,14 @@ pub enum SeqEvent {
     /// A block boundary (loop/alt/opt/par/critical/break/rect). The linear
     /// start/else/end model matches mermaid's LINETYPE stream.
     Block(BlockBoundary),
-    /// `autonumber [start [step]]` / `autonumber off` — toggles numbering.
-    Autonumber(Option<(i64, i64)>),
+    /// `autonumber [start [step]]` / `autonumber off` — shows or hides the
+    /// numbers. Messages are counted either way; `start` and `step` change the
+    /// count from here on.
+    Autonumber {
+        visible: bool,
+        start: Option<f64>,
+        step: Option<f64>,
+    },
     /// `create [participant|actor] X` — the participant's box appears at the
     /// next message rather than the top.
     Create(usize),
