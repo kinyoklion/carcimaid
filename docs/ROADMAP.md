@@ -26,7 +26,7 @@ ones). All 23 types are implemented:
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 232 | 207 |
-| sequence  | 170 | 90 |
+| sequence  | 178 | 120 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
@@ -132,8 +132,9 @@ title-driven width) · all message arrow types incl. the 16 directional arrows
 (loop/alt/opt/par, sections) with depth-proportional nested margins · rect
 background regions (nested, drawn outer-first) · activations (`+`/`-` bars) ·
 create/destroy participants · autonumber · title · multi-line (`<br>`) labels ·
-`#entity;` escapes · `:wrap:`/`:nowrap:` wrapping of notes, messages, and
-participant labels · the `@{ type }` participant shapes (boundary/control/entity/
+`#entity;` escapes · wrapping of notes, messages, participant labels and `box`
+names with `:wrap:`/`:nowrap:` or the `wrap` option, at the same words as mermaid ·
+`mirrorActors` · spacing for long notes and labels · the `@{ type }` participant shapes (boundary/control/entity/
 database/queue/collections), with `alias` · redeclared participants.
 
 Remaining:

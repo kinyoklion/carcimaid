@@ -837,11 +837,16 @@ pub struct SequenceDiagram {
     pub acc_descr: Option<String>,
     /// Participants in first-seen (left-to-right) order.
     pub participants: Vec<Participant>,
+    /// Indices of the participants as they were declared (or first used). One
+    /// that is given a label later on is in here again. mermaid takes the
+    /// neighbours that labels have to fit between from this order.
+    pub declared: Vec<usize>,
     /// The ordered event stream.
     pub events: Vec<SeqEvent>,
     /// Participant `box` groupings (a labelled/coloured rect around a run of
     /// participants).
     pub boxes: Vec<SeqBox>,
+    pub config: SequenceConfig,
     /// Colour theme (`config.theme` frontmatter, or the caller's default via
     /// [`crate::render_to_svg_with`]). Selects the [`SeqPalette`]; defaults to
     /// [`Theme::Default`].
@@ -854,6 +859,26 @@ pub struct SequenceDiagram {
     pub theme_variables: Vec<(String, String)>,
 }
 
+/// The `config.sequence` options carcimaid honours. An init directive can also
+/// give them under `config`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SequenceConfig {
+    /// Wrap labels that do not say `wrap:` or `nowrap:` themselves. The parser
+    /// has applied this to every `wrap` in the diagram.
+    pub wrap: bool,
+    /// Draw the participants again at the foot of their lifelines.
+    pub mirror_actors: bool,
+}
+
+impl Default for SequenceConfig {
+    fn default() -> Self {
+        SequenceConfig {
+            wrap: false,
+            mirror_actors: true,
+        }
+    }
+}
+
 /// A `box … end` participant grouping.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeqBox {
@@ -861,6 +886,8 @@ pub struct SeqBox {
     pub name: String,
     /// Fill colour (CSS), or `None` for a transparent box.
     pub color: Option<String>,
+    /// Wrap the name to the width of the box.
+    pub wrap: bool,
 }
 
 impl SequenceDiagram {
@@ -935,7 +962,7 @@ pub struct Participant {
     /// Index into [`SequenceDiagram::boxes`] if this participant is inside a
     /// `box … end` grouping.
     pub box_idx: Option<usize>,
-    /// `wrap:` directive on the label — wrap it to the actor width (growing the
+    /// `wrap:` on the label, or the `wrap` option — wrap it to the actor width (growing the
     /// box height) rather than widening the box to one line.
     pub wrap: bool,
 }
@@ -978,7 +1005,8 @@ pub struct SeqMessage {
     pub central_from: bool,
     /// `()` after the arrow: a central connection on the target's lifeline.
     pub central_to: bool,
-    /// `:wrap:` directive — wrap the label to the actor width.
+    /// `:wrap:`, or the `wrap` option — wrap the label to the arrow, or to the
+    /// default participant width if that is more.
     pub wrap: bool,
 }
 
@@ -990,7 +1018,8 @@ pub struct SeqNote {
     /// for `over`).
     pub actors: Vec<usize>,
     pub text: String,
-    /// `:wrap:` directive — wrap the text to the note width (vs one line).
+    /// `:wrap:`, or the `wrap` option — wrap the text to the note width (vs one
+    /// line).
     pub wrap: bool,
 }
 

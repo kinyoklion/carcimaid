@@ -701,6 +701,138 @@ fn break_word(word: &str, max_width: f64, measure: &dyn Fn(&str) -> f64) -> Vec<
     chunks
 }
 
+/// `<br>` in its spellings (`lineBreakRegex`, `/<br\s*\/?>/gi`): the
+/// length of the one `s` starts with.
+fn line_break(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    if b.len() < 3 || !b[0..3].eq_ignore_ascii_case(b"<br") {
+        return None;
+    }
+    let mut i = 3;
+    while i < b.len() && (b[i] as char).is_ascii_whitespace() {
+        i += 1;
+    }
+    if b.get(i) == Some(&b'/') {
+        i += 1;
+    }
+    (b.get(i) == Some(&b'>')).then_some(i + 1)
+}
+
+/// `text.split(common.lineBreakRegex)`.
+pub(crate) fn split_breaks(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < text.len() {
+        if let Some(n) = line_break(&text[i..]) {
+            out.push(&text[start..i]);
+            i += n;
+            start = i;
+        } else {
+            i += text[i..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
+/// mermaid's `breakString`: a word too wide for `max` cut into hyphenated pieces.
+fn break_string(word: &str, max: f64, width: &dyn Fn(&str) -> f64) -> (Vec<String>, String) {
+    let chars: Vec<char> = word.chars().collect();
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for (i, c) in chars.iter().enumerate() {
+        let next = format!("{current}{c}");
+        if width(&next) >= max {
+            lines.push(if i + 1 == chars.len() {
+                next
+            } else {
+                format!("{next}-")
+            });
+            current.clear();
+        } else {
+            current = next;
+        }
+    }
+    (lines, current)
+}
+
+/// mermaid's `wrapLabel`, which sequence and C4 diagrams use: the words of
+/// `label` packed into lines under `max` by the `width` of each, a word that is
+/// too wide by itself being cut with hyphens. A label with a `<br>` in it is
+/// only split there.
+///
+/// The space after a word does not count, as Chromium drops it, so a line can
+/// come out wider than `max` by up to one space.
+pub(crate) fn wrap_label_hyphenated(
+    label: &str,
+    max: f64,
+    width: &dyn Fn(&str) -> f64,
+) -> Vec<String> {
+    let rows = split_breaks(label);
+    if label.is_empty() || rows.len() > 1 {
+        return rows.into_iter().map(str::to_string).collect();
+    }
+    let words: Vec<&str> = label.split(' ').filter(|w| !w.is_empty()).collect();
+    let mut completed: Vec<String> = Vec::new();
+    let mut next = String::new();
+    for (i, word) in words.iter().enumerate() {
+        let word_length = width(&format!("{word} "));
+        let next_length = width(&next);
+        if word_length > max {
+            let (pieces, remaining) = break_string(word, max, width);
+            completed.push(std::mem::take(&mut next));
+            completed.extend(pieces);
+            next = remaining;
+        } else if next_length + word_length >= max {
+            completed.push(std::mem::replace(&mut next, word.to_string()));
+        } else if next.is_empty() {
+            next = word.to_string();
+        } else {
+            next = format!("{next} {word}");
+        }
+        if i + 1 == words.len() {
+            completed.push(next.clone());
+        }
+    }
+    completed.retain(|l| !l.is_empty());
+    completed
+}
+
+/// Replace the `#name;` escapes in `text` with the placeholders mermaid's
+/// `encodeEntities` puts there before it parses a diagram. It measures labels
+/// with these still in them.
+pub(crate) fn encode_placeholders(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find('#') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let name_len = after
+            .char_indices()
+            .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '_'))
+            .map(|(j, _)| j)
+            .unwrap_or(after.len());
+        if name_len > 0 && after[name_len..].starts_with(';') {
+            let name = &after[..name_len];
+            let digits = name.trim_start_matches('+');
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                out.push_str("\u{fb02}\u{b0}\u{b0}");
+            } else {
+                out.push_str("\u{fb02}\u{b0}");
+            }
+            out.push_str(name);
+            out.push_str("\u{b6}\u{df}");
+            rest = &after[name_len + 1..];
+        } else {
+            out.push('#');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Replace HTML line breaks (`<br>`, `<br/>`, `<br />`, any case) with `\n` so
 /// they act as forced line breaks, matching mermaid's label handling.
 pub(crate) fn replace_br(s: &str) -> String {
@@ -887,6 +1019,23 @@ mod tests {
         assert_eq!(f.width("Start here"), measure_width("Start here", 16.0));
         assert_eq!(f.block_height(1), 19.0);
         assert_eq!(f.block_height(2), 19.0 + 17.6);
+    }
+
+    #[test]
+    fn wraps_with_hyphens_as_mermaid_does() {
+        let wrap = |s: &str, max: f64| wrap_label_hyphenated(s, max, &|t| t.len() as f64);
+        assert_eq!(wrap("one two three", 100.0), ["one two three"]);
+        assert_eq!(wrap("a<br/>b c<br>", 1.0), ["a", "b c", ""]);
+        assert_eq!(wrap("to abcdefgh x", 4.0), ["to", "abcd-", "efgh", "x"]);
+        assert_eq!(wrap("", 4.0), [""]);
+    }
+
+    #[test]
+    fn encodes_entity_escapes() {
+        assert_eq!(
+            encode_placeholders("#lt; #35; #no # x;"),
+            "\u{fb02}\u{b0}lt\u{b6}\u{df} \u{fb02}\u{b0}\u{b0}35\u{b6}\u{df} #no # x;"
+        );
     }
 
     #[test]

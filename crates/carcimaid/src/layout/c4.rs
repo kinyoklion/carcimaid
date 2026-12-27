@@ -13,7 +13,7 @@
 //! installs), and wrapped as its `wrapLabel` wraps it.
 
 use crate::ir::{C4Boundary, C4Config, C4Diagram, C4Font, C4Shape, Theme};
-use crate::text;
+use crate::text::{self, split_breaks};
 
 /// `screen.availWidth` in the oracle's headless Chromium: the width the
 /// outermost boundaries share.
@@ -105,41 +105,6 @@ pub struct LaidOutC4 {
     pub stop_x: f64,
     pub width: f64,
     pub height: f64,
-}
-
-/// `<br>` in its spellings (`lineBreakRegex`, `/<br\s*\/?>/gi`): the
-/// length of the one `s` starts with.
-fn line_break(s: &str) -> Option<usize> {
-    let b = s.as_bytes();
-    if b.len() < 3 || !b[0..3].eq_ignore_ascii_case(b"<br") {
-        return None;
-    }
-    let mut i = 3;
-    while i < b.len() && (b[i] as char).is_ascii_whitespace() {
-        i += 1;
-    }
-    if b.get(i) == Some(&b'/') {
-        i += 1;
-    }
-    (b.get(i) == Some(&b'>')).then_some(i + 1)
-}
-
-/// `text.split(common.lineBreakRegex)`.
-pub fn split_breaks(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut i = 0;
-    while i < text.len() {
-        if let Some(n) = line_break(&text[i..]) {
-            out.push(&text[start..i]);
-            i += n;
-            start = i;
-        } else {
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
-        }
-    }
-    out.push(&text[start..]);
-    out
 }
 
 /// A font as `calculateTextDimensions` is handed it.
@@ -237,57 +202,10 @@ impl Font {
     }
 }
 
-/// `breakString`: a word too wide for `max` cut into hyphenated pieces.
-fn break_string(word: &str, max: f64, font: &Font) -> (Vec<String>, String) {
-    let chars: Vec<char> = word.chars().collect();
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for (i, c) in chars.iter().enumerate() {
-        let next = format!("{current}{c}");
-        if font.width(&next) >= max {
-            lines.push(if i + 1 == chars.len() {
-                next
-            } else {
-                format!("{next}-")
-            });
-            current.clear();
-        } else {
-            current = next;
-        }
-    }
-    (lines, current)
-}
-
 /// `wrapLabel`: the words of `label` packed into lines under `max`,
 /// joined with `<br/>`.
 fn wrap_label(label: &str, max: f64, font: &Font) -> String {
-    if label.is_empty() || split_breaks(label).len() > 1 {
-        return label.to_string();
-    }
-    let words: Vec<&str> = label.split(' ').filter(|w| !w.is_empty()).collect();
-    let mut completed: Vec<String> = Vec::new();
-    let mut next = String::new();
-    for (i, word) in words.iter().enumerate() {
-        let word_length = font.width(&format!("{word} "));
-        let next_length = font.width(&next);
-        if word_length > max {
-            let (pieces, remaining) = break_string(word, max, font);
-            completed.push(std::mem::take(&mut next));
-            completed.extend(pieces);
-            next = remaining;
-        } else if next_length + word_length >= max {
-            completed.push(std::mem::replace(&mut next, word.to_string()));
-        } else if next.is_empty() {
-            next = word.to_string();
-        } else {
-            next = format!("{next} {word}");
-        }
-        if i + 1 == words.len() {
-            completed.push(next.clone());
-        }
-    }
-    completed.retain(|l| !l.is_empty());
-    completed.join("<br/>")
+    text::wrap_label_hyphenated(label, max, &|s| font.width(s)).join("<br/>")
 }
 
 /// `calcC4ShapeTextWH`: a label's size, wrapped at `limit` when `wrap`.

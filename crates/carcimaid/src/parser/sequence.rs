@@ -11,14 +11,42 @@
 
 use crate::ir::{
     BlockBoundary, NotePlacement, Participant, ParticipantKind, SeqArrow, SeqEvent, SeqMessage,
-    SeqNote, SequenceDiagram,
+    SeqNote, SequenceConfig, SequenceDiagram,
 };
 use crate::Result;
 
 /// Parse a sequence diagram from full source (including its `sequenceDiagram`
 /// header line).
 pub fn parse(source: &str) -> Result<SequenceDiagram> {
-    let mut d = SequenceDiagram::default();
+    parse_with(source, SequenceConfig::default())
+}
+
+/// The options set in a diagram's configuration.
+pub(crate) fn config(entries: &[(String, String)]) -> SequenceConfig {
+    // In an init directive, `config` stands for the diagram type's own section.
+    let own = |key: &str| {
+        let is_own = |path: &str| {
+            path.strip_prefix("sequence.")
+                .or_else(|| path.strip_prefix("config."))
+                == Some(key)
+        };
+        let entry = entries.iter().rfind(|(path, _)| is_own(path));
+        entry.map(|(_, value)| value.as_str())
+    };
+    // mermaid lets the top-level settings win, but `wrap` only to turn it on.
+    let top = |key| super::config::get(entries, key);
+    SequenceConfig {
+        wrap: top("wrap") == Some("true") || own("wrap") == Some("true"),
+        mirror_actors: top("mirrorActors").or(own("mirrorActors")) != Some("false"),
+    }
+}
+
+/// Like [`parse`], with the diagram's configuration.
+pub(crate) fn parse_with(source: &str, config: SequenceConfig) -> Result<SequenceDiagram> {
+    let mut d = SequenceDiagram {
+        config,
+        ..Default::default()
+    };
     let mut header_seen = false;
 
     // The `box` currently open (participants declared inside join it).
@@ -102,7 +130,9 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
     // `box [color] name` — open a participant grouping.
     if let Some(rest) = keyword(stmt, "box") {
         let (color, name) = parse_box_header(rest.trim());
-        d.boxes.push(crate::ir::SeqBox { name, color });
+        let (wrap, name) = split_wrap(&name, d.config.wrap);
+        let name = name.to_string();
+        d.boxes.push(crate::ir::SeqBox { name, color, wrap });
         *cur_box = Some(d.boxes.len() - 1);
         return;
     }
@@ -255,14 +285,12 @@ fn declare_participant(
     let kind = config("type")
         .and_then(ParticipantKind::from_name)
         .unwrap_or(kind);
-    // A `wrap:` / `nowrap:` prefix on an `as` label is a directive.
-    let (wrap, alias) = match alias.map(str::trim) {
-        Some(a) => match (a.strip_prefix("wrap:"), a.strip_prefix("nowrap:")) {
-            (Some(a), _) => (true, Some(a.trim())),
-            (_, Some(a)) => (false, Some(a.trim())),
-            _ => (false, Some(a)),
-        },
-        None => (false, None),
+    let (wrap, alias) = match alias {
+        Some(alias) => {
+            let (wrap, alias) = split_wrap(alias, d.config.wrap);
+            (wrap, Some(alias))
+        }
+        None => (d.config.wrap, None),
     };
     // The block's `alias` only counts where there is no `as` label.
     let label = match alias {
@@ -278,6 +306,7 @@ fn declare_participant(
                 p.label = label.to_string();
                 p.kind = kind;
                 p.wrap = wrap;
+                d.declared.push(i);
             }
             i
         }
@@ -289,6 +318,7 @@ fn declare_participant(
                 box_idx: None,
                 wrap,
             });
+            d.declared.push(d.participants.len() - 1);
             d.participants.len() - 1
         }
     };
@@ -309,8 +339,9 @@ fn ensure_participant(id: &str, d: &mut SequenceDiagram) -> usize {
         label: id.to_string(),
         kind: ParticipantKind::Participant,
         box_idx: None,
-        wrap: false,
+        wrap: d.config.wrap,
     });
+    d.declared.push(d.participants.len() - 1);
     d.participants.len() - 1
 }
 
@@ -385,19 +416,8 @@ fn parse_note(rest: &str, d: &mut SequenceDiagram) {
     } else {
         return;
     };
-    let (actors_str, mut text) = match after.split_once(':') {
-        Some((a, t)) => (a.trim(), t.trim().to_string()),
-        None => (after.trim(), String::new()),
-    };
-    // A leading `wrap:` / `nowrap:` is a directive (from `Note over X:wrap: …`),
-    // not part of the text.
-    let mut wrap = false;
-    if let Some(t) = text.strip_prefix("wrap:") {
-        wrap = true;
-        text = t.trim().to_string();
-    } else if let Some(t) = text.strip_prefix("nowrap:") {
-        text = t.trim().to_string();
-    }
+    let (actors_str, text) = after.split_once(':').unwrap_or((after, ""));
+    let (wrap, text) = split_wrap(text, d.config.wrap);
     let actors: Vec<usize> = actors_str
         .split(',')
         .map(|a| ensure_participant(a.trim(), d))
@@ -408,7 +428,7 @@ fn parse_note(rest: &str, d: &mut SequenceDiagram) {
     d.events.push(SeqEvent::Note(SeqNote {
         placement,
         actors,
-        text,
+        text: text.to_string(),
         wrap,
     }));
 }
@@ -442,18 +462,9 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
         rhs = r;
     }
 
-    let (to_str, mut text) = match rhs.split_once(':') {
-        Some((t, msg)) => (t.trim(), msg.trim().to_string()),
-        None => (rhs.trim(), String::new()),
-    };
-    // A leading `wrap:` / `nowrap:` is a directive, not part of the label.
-    let mut wrap = false;
-    if let Some(t) = text.strip_prefix("wrap:") {
-        wrap = true;
-        text = t.trim().to_string();
-    } else if let Some(t) = text.strip_prefix("nowrap:") {
-        text = t.trim().to_string();
-    }
+    let (to_str, text) = rhs.split_once(':').unwrap_or((rhs, ""));
+    let to_str = to_str.trim();
+    let (wrap, text) = split_wrap(text, d.config.wrap);
     if from_str.is_empty() || to_str.is_empty() {
         return;
     }
@@ -462,7 +473,7 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
     d.events.push(SeqEvent::Message(SeqMessage {
         from,
         to,
-        text,
+        text: text.to_string(),
         arrow,
         activate,
         deactivate,
@@ -470,6 +481,20 @@ fn parse_message(stmt: &str, d: &mut SequenceDiagram) {
         central_to,
         wrap,
     }));
+}
+
+/// Take the `wrap:` or `nowrap:` in front of a label off it, and return whether
+/// to wrap the label (`default` if it does not say).
+fn split_wrap(text: &str, default: bool) -> (bool, &str) {
+    let text = text.trim();
+    let directive = text.strip_prefix(':').unwrap_or(text);
+    if let Some(rest) = directive.strip_prefix("wrap:") {
+        (true, rest.trim())
+    } else if let Some(rest) = directive.strip_prefix("nowrap:") {
+        (false, rest.trim())
+    } else {
+        (default, text)
+    }
 }
 
 /// Locate the message arrow operator in `stmt`, returning
@@ -620,6 +645,54 @@ mod tests {
     }
 
     #[test]
+    fn wrap_option_and_directives() {
+        let wraps = |head: &str| {
+            let source = format!(
+                "{head}\nsequenceDiagram\nbox Aqua wrap:Group\nparticipant A as nowrap:Ann\nend\n\
+                 A->>B:x\nA->>B: wrap: x\nNote over A:nowrap: x\n"
+            );
+            let crate::ir::Diagram::Sequence(d) = crate::parser::parse(&source).unwrap() else {
+                panic!("not a sequence diagram");
+            };
+            assert_eq!(d.boxes[0].name, "Group");
+            assert!(d.boxes[0].wrap);
+            assert_eq!(d.participants[0].label, "Ann");
+            let mut out = vec![d.participants[0].wrap, d.participants[1].wrap];
+            for e in &d.events {
+                let (text, wrap) = match e {
+                    SeqEvent::Message(m) => (&m.text, m.wrap),
+                    SeqEvent::Note(n) => (&n.text, n.wrap),
+                    _ => continue,
+                };
+                assert_eq!(text, "x");
+                out.push(wrap);
+            }
+            out
+        };
+        assert_eq!(wraps(""), [false, false, false, true, false]);
+        for head in [
+            "%%{init: {'config': {'wrap': true }}}%%",
+            "%%{init: {\"sequence\": {\"wrap\": true}}}%%",
+            "%%{wrap}%%",
+            "---\nconfig:\n  wrap: true\n---",
+        ] {
+            assert_eq!(wraps(head), [false, true, true, true, false], "{head}");
+        }
+    }
+
+    #[test]
+    fn mirror_actors_option() {
+        let mirror = |path: &str, value: &str| {
+            config(&[(path.to_string(), value.to_string())]).mirror_actors
+        };
+        assert!(config(&[]).mirror_actors);
+        assert!(!mirror("config.mirrorActors", "false"));
+        assert!(!mirror("sequence.mirrorActors", "false"));
+        assert!(!mirror("mirrorActors", "false"));
+        assert!(mirror("gantt.mirrorActors", "false"));
+    }
+
+    #[test]
     fn declaring_a_participant_again_needs_a_label_to_change_it() {
         let d = parse("sequenceDiagram\nactor A as Ann\nparticipant A\nB->>A: x\nactor B as Bob\n")
             .unwrap();
@@ -635,6 +708,7 @@ mod tests {
                 ("Bob", ParticipantKind::Actor)
             ]
         );
+        assert_eq!(d.declared, [0, 1, 1]);
     }
 
     #[test]

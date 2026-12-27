@@ -14,8 +14,9 @@ use std::fmt::Write;
 use super::journey::{font_family, font_size_css};
 use super::{escape, ID};
 use crate::ir::{C4TextPlacement, Theme};
-use crate::layout::c4::{split_breaks, C4Item, C4Text, LaidOutC4, PlacedC4Boundary, PlacedC4Shape};
+use crate::layout::c4::{C4Item, C4Text, LaidOutC4, PlacedC4Boundary, PlacedC4Shape};
 use crate::layout::xychart::js_num;
+use crate::text::split_breaks;
 use crate::Background;
 
 /// mermaid's stylesheet for C4 diagrams per theme, as the oracle emits it
