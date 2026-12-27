@@ -6,6 +6,7 @@
 //! `g.treemapSection` per section (breadth first, the hidden root first)
 //! and a `g.treemapLeafGroup` per leaf.
 
+use super::mindmap::css_number;
 use std::fmt::Write;
 
 use super::{escape, ID};
@@ -235,24 +236,6 @@ pub fn to_svg(t: &LaidOutTreemap, background: &Background) -> String {
     }
     s.push_str("</g></svg>");
     s
-}
-
-/// A number as Chromium's CSS serialization writes it: at most six
-/// significant digits, without trailing zeros.
-fn css_number(v: f64) -> String {
-    if !v.is_finite() || v == 0.0 || (v.abs() >= 1e-4 && v.abs() < 1e6) && v == v.round() {
-        return js_num(v);
-    }
-    let p = crate::numfmt::to_precision(v, 6);
-    if p.contains('e') {
-        return p;
-    }
-    let p = if p.contains('.') {
-        p.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        p
-    };
-    p
 }
 
 /// `Math.max(0, v)`, `NaN` when `v` is.

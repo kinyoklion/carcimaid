@@ -61,7 +61,9 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     (`packages/mermaid/src/diagrams/venn/parser/venn.jison`, with the
     bookkeeping of `vennDB.ts`), Ishikawa diagrams
     (`packages/mermaid/src/diagrams/ishikawa/parser/ishikawa.jison`, with the
-    bookkeeping of `ishikawaDb.ts`), and architecture
+    bookkeeping of `ishikawaDb.ts`), tree views
+    (`packages/parser/src/language/treeView/treeView.langium` and its value
+    converter, with the bookkeeping of the tree view's `db.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -129,7 +131,10 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     `crates/carcimaid/src/render/venn.rs`) are a port of `vennRenderer.ts`.
     The Ishikawa layout and renderer (`crates/carcimaid/src/layout/ishikawa.rs`,
     `crates/carcimaid/src/render/ishikawa.rs`) are a port of
-    `ishikawaRenderer.ts`.
+    `ishikawaRenderer.ts`. The tree view layout and renderer
+    (`crates/carcimaid/src/layout/treeview.rs`,
+    `crates/carcimaid/src/render/treeview.rs`) are a port of the tree view's
+    `renderer.ts` and `styles.ts`.
     The theme variables of flowcharts, sequence diagrams, gantt charts and
     venn diagrams (`crates/carcimaid/src/theme.rs`) are a
     port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
@@ -145,7 +150,7 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     are mermaid's generated CSS for each theme, captured from the oracle, as
     are the flowchart and sequence ones and gantt's `style.css` (with the theme's
     values replaced by placeholders), the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
-    requirement, treemap, mindmap, kanban, architecture, venn, Ishikawa and timeline ones (with the mindmap's drop-shadow and gradient definitions
+    requirement, treemap, mindmap, kanban, architecture, venn, Ishikawa, tree view and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's

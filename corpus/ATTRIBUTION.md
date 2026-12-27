@@ -17,7 +17,7 @@ is unambiguous. Coverage spans every mermaid diagram type carcimaid targets —
 `flowchart`, `sequence`, `class`, `state`, `er`, `gantt`, `pie`, `journey`,
 `git`, `mindmap`, `timeline`, `quadrant`, `requirement`, `c4`, `sankey`,
 `xychart`, `block`, `packet`, `kanban`, `architecture`, `radar`, `treemap`,
-`venn`, `ishikawa`, `zenuml` — harvested against mermaid **11.15.0** (matching the oracle). Sources:
+`venn`, `ishikawa`, `treeview`, `zenuml` — harvested against mermaid **11.15.0** (matching the oracle). Sources:
 
 - `cypress/integration/rendering/**/*.spec.{js,ts}` — backtick template literals
   (interpolated `${...}` ones are skipped).

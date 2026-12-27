@@ -67,6 +67,7 @@ TYPE_BY_KEYWORD = {
     "venn-beta": "venn",
     "ishikawa-beta": "ishikawa",
     "ishikawa": "ishikawa",
+    "treeview-beta": "treeview",
     "zenuml": "zenuml",
     "info": "info",
 }

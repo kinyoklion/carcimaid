@@ -46,6 +46,7 @@ pub mod skpath;
 pub mod state;
 pub mod timeline;
 pub mod treemap;
+pub mod treeview;
 pub mod venn;
 mod vennjs;
 pub mod xychart;
@@ -78,6 +79,7 @@ pub enum LaidOut {
     Packet(Box<packet::LaidOutPacket>),
     Venn(Box<venn::LaidOutVenn>),
     Ishikawa(Box<ishikawa::LaidOutIshikawa>),
+    TreeView(Box<treeview::LaidOutTreeView>),
     Zenuml(Box<zenuml::LaidOutZenuml>),
 }
 
@@ -296,6 +298,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Packet(p) => Ok(LaidOut::Packet(Box::new(packet::layout(p)))),
         Diagram::Venn(v) => Ok(LaidOut::Venn(Box::new(venn::layout(v)?))),
         Diagram::Ishikawa(i) => Ok(LaidOut::Ishikawa(Box::new(ishikawa::layout(i)))),
+        Diagram::TreeView(t) => Ok(LaidOut::TreeView(Box::new(treeview::layout(t)))),
         Diagram::Zenuml(z) => Ok(LaidOut::Zenuml(Box::new(zenuml::layout(z)))),
     }
 }
