@@ -24,6 +24,9 @@ const BOTTOM_MARGIN_ADJ: f64 = 1.0;
 const LABEL_BOX_HEIGHT: f64 = 20.0;
 const LABEL_BOX_WIDTH: f64 = 50.0;
 const ACTIVATION_WIDTH: f64 = 10.0;
+/// Space above the entries of a link menu, and the height of each.
+pub(crate) const MENU_PADDING: f64 = 20.0;
+pub(crate) const MENU_ENTRY_HEIGHT: f64 = 30.0;
 /// Height of the stick figure, without its label.
 const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
 /// Where mermaid ends the lifelines of a diagram without feet: it draws them
@@ -77,6 +80,14 @@ pub struct LaidOutSequence {
     pub mirror_actors: bool,
     pub actor_height: f64,
     pub title: Option<String>,
+    /// Left edge of the title.
+    pub title_x: f64,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// The participants' link menus.
+    pub menus: Vec<PlacedMenu>,
+    /// Whether the menus are always shown, not only on a click.
+    pub force_menus: bool,
     /// Colour theme, carried through to the rendered `<style>` block.
     pub theme: crate::ir::Theme,
     /// The theme's variables with the diagram's `themeVariables` applied.
@@ -109,6 +120,8 @@ pub struct PlacedActor {
     pub created: bool,
     /// `destroy`ed (lifeline ends at `stopy` with an X; no footer box).
     pub destroyed: bool,
+    /// The CSS class that stands in for `actor`.
+    pub class: Option<String>,
 }
 
 impl PlacedActor {
@@ -116,6 +129,48 @@ impl PlacedActor {
     pub fn cx(&self) -> f64 {
         self.x + self.width / 2.0
     }
+}
+
+/// A participant's link menu. mermaid hangs it from the top row, even for a
+/// participant that is created further down.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedMenu {
+    pub actor: usize,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// Label lines and URL of each entry.
+    pub entries: Vec<(Vec<String>, String)>,
+}
+
+/// The menus of the participants with links. mermaid fails on the figures' ones,
+/// which are left out here.
+fn menus(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<PlacedMenu> {
+    let mut out = Vec::new();
+    for (i, (p, a)) in d.participants.iter().zip(actors).enumerate() {
+        if p.links.is_empty() || p.kind.is_figure() {
+            continue;
+        }
+        let labels: Vec<Rows> = p.links.iter().map(|(l, _)| Rows::new(l, None)).collect();
+        let widest = labels.iter().map(Rows::width).fold(0.0, f64::max);
+        out.push(PlacedMenu {
+            actor: i,
+            // Below the participant as it was drawn last.
+            y: if d.config.mirror_actors {
+                a.footer_height
+            } else {
+                a.height
+            },
+            width: a.width.max(widest + 2.0 * WRAP_PADDING + 2.0 * BOX_MARGIN),
+            height: MENU_PADDING + MENU_ENTRY_HEIGHT * labels.len() as f64,
+            entries: labels
+                .iter()
+                .zip(&p.links)
+                .map(|(rows, (_, url))| (rows.shown(), url.clone()))
+                .collect(),
+        });
+    }
+    out
 }
 
 /// The height a participant has once mermaid has drawn it at the top, which is
@@ -1028,6 +1083,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             stopy: 0.0,  // set to bottom_y after the walk
             created: false,
             destroyed: false,
+            class: p.class.clone(),
         })
         .collect();
 
@@ -1368,13 +1424,21 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         (0.0, 0.0)
     };
 
-    // 8. Overall size & viewBox.
-    let box_h = bounds.stopy;
+    // 8. Overall size & viewBox. There is room for the menus, shown or not.
+    let menus = menus(d, &actors);
+    let box_h = menus
+        .iter()
+        .map(|m| m.y + m.height)
+        .fold(bounds.stopy, f64::max);
     let mut height = box_h + 2.0 * DIAGRAM_MARGIN_Y;
     if mirror {
         height += BOTTOM_MARGIN_ADJ - BOX_MARGIN;
     }
-    let box_w = box_stopx - box_startx;
+    let content_w = box_stopx - box_startx;
+    let box_w = menus
+        .iter()
+        .map(|m| actors[m.actor].x + m.width)
+        .fold(content_w, f64::max);
     let width = box_w + 2.0 * DIAGRAM_MARGIN_X;
     let extra_title = if d.title.is_some() { 40.0 } else { 0.0 };
 
@@ -1398,6 +1462,11 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         mirror_actors: mirror,
         actor_height: max_actor_h,
         title: d.title.clone(),
+        title_x: content_w / 2.0 - 2.0 * DIAGRAM_MARGIN_X,
+        acc_title: d.acc_title.clone(),
+        acc_descr: d.acc_descr.clone(),
+        menus,
+        force_menus: d.config.force_menus,
         theme: d.theme,
         theme_vars,
     }
@@ -1425,6 +1494,13 @@ mod tests {
             assert!(out.width.is_finite() && out.height > b.stopy, "{source}");
             assert_eq!(b.title, ["[Not yet]"], "{source}");
         }
+    }
+
+    #[test]
+    fn figures_have_no_menu() {
+        let out = laid_out("sequenceDiagram\nactor A\nlink A: x @ /x\nlink B: y @ /y\nA->>B: z\n");
+        let actors: Vec<usize> = out.menus.iter().map(|m| m.actor).collect();
+        assert_eq!(actors, [1]);
     }
 
     #[test]

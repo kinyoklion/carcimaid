@@ -4,15 +4,20 @@
 //! corpus. It handles participant/actor declarations (with `as` aliases),
 //! messages (all arrow operators, with `+`/`-` activation suffixes and `()`
 //! central connections), notes,
-//! `activate`/`deactivate`, `autonumber`, `title`, and the block constructs
+//! `activate`/`deactivate`, `autonumber`, `title`, `accTitle`/`accDescr`,
+//! participant menus (`link`/`links`) and `properties`, and the block constructs
 //! (`loop`/`alt`/`else`/`opt`/`par`/`and`/`critical`/`break`/`rect` … `end`).
 //! Participants referenced by a message before declaration are auto-created,
 //! matching mermaid.
 
+use super::timeline::keyword_then;
+use super::treemap::acc_descr;
+use super::xychart::sanitize;
 use crate::ir::{
     BlockBoundary, NotePlacement, Participant, ParticipantKind, SeqArrow, SeqEvent, SeqMessage,
     SeqNote, SequenceConfig, SequenceDiagram,
 };
+use crate::text::{decode_entities, encode_placeholders};
 use crate::Result;
 
 /// Parse a sequence diagram from full source (including its `sequenceDiagram`
@@ -40,6 +45,7 @@ pub(crate) fn config(entries: &[(String, String)]) -> SequenceConfig {
         mirror_actors: top("mirrorActors").or(own("mirrorActors")) != Some("false"),
         show_sequence_numbers: top("showSequenceNumbers").or(own("showSequenceNumbers"))
             == Some("true"),
+        force_menus: top("forceMenus").or(own("forceMenus")) == Some("true"),
     }
 }
 
@@ -76,11 +82,12 @@ pub(crate) fn parse_with(source: &str, config: SequenceConfig) -> Result<Sequenc
 
 /// Split source into statements on newlines and `;`, dropping `%%` comments.
 /// Sequence syntax has no bracket-nested newlines to protect, so this is a
-/// straightforward scan. Only a participant's `@{ … }` block can span lines.
+/// straightforward scan. Only a participant's `@{ … }` and `accDescr { … }` can
+/// span lines.
 fn split_statements(source: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    // Whether the last statement is a declaration whose `@{` is still open.
-    let mut in_config = false;
+    // Whether the last statement has a brace that is still open.
+    let mut in_braces = false;
     for line in source.lines() {
         // Strip a `%%` line comment (sequence has no inline `%%{}` directives
         // we need mid-line, so cut at the first `%%`).
@@ -92,13 +99,15 @@ fn split_statements(source: &str) -> Vec<String> {
         // not a separator — splitting on it would break `#lt;`-style entity
         // escapes and any label containing a semicolon).
         match out.last_mut() {
-            Some(stmt) if in_config => {
+            Some(stmt) if in_braces => {
                 stmt.push('\n');
                 stmt.push_str(line);
             }
             _ => out.push(line.to_string()),
         }
-        in_config = out.last().is_some_and(|stmt| opens_config(stmt));
+        in_braces = out
+            .last()
+            .is_some_and(|stmt| opens_config(stmt) || opens_description(stmt));
     }
     out
 }
@@ -113,15 +122,27 @@ fn opens_config(stmt: &str) -> bool {
         .is_some_and(|(_, config)| !config.contains('}'))
 }
 
+/// Whether `stmt` ends inside an `accDescr { … }`.
+fn opens_description(stmt: &str) -> bool {
+    let stmt = stmt.trim_start();
+    keyword_then(stmt, "accDescr", '{').is_some_and(|n| !stmt[n..].contains('}'))
+}
+
 /// Parse one statement into the diagram, dispatching on its leading keyword.
 fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usize>) {
     // accessibility metadata
-    if let Some(rest) = stmt.strip_prefix("accTitle") {
-        d.acc_title = Some(rest.trim().trim_start_matches(':').trim().to_string());
+    let shown = |text: String| Some(decode_entities(&text)).filter(|t| !t.is_empty());
+    if let Some(n) = keyword_then(stmt, "accTitle", ':') {
+        d.acc_title = shown(sanitize(stmt[n..].trim()));
         return;
     }
-    if let Some(rest) = stmt.strip_prefix("accDescr") {
-        d.acc_descr = Some(rest.trim().trim_start_matches(':').trim().to_string());
+    if let Some(n) = keyword_then(stmt, "accDescr", ':') {
+        d.acc_descr = shown(acc_descr(stmt[n..].trim()));
+        return;
+    }
+    if let Some(n) = keyword_then(stmt, "accDescr", '{') {
+        let text = stmt[n..].split('}').next().unwrap_or_default();
+        d.acc_descr = shown(acc_descr(text.trim()));
         return;
     }
     // `title: text` or `title text`
@@ -207,17 +228,156 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
         d.events.push(SeqEvent::Block(b));
         return;
     }
-    // Links/properties: recognised but not modelled yet (skipped so they don't
-    // become phantom messages).
-    if keyword(stmt, "link").is_some()
-        || keyword(stmt, "links").is_some()
-        || keyword(stmt, "properties").is_some()
-        || keyword(stmt, "details").is_some()
-    {
-        return;
+    // participant menus and properties
+    for kw in ["links", "link", "properties", "details"] {
+        if let Some(rest) = keyword(stmt, kw) {
+            parse_actor_data(kw, rest, d);
+            return;
+        }
     }
     // Otherwise: a message.
     parse_message(stmt, d);
+}
+
+/// Parse the `X: data` of a `link`, `links`, `properties` or `details`
+/// statement.
+fn parse_actor_data(kw: &str, body: &str, d: &mut SequenceDiagram) {
+    let Some((id, text)) = body.split_once(':') else {
+        return;
+    };
+    if id.trim().is_empty() {
+        return;
+    }
+    let i = ensure_participant(id, d);
+    let p = &mut d.participants[i];
+    // A `#` that starts no escape begins a comment, and a `;` ends the statement.
+    let text = encode_placeholders(text);
+    let text = text.split(['#', ';']).next().unwrap_or_default();
+    let (_, text) = split_wrap(text, false);
+    let text = sanitize(text)
+        .replace("&equals;", "=")
+        .replace("&amp;", "&");
+    match kw {
+        "link" => {
+            let (label, url) = split_link(&text);
+            add_link(p, label, &url);
+        }
+        "links" => {
+            for (label, url) in parse_json_object(&text).unwrap_or_default() {
+                if let Some(url) = url {
+                    add_link(p, label, &url);
+                }
+            }
+        }
+        "properties" => {
+            for (key, value) in parse_json_object(&text).unwrap_or_default() {
+                if key == "class" {
+                    p.class = value.filter(|c| !c.is_empty());
+                }
+            }
+        }
+        // `details` names an element of the page around the diagram, which has
+        // the data. There is no page here.
+        _ => {}
+    }
+}
+
+/// Split `label @ url` as mermaid does, which takes the character before the
+/// `@` for a space.
+fn split_link(text: &str) -> (String, String) {
+    let chars: Vec<char> = text.chars().collect();
+    let at = chars.iter().position(|&c| c == '@');
+    let (label_len, url_start) = match at {
+        Some(at) if at > 0 => (at - 1, at + 1),
+        // Its index arithmetic wraps around to the end of the text.
+        Some(_) => (chars.len() - 1, 1),
+        None => (chars.len().saturating_sub(2), 0),
+    };
+    let trimmed = |c: &[char]| c.iter().collect::<String>().trim().to_string();
+    (trimmed(&chars[..label_len]), trimmed(&chars[url_start..]))
+}
+
+/// Put an entry in the participant's menu, or change the URL of the one with
+/// that label.
+fn add_link(p: &mut Participant, label: String, url: &str) {
+    let url = crate::url::sanitize(&decode_entities(&decode_placeholders(url)));
+    match p.links.iter_mut().find(|(l, _)| *l == label) {
+        Some(link) => link.1 = url,
+        None => p.links.push((label, url)),
+    }
+    // mermaid keeps them as the properties of an object.
+    let labels: Vec<String> = p.links.iter().map(|(l, _)| l.clone()).collect();
+    p.links = crate::layout::fcose::js_key_order(&labels)
+        .into_iter()
+        .map(|i| p.links[i].clone())
+        .collect();
+}
+
+/// Undo [`encode_placeholders`].
+fn decode_placeholders(s: &str) -> String {
+    s.replace("\u{fb02}\u{b0}\u{b0}", "#")
+        .replace("\u{fb02}\u{b0}", "#")
+        .replace("\u{b6}\u{df}", ";")
+}
+
+/// The entries of a flat JSON object. A value that is not a string is `None`.
+/// Like mermaid, this takes nothing from text that is not proper JSON.
+fn parse_json_object(text: &str) -> Option<Vec<(String, Option<String>)>> {
+    let mut rest = text.trim().strip_prefix('{')?.trim_start();
+    let mut out = Vec::new();
+    if let Some(after) = rest.strip_prefix('}') {
+        return after.is_empty().then_some(out);
+    }
+    loop {
+        let (key, after) = parse_json_string(rest)?;
+        rest = after.trim_start().strip_prefix(':')?.trim_start();
+        let value = if rest.starts_with('"') {
+            let (value, after) = parse_json_string(rest)?;
+            rest = after.trim_start();
+            Some(value)
+        } else {
+            let end = rest.find([',', '}'])?;
+            let scalar = rest[..end].trim();
+            if !matches!(scalar, "true" | "false" | "null") {
+                scalar.parse::<f64>().ok()?;
+            }
+            rest = &rest[end..];
+            None
+        };
+        out.push((key, value));
+        if let Some(after) = rest.strip_prefix('}') {
+            return after.is_empty().then_some(out);
+        }
+        rest = rest.strip_prefix(',')?.trim_start();
+    }
+}
+
+/// Read the JSON string at the start of `text`; returns it and what follows.
+fn parse_json_string(text: &str) -> Option<(String, &str)> {
+    let mut chars = text.strip_prefix('"')?.chars();
+    let mut units: Vec<u16> = Vec::new();
+    loop {
+        let c = match chars.next()? {
+            '"' => return Some((String::from_utf16_lossy(&units), chars.as_str())),
+            '\\' => match chars.next()? {
+                'n' => '\n',
+                't' => '\t',
+                'r' => '\r',
+                'b' => '\u{8}',
+                'f' => '\u{c}',
+                'u' => {
+                    let code = chars.as_str().get(..4)?;
+                    units.push(u16::from_str_radix(code, 16).ok()?);
+                    chars = chars.as_str()[4..].chars();
+                    continue;
+                }
+                c @ ('"' | '\\' | '/') => c,
+                _ => return None,
+            },
+            c => c,
+        };
+        units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
+    }
 }
 
 /// A block-boundary keyword (`loop`/`alt`/`else`/…/`end`), if this statement is
@@ -312,6 +472,8 @@ fn declare_participant(
                 kind,
                 box_idx: None,
                 wrap,
+                links: Vec::new(),
+                class: None,
             });
             d.declared.push(d.participants.len() - 1);
             d.participants.len() - 1
@@ -335,6 +497,8 @@ fn ensure_participant(id: &str, d: &mut SequenceDiagram) -> usize {
         kind: ParticipantKind::Participant,
         box_idx: None,
         wrap: d.config.wrap,
+        links: Vec::new(),
+        class: None,
     });
     d.declared.push(d.participants.len() - 1);
     d.participants.len() - 1
@@ -718,6 +882,80 @@ mod tests {
             ]
         );
         assert_eq!(d.declared, [0, 1, 1]);
+    }
+
+    #[test]
+    fn links_and_properties() {
+        let d = parse(concat!(
+            "sequenceDiagram\n",
+            "link A: Wiki @ https://example.com/a@b\n",
+            "link A: Home @ https://example.com # comment\n",
+            "links A: {\"Wiki\": \"/w\", \"2\": \"/\\u0032\", \"n\": 1}\n",
+            "links A: {'Bad': 'json'}\n",
+            "link A: Bad @ javascript:alert(1)\n",
+            "link A: Part @ /x#35;y\n",
+            "properties B: {\"class\": \"svc\", \"n\": 1.5}\n",
+            "details C: some-element\n",
+        ))
+        .unwrap();
+        let ids: Vec<&str> = d.participants.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "C"]);
+        let links: Vec<(&str, &str)> = d.participants[0]
+            .links
+            .iter()
+            .map(|(l, u)| (l.as_str(), u.as_str()))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("2", "/2"),
+                ("Wiki", "/w"),
+                ("Home", "https://example.com/"),
+                ("Bad", "about:blank"),
+                ("Part", "/x#y"),
+            ]
+        );
+        assert_eq!(d.participants[1].class.as_deref(), Some("svc"));
+        assert!(d.events.is_empty());
+    }
+
+    #[test]
+    fn malformed_links() {
+        for (text, expected) in [
+            ("a@b", ("", "b")),
+            ("@b", ("@", "b")),
+            ("abc", ("a", "abc")),
+            ("", ("", "")),
+        ] {
+            let (label, url) = split_link(text);
+            assert_eq!((label.as_str(), url.as_str()), expected, "{text:?}");
+        }
+        for text in [
+            "",
+            "{",
+            "{\"a\"}",
+            "{\"a\": \"b\",}",
+            "{\"a\": \"b\"} x",
+            "[]",
+        ] {
+            assert_eq!(parse_json_object(text), None, "{text:?}");
+        }
+        assert_eq!(parse_json_object(" {} "), Some(Vec::new()));
+    }
+
+    #[test]
+    fn accessibility_text() {
+        let d = parse(concat!(
+            "sequenceDiagram\naccTitle : A #lt; B\n",
+            "accDescr {\n  one\n    two\n}\nA->>B: x\n",
+        ))
+        .unwrap();
+        assert_eq!(d.acc_title.as_deref(), Some("A < B"));
+        assert_eq!(d.acc_descr.as_deref(), Some("one\ntwo"));
+        assert_eq!(d.events.len(), 1);
+        let d = parse("sequenceDiagram\naccTitle:\naccDescr: d\n").unwrap();
+        assert_eq!(d.acc_title, None);
+        assert_eq!(d.acc_descr.as_deref(), Some("d"));
     }
 
     #[test]

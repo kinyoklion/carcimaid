@@ -31,6 +31,7 @@ pub mod render;
 pub mod style;
 pub mod text;
 pub mod theme;
+mod url;
 
 pub use error::{Error, Result};
 pub use ir::Theme;

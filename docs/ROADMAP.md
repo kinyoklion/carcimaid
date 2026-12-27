@@ -137,13 +137,17 @@ while off) and `showSequenceNumbers` · title · multi-line (`<br>`) labels ·
 `#entity;` escapes · wrapping of notes, messages, participant labels and `box`
 names with `:wrap:`/`:nowrap:` or the `wrap` option, at the same words as mermaid ·
 `mirrorActors` · spacing for long notes and labels · the `@{ type }` participant shapes (boundary/control/entity/
-database/queue/collections), with `alias` · redeclared participants.
+database/queue/collections), with `alias` · redeclared participants · `link`/`links` popup menus and
+`forceMenus` · the `class` of `properties` · `accTitle`/`accDescr`.
 
 Remaining:
 
 - **KaTeX math labels** (`$$…$$`) — out of scope; needs a LaTeX math engine
   (mermaid bundles KaTeX). ReX is the pure-Rust option if visual math is wanted.
-- **`link` popup menus** (`forceMenus`) — niche.
+- **`properties` icons** (`{"icon": …}`) are not drawn. `details` takes its data
+  from an element of the surrounding page, so it only declares the participant.
+- **Link menus on figures** (`actor`, `boundary`, `control`, `entity`) — mermaid
+  fails to render these diagrams; carcimaid draws them without the menu.
 - **Top-level `fontFamily`/`fontSize`** (and `config.sequence`'s) — mermaid
   measures actor and message labels with these; carcimaid always uses the
   default font. `themeVariables` fonts, which only restyle the text and resize

@@ -161,7 +161,8 @@ Early but real: all 23 diagram types render.
   activations, `autonumber`, notes,
   `loop`/`alt`/`opt`/`par`/`critical`/`break`/`rect` blocks, text wrapping
   (`wrap`), multi-line labels, `mirrorActors`, `showSequenceNumbers`,
-  themes and `themeVariables`.
+  participant link menus (`link`/`links`, `forceMenus`), the `class` of
+  `properties`, accessibility text, themes and `themeVariables`.
 - **Class**: classes with generics, labels, annotations, members/methods
   (visibility, `$` static, `*` abstract), all relation types with cardinality
   labels, notes, lollipop interfaces, namespaces (nested, dotted, and
