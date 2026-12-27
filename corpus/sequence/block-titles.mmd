@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant A
+    participant B
+    participant C
+    loop
+        A->>B: No title
+    end
+    critical Establish a connection to the database that has to succeed
+        A->>B: Connect
+    option The network times out before the server has answered at all
+        A->>A: Log error
+    option
+        Note over A,B: Credentials rejected
+    end
+    break when the booking process fails for a reason nobody thought of
+        A->>C: Show failure
+    end
+    par_over wrap: Several things at once
+        A->>B: One
+    and Supercalifragilisticexpialidocious-antidisestablishmentarianism
+        B->>C: Two
+    end
+    opt split<br/>by hand
+        Note right of C: A note in the block
+        C->>C: A message to itself that is rather long
+    end

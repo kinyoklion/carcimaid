@@ -1035,6 +1035,7 @@ pub enum NotePlacement {
 #[derive(Debug, Clone, PartialEq)]
 pub enum BlockBoundary {
     LoopStart(String),
+    /// The parser gives this for every `end`; it closes the innermost block.
     LoopEnd,
     AltStart(String),
     AltElse(String),
@@ -1044,6 +1045,9 @@ pub enum BlockBoundary {
     ParStart(String),
     ParAnd(String),
     ParEnd,
+    CriticalStart(String),
+    CriticalOption(String),
+    BreakStart(String),
     /// `rect <color>` … `end` — a coloured background region.
     RectStart(String),
     RectEnd,

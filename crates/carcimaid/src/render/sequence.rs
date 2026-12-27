@@ -35,10 +35,11 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         id = ID,
     );
 
-    // 0a. Participant `box` groupings (drawn behind everything, lowered to front).
-    for b in &s.boxes {
+    // 0a. Participant `box` groupings (drawn behind everything). mermaid
+    //     lowers each in turn, reversing the order.
+    for b in s.boxes.iter().rev() {
         let _ = write!(out, "<g>");
-        let fill = b.color.as_deref().unwrap_or("none");
+        let fill = b.color.as_deref().unwrap_or("transparent");
         let _ = write!(
             out,
             concat!(
@@ -601,36 +602,41 @@ fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock) {
         y = n((b.starty + 12.5).round()),
         t = esc(&b.label),
     );
-    // Condition text.
-    if !b.title.trim().is_empty() {
-        let cx = b.startx + 25.0 + (b.stopx - b.startx) / 2.0;
+    // Condition text. mermaid draws an empty line if there is none.
+    let y = |top: f64, line: usize| n((top + 17.5 + line as f64 * b.line_height).round());
+    let cx = n(b.startx + 25.0 + (b.stopx - b.startx) / 2.0);
+    let title: &[String] = if b.title.is_empty() {
+        &[String::new()]
+    } else {
+        &b.title
+    };
+    for (i, line) in title.iter().enumerate() {
         let _ = write!(
             out,
             concat!(
                 r#"<text x="{x}" y="{y}" text-anchor="middle" class="loopText" "#,
-                r#"style="font-size: 16px; font-weight: 400;"><tspan x="{x}">[{t}]</tspan></text>"#,
+                r#"style="font-size: 16px; font-weight: 400;"><tspan x="{x}">{t}</tspan></text>"#,
             ),
-            x = n(cx),
-            y = n((b.starty + 17.5).round()),
-            t = esc(&b.title),
+            x = cx,
+            y = y(b.starty, i),
+            t = esc(line_or_zwsp(line)),
         );
     }
     // Section titles (else/and conditions).
-    for (y, title) in &b.sections {
-        if title.trim().is_empty() {
-            continue;
+    let cx = n(b.startx + (b.stopx - b.startx) / 2.0);
+    for (top, title) in &b.sections {
+        for (i, line) in title.iter().enumerate() {
+            let _ = write!(
+                out,
+                concat!(
+                    r#"<text x="{x}" y="{y}" text-anchor="middle" class="sectionTitle" "#,
+                    r#"style="font-size: 16px; font-weight: 400;">{t}</text>"#,
+                ),
+                x = cx,
+                y = y(*top, i),
+                t = esc(line_or_zwsp(line)),
+            );
         }
-        let cx = b.startx + (b.stopx - b.startx) / 2.0;
-        let _ = write!(
-            out,
-            concat!(
-                r#"<text x="{x}" y="{y}" text-anchor="middle" class="sectionTitle" "#,
-                r#"style="font-size: 16px; font-weight: 400;">[{t}]</text>"#,
-            ),
-            x = n(cx),
-            y = n((y + 17.5).round()),
-            t = esc(title),
-        );
     }
     out.push_str("</g>");
 }

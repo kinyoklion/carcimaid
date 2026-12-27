@@ -1,0 +1,14 @@
+%%{init: {"sequence": {"mirrorActors": false}}}%%
+sequenceDiagram
+    participant A
+    participant B
+    loop Workers come and go
+        create participant W as Worker
+        A->>W: Start
+        W->>B: Report
+        destroy W
+        W-->>A: Finished
+    end
+    opt Self
+        A->>A: Last
+    end

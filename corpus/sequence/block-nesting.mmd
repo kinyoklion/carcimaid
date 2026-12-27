@@ -1,0 +1,25 @@
+sequenceDiagram
+    box Aqua Front
+    participant A
+    participant B
+    end
+    box Back
+    participant C
+    end
+    rect rgb(240, 240, 255)
+        loop Outer
+            activate A
+            alt Inner one with a title that is long enough to wrap
+                A->>+B: Work
+                B->>B: Think about it
+                B-->>-A: Done
+            else Nothing to do
+                rect rgb(255, 240, 240)
+                    A->>A: Idle
+                end
+            end
+            deactivate A
+        end
+        C->>A: Bye
+    end
+    C->>C: Clean up after everything
