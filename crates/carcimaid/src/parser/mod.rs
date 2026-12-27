@@ -32,6 +32,7 @@ pub mod timeline;
 pub mod treemap;
 pub mod treeview;
 pub mod venn;
+pub mod wardley;
 pub mod xychart;
 pub mod zenuml;
 mod zenuml_chars;
@@ -248,6 +249,11 @@ pub fn parse(source: &str) -> Result<Diagram> {
         // as a whole word.
         h if h.starts_with("treeView-beta") => {
             Ok(Diagram::TreeView(treeview::parse(&original, source)?))
+        }
+        // mermaid's detector is `/^\s*wardley-beta/i`; the grammar then wants it
+        // in lower case.
+        h if h.to_ascii_lowercase().starts_with("wardley-beta") => {
+            Ok(Diagram::Wardley(wardley::parse(&original, source)?))
         }
         // mermaid's detector is `/^\s*zenuml/`.
         h if h.starts_with("zenuml") => Ok(Diagram::Zenuml(zenuml::parse(&original, source)?)),

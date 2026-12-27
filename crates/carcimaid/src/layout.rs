@@ -49,6 +49,7 @@ pub mod treemap;
 pub mod treeview;
 pub mod venn;
 mod vennjs;
+pub mod wardley;
 pub mod xychart;
 pub mod zenuml;
 
@@ -80,6 +81,7 @@ pub enum LaidOut {
     Venn(Box<venn::LaidOutVenn>),
     Ishikawa(Box<ishikawa::LaidOutIshikawa>),
     TreeView(Box<treeview::LaidOutTreeView>),
+    Wardley(Box<wardley::LaidOutWardley>),
     Zenuml(Box<zenuml::LaidOutZenuml>),
 }
 
@@ -299,6 +301,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Venn(v) => Ok(LaidOut::Venn(Box::new(venn::layout(v)?))),
         Diagram::Ishikawa(i) => Ok(LaidOut::Ishikawa(Box::new(ishikawa::layout(i)))),
         Diagram::TreeView(t) => Ok(LaidOut::TreeView(Box::new(treeview::layout(t)))),
+        Diagram::Wardley(w) => Ok(LaidOut::Wardley(Box::new(wardley::layout(w)))),
         Diagram::Zenuml(z) => Ok(LaidOut::Zenuml(Box::new(zenuml::layout(z)))),
     }
 }

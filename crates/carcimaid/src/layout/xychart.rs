@@ -23,7 +23,7 @@ const MAX_OUTER_PADDING_PERCENT_FOR_WRT_LABEL: f64 = 0.2;
 /// less the body's 8px margins. The root `<svg>` is `width: 100%` with a
 /// `max-width` of the chart width, so a wider chart is drawn scaled down —
 /// and mermaid measures text in screen pixels, at the scaled size.
-const PAGE_WIDTH: f64 = 784.0;
+pub(crate) const PAGE_WIDTH: f64 = 784.0;
 
 /// A laid-out xychart.
 #[derive(Debug, Clone, PartialEq)]

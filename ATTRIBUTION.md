@@ -63,7 +63,10 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     (`packages/mermaid/src/diagrams/ishikawa/parser/ishikawa.jison`, with the
     bookkeeping of `ishikawaDb.ts`), tree views
     (`packages/parser/src/language/treeView/treeView.langium` and its value
-    converter, with the bookkeeping of the tree view's `db.ts`), and architecture
+    converter, with the bookkeeping of the tree view's `db.ts`), Wardley maps
+    (`packages/parser/src/language/wardley/wardley.langium` and its value
+    converter, with the bookkeeping of `wardleyParser.ts` and
+    `wardleyBuilder.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -134,9 +137,12 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     `ishikawaRenderer.ts`. The tree view layout and renderer
     (`crates/carcimaid/src/layout/treeview.rs`,
     `crates/carcimaid/src/render/treeview.rs`) are a port of the tree view's
-    `renderer.ts` and `styles.ts`.
-    The theme variables of flowcharts, sequence diagrams, gantt charts and
-    venn diagrams (`crates/carcimaid/src/theme.rs`) are a
+    `renderer.ts` and `styles.ts`. The Wardley map layout and renderer
+    (`crates/carcimaid/src/layout/wardley.rs`,
+    `crates/carcimaid/src/render/wardley.rs`) are a port of
+    `wardleyRenderer.ts`.
+    The theme variables of flowcharts, sequence diagrams, gantt charts,
+    venn diagrams and Wardley maps (`crates/carcimaid/src/theme.rs`) are a
     port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
     `theme-helpers.js`), tested against the values they compute
     (`crates/carcimaid/resources/theme/expected-variables.tsv`).

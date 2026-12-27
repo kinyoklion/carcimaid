@@ -56,6 +56,8 @@ pub enum Diagram {
     Ishikawa(IshikawaDiagram),
     /// `treeView-beta` diagrams.
     TreeView(TreeViewDiagram),
+    /// Wardley maps (`wardley-beta`).
+    Wardley(WardleyDiagram),
     /// ZenUML sequence diagrams (`zenuml`).
     Zenuml(ZenumlDiagram),
 }
@@ -147,6 +149,11 @@ impl Diagram {
                 }
             }
             Diagram::TreeView(d) => {
+                if !d.theme_explicit {
+                    d.theme = theme;
+                }
+            }
+            Diagram::Wardley(d) => {
                 if !d.theme_explicit {
                     d.theme = theme;
                 }
@@ -3006,6 +3013,129 @@ pub struct TreeViewNode {
     /// of the node before it.
     pub depth: usize,
     pub name: String,
+}
+
+/// A Wardley map: components by how visible they are to the user and how
+/// evolved they are. Coordinates are percentages, `x` for the evolution (from
+/// the left) and `y` for the visibility (from the bottom).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyDiagram {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, for
+    /// [`crate::theme::ThemeVariables`], with those of its `wardley` as
+    /// `wardley.axisColor`, …
+    pub theme_variables: Vec<(String, String)>,
+    /// Empty for none.
+    pub title: String,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// `size [width, height]`.
+    pub size: Option<(f64, f64)>,
+    /// The `evolution` stages, empty for mermaid's own.
+    pub stages: Vec<WardleyStage>,
+    /// Anchors, then components, then those of the pipelines.
+    pub nodes: Vec<WardleyNode>,
+    pub pipelines: Vec<WardleyPipeline>,
+    pub links: Vec<WardleyLink>,
+    pub trends: Vec<WardleyTrend>,
+    /// Where `annotations` puts the box that lists the annotations.
+    pub annotations_box: Option<(f64, f64)>,
+    pub annotations: Vec<WardleyAnnotation>,
+    pub notes: Vec<WardleyPlaced>,
+    pub accelerators: Vec<WardleyPlaced>,
+    pub deaccelerators: Vec<WardleyPlaced>,
+}
+
+/// A stage of the evolution axis.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyStage {
+    pub name: String,
+    /// Where it ends, from 0 to 1. Only used if every stage has one.
+    pub boundary: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum WardleyNodeKind {
+    Anchor,
+    #[default]
+    Component,
+    PipelineComponent,
+}
+
+/// How a component is sourced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WardleyStrategy {
+    Build,
+    Buy,
+    Outsource,
+    Market,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyNode {
+    pub label: String,
+    pub x: f64,
+    pub y: f64,
+    pub kind: WardleyNodeKind,
+    /// From the node to its label, in pixels right and down.
+    pub label_offset: Option<(f64, f64)>,
+    pub inertia: bool,
+    pub strategy: Option<WardleyStrategy>,
+    /// Whether it has a pipeline.
+    pub pipeline_parent: bool,
+}
+
+/// The variants of a component, by their places in [`WardleyDiagram::nodes`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyPipeline {
+    pub parent: usize,
+    pub components: Vec<usize>,
+}
+
+/// Which ends of a link have an arrow head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WardleyFlow {
+    Forward,
+    Backward,
+    Both,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyLink {
+    /// Places in [`WardleyDiagram::nodes`].
+    pub source: usize,
+    pub target: usize,
+    pub dashed: bool,
+    pub label: Option<String>,
+    pub flow: Option<WardleyFlow>,
+}
+
+/// `evolve`: where a node is moving to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyTrend {
+    /// Its place in [`WardleyDiagram::nodes`].
+    pub node: usize,
+    pub target: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyAnnotation {
+    pub number: f64,
+    pub x: f64,
+    pub y: f64,
+    pub text: String,
+}
+
+/// A note, accelerator or deaccelerator.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WardleyPlaced {
+    pub x: f64,
+    pub y: f64,
+    pub text: String,
 }
 
 /// A kanban board (`kanban`).

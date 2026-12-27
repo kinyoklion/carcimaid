@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1602 cases across 26 diagram types** (harvested from mermaid's
+The corpus is **1770 cases across 27 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). All 26 types are implemented:
+ones). All 27 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -51,7 +51,8 @@ ones). All 26 types are implemented:
 | venn      | 58  | 54  |
 | ishikawa  | 50  | 45  |
 | treeview  | 62  | 54  |
-| **total compared** | 1614 | **1376** |
+| wardley   | 93  | 79  |
+| **total compared** | 1736 | **1586** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -63,7 +64,8 @@ mermaid rejects, so 39 of the 40 comparable ones pass. The five
 mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
 comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 45
 of the 47 comparable ones pass. Eight tree view cases are inputs mermaid
-rejects, so all 54 comparable ones pass. The `pie/negative` case gives a slice a negative value,
+rejects, so all 54 comparable ones pass. 14 Wardley cases are inputs mermaid
+rejects, so all 79 comparable ones pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
@@ -497,6 +499,26 @@ for a blank name · the `config.treeView` options and
 read but not drawn, the root is always `/`, `look` changes nothing, and labels
 and lines are black in every theme unless `themeVariables.treeView` says
 otherwise.
+
+## Wardley maps
+
+Done (79 cases compared, all of them the same element for element and
+attribute for attribute): the Langium grammar and its lexer, whose keywords have
+no word boundary (`buyer` cannot start a bare name) and whose bare names run on
+over spaces; checked against mermaid's own parser on 2,500 random inputs as well
+· the builder's bookkeeping (repeated components move, links find pipeline
+components by name, `evolve` does not) · every element the renderer draws ·
+the `wardley` theme variables in all five themes, and the fallbacks they give
+way to when a diagram names a theme and sets some of them · the box of
+annotations, measured at the size the page shrinks a wide map to.
+
+mermaid's renderer empties the `<svg>` before it draws, its stylesheet included,
+so there is none here either: colours are on the elements, and text is in the
+font of whatever is around the map. Options in a diagram's own
+`config.wardley-beta` (`showGrid`, `nodeRadius`, …) do nothing, as mermaid's
+default configuration does not name them and its sanitizer drops what that does
+not know. Only a site's configuration can set them, which carcimaid has no
+counterpart of.
 
 ## Mindmap
 

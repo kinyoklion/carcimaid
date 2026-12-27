@@ -337,6 +337,21 @@ impl Font {
         (l.min(0.0), r.max(advance), advance)
     }
 
+    /// `text`'s length as `getComputedTextLength` gives it, and the height of
+    /// its box, in an SVG drawn at `scale` (see [`computed_text_length`]).
+    pub fn scaled_run(&self, text: &str, scale: f32) -> (f64, f64) {
+        let shaped = Font {
+            size: screen_font_size(self.size, scale),
+            ..*self
+        };
+        let advance = (shaped.extent(text).2 * 64.0).ceil() / 64.0;
+        let (ascent, descent) = shaped.ascent_descent();
+        (
+            f64::from(advance as f32 / scale),
+            f64::from((ascent + descent) as f32 * scale.recip()),
+        )
+    }
+
     /// The font's x-height, rounded to a whole pixel (see [`x_height`]).
     pub fn x_height(&self) -> f64 {
         let f = self.face();

@@ -1,0 +1,10 @@
+wardley-beta
+component P [0.40, 0.60]
+pipeline P {
+  component c [0.85]
+  component a [0.25] label [-10, 25]
+  component b [0.50]
+  component b2 [0.50]
+}
+P -> a
+a -> P

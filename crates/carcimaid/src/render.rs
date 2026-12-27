@@ -66,6 +66,7 @@ mod timeline;
 mod treemap;
 mod treeview;
 mod venn;
+mod wardley;
 mod xychart;
 mod zenuml;
 
@@ -152,6 +153,7 @@ fn render(diagram: &LaidOut, background: &Background, librsvg: bool) -> String {
         LaidOut::Venn(v) => venn::to_svg(v, background),
         LaidOut::Ishikawa(i) => ishikawa::to_svg(i, background),
         LaidOut::TreeView(t) => treeview::to_svg(t, background),
+        LaidOut::Wardley(w) => wardley::to_svg(w, background),
         LaidOut::Zenuml(z) => zenuml::to_svg(z, background),
     }
 }
