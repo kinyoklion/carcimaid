@@ -5,7 +5,7 @@
 //! more than one colour. This is a port of the five classic theme classes
 //! (`theme-base.js`, `theme-default.js`, `theme-dark.js`, `theme-forest.js`
 //! and `theme-neutral.js`, mermaid 11.15.0) for the variables the flowchart,
-//! sequence and gantt stylesheets read, and those they are computed from.
+//! sequence, gantt and venn diagrams read, and those they are computed from.
 //!
 //! The classes are written here as tables of assignments, one per line of
 //! mermaid's source and in its order: the constructor's, then those of
@@ -35,9 +35,11 @@ enum Value {
     Border(&'static str),
     /// `darkMode ? a : b`.
     IfDark(&'static Value, &'static Value),
+    /// `variable || value`.
+    Or(&'static str, &'static Value),
 }
 
-use Value::{Adjust, Border, IfDark, Invert, Lighten, Lit, Var};
+use Value::{Adjust, Border, IfDark, Invert, Lighten, Lit, Or, Var};
 
 type Assign = (&'static str, Value);
 
@@ -141,6 +143,16 @@ static BASE: ThemeClass = ThemeClass {
         ("errorTextColor", Var("tertiaryTextColor")),
         ("gradientStart", Var("primaryBorderColor")),
         ("gradientStop", Var("secondaryBorderColor")),
+        ("venn1", Adjust("primaryColor", 0.0, -30.0)),
+        ("venn2", Adjust("secondaryColor", 0.0, -30.0)),
+        ("venn3", Adjust("tertiaryColor", 0.0, -30.0)),
+        ("venn4", Adjust("primaryColor", 60.0, -30.0)),
+        ("venn5", Adjust("primaryColor", -60.0, -30.0)),
+        ("venn6", Adjust("secondaryColor", 60.0, -30.0)),
+        ("venn7", Adjust("primaryColor", 120.0, -30.0)),
+        ("venn8", Adjust("secondaryColor", 120.0, -30.0)),
+        ("vennTitleTextColor", Var("titleColor")),
+        ("vennSetTextColor", Var("textColor")),
     ],
 };
 
@@ -221,6 +233,16 @@ static DEFAULT: ThemeClass = ThemeClass {
         ("actorLineColor", Var("actorBorder")),
         ("taskTextColor", Var("taskTextLightColor")),
         ("taskTextOutsideColor", Var("taskTextDarkColor")),
+        ("venn1", Adjust("primaryColor", 0.0, -30.0)),
+        ("venn2", Adjust("secondaryColor", 0.0, -30.0)),
+        ("venn3", Adjust("tertiaryColor", 0.0, -40.0)),
+        ("venn4", Adjust("primaryColor", 60.0, -30.0)),
+        ("venn5", Adjust("primaryColor", -60.0, -30.0)),
+        ("venn6", Adjust("secondaryColor", 60.0, -30.0)),
+        ("venn7", Adjust("primaryColor", 120.0, -30.0)),
+        ("venn8", Adjust("secondaryColor", 120.0, -30.0)),
+        ("vennTitleTextColor", Var("titleColor")),
+        ("vennSetTextColor", Var("textColor")),
     ],
 };
 
@@ -302,6 +324,24 @@ static DARK: ThemeClass = ThemeClass {
         ("gridColor", Var("mainContrastColor")),
         ("doneTaskBkgColor", Var("mainContrastColor")),
         ("taskTextDarkColor", Invert("doneTaskBkgColor")),
+        ("cScale0", Or("cScale0", &Var("primaryColor"))),
+        ("cScale1", Or("cScale1", &Lit("#0b0000"))),
+        ("cScale2", Or("cScale2", &Lit("#4d1037"))),
+        ("cScale3", Or("cScale3", &Lit("#3f5258"))),
+        ("cScale4", Or("cScale4", &Lit("#4f2f1b"))),
+        ("cScale5", Or("cScale5", &Lit("#6e0a0a"))),
+        ("cScale6", Or("cScale6", &Lit("#3b0048"))),
+        ("cScale7", Or("cScale7", &Lit("#995a01"))),
+        ("venn1", Lighten("cScale0", 30.0)),
+        ("venn2", Lighten("cScale1", 30.0)),
+        ("venn3", Lighten("cScale2", 30.0)),
+        ("venn4", Lighten("cScale3", 30.0)),
+        ("venn5", Lighten("cScale4", 30.0)),
+        ("venn6", Lighten("cScale5", 30.0)),
+        ("venn7", Lighten("cScale6", 30.0)),
+        ("venn8", Lighten("cScale7", 30.0)),
+        ("vennTitleTextColor", Var("titleColor")),
+        ("vennSetTextColor", Var("textColor")),
     ],
 };
 
@@ -381,6 +421,16 @@ static FOREST: ThemeClass = ThemeClass {
         ("taskTextOutsideColor", Var("taskTextDarkColor")),
         ("activeTaskBorderColor", Var("taskBorderColor")),
         ("activeTaskBkgColor", Var("mainBkg")),
+        ("venn1", Adjust("primaryColor", 0.0, -30.0)),
+        ("venn2", Adjust("secondaryColor", 0.0, -30.0)),
+        ("venn3", Adjust("tertiaryColor", 0.0, -30.0)),
+        ("venn4", Adjust("primaryColor", 60.0, -30.0)),
+        ("venn5", Adjust("primaryColor", -60.0, -30.0)),
+        ("venn6", Adjust("secondaryColor", 60.0, -30.0)),
+        ("venn7", Adjust("primaryColor", 120.0, -30.0)),
+        ("venn8", Adjust("secondaryColor", 120.0, -30.0)),
+        ("vennTitleTextColor", Var("titleColor")),
+        ("vennSetTextColor", Var("textColor")),
     ],
 };
 
@@ -461,6 +511,24 @@ static NEUTRAL: ThemeClass = ThemeClass {
         ("critBorderColor", Lighten("critBkgColor", -10.0)),
         ("todayLineColor", Var("critBkgColor")),
         ("vertLineColor", Var("critBkgColor")),
+        ("cScale0", Or("cScale0", &Lit("#555"))),
+        ("cScale1", Or("cScale1", &Lit("#F4F4F4"))),
+        ("cScale2", Or("cScale2", &Lit("#555"))),
+        ("cScale3", Or("cScale3", &Lit("#BBB"))),
+        ("cScale4", Or("cScale4", &Lit("#777"))),
+        ("cScale5", Or("cScale5", &Lit("#999"))),
+        ("cScale6", Or("cScale6", &Lit("#DDD"))),
+        ("cScale7", Or("cScale7", &Lit("#FFF"))),
+        ("venn1", Var("cScale0")),
+        ("venn2", Var("cScale1")),
+        ("venn3", Var("cScale2")),
+        ("venn4", Var("cScale3")),
+        ("venn5", Var("cScale4")),
+        ("venn6", Var("cScale5")),
+        ("venn7", Var("cScale6")),
+        ("venn8", Var("cScale7")),
+        ("vennTitleTextColor", Var("titleColor")),
+        ("vennSetTextColor", Var("textColor")),
     ],
 };
 
@@ -527,6 +595,8 @@ impl ThemeVariables {
             Adjust(n, h, l) => adjust(self.get(n), h, 0.0, l),
             Border(n) => adjust(self.get(n), 0.0, -40.0, if dark { 10.0 } else { -10.0 }),
             IfDark(a, b) => self.eval(if dark { *a } else { *b }),
+            Or(n, _) if truthy(self.get(n)) => self.get(n).to_string(),
+            Or(_, v) => self.eval(*v),
         }
     }
 

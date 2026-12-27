@@ -88,6 +88,44 @@ pub(crate) fn lighten(color: &str, amount: f64) -> String {
     Color::Hsl([h, s, next], a).write()
 }
 
+/// khroma's `transparentize`.
+pub(crate) fn transparentize(color: &str, amount: f64) -> String {
+    let (c, a) = match Color::parse(color) {
+        Some(c) => (c, c.rgb().1),
+        None => return color.to_string(),
+    };
+    let next = (a - amount).clamp(0.0, 1.0);
+    if next == a {
+        return color.to_string();
+    }
+    match c {
+        Color::Rgb(c, _) => Color::Rgb(c, next),
+        Color::Hsl(c, _) => Color::Hsl(c, next),
+    }
+    .write()
+}
+
+/// khroma's `isDark`: whether the relative luminance is under a half.
+pub(crate) fn is_dark(color: &str) -> bool {
+    let Some(c) = Color::parse(color) else {
+        return false;
+    };
+    let [r, g, b] = c.rgb().0.map(|v| {
+        let n = v / 255.0;
+        if n > 0.03928 {
+            ((n + 0.055) / 1.055).powf(2.4)
+        } else {
+            n / 12.92
+        }
+    });
+    round10(0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.5
+}
+
+/// Whether `color` is written in a form this module reads.
+pub(crate) fn is_color(color: &str) -> bool {
+    Color::parse(color).is_some()
+}
+
 /// khroma's `invert`.
 pub(crate) fn invert(color: &str) -> String {
     match Color::parse(color) {
@@ -354,6 +392,21 @@ mod tests {
         );
         assert_eq!(lighten("white", 10.0), "white");
         assert_eq!(fade("#1d2021", 0.5), "rgba(29, 32, 33, 0.5)");
+    }
+
+    #[test]
+    fn fades_and_judges_colours_as_khroma_does() {
+        assert_eq!(
+            transparentize("hsl(60, 100%, 63.5%)", 0.7),
+            "hsla(60, 100%, 63.5%, 0.30000000000000004)"
+        );
+        assert_eq!(transparentize("gold", 0.7), "rgba(255, 215, 0, 0.3)");
+        assert_eq!(
+            transparentize("rgba(0, 0, 255, 0.5)", 0.3),
+            "rgba(0, 0, 255, 0.2)"
+        );
+        assert!(is_dark("#333") && is_dark("red"));
+        assert!(!is_dark("white") && !is_dark("#f4f4f4"));
     }
 
     #[test]

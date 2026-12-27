@@ -132,9 +132,9 @@ any count inside matches.
 
 ## Status
 
-Early but real: all 23 diagram types render.
+Early but real: all 24 diagram types render.
 
-- **Corpus**: ~1,100 diagrams covering all 23 mermaid diagram types, harvested
+- **Corpus**: ~1,100 diagrams covering all 24 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
   in each `corpus/<type>/mermaid/SOURCES.tsv`), plus a few hand-written seeds.
 - **Flowchart** (most mature): parser covers directions, the v11 shape catalog
@@ -228,6 +228,13 @@ Early but real: all 23 diagram types render.
   `nodeWidth`, `nodeHeight`, `useMaxWidth`), in all five themes. Labels are
   sized, cut short and hidden as mermaid's renderer does in the browser.
   Every treemap in the corpus matches the oracle byte for byte.
+- **Venn**: `venn-beta` with sets and unions (sizes, `["labels"]`), `text`
+  nodes, `style` statements, titles, `themeVariables` (`venn1`–`venn8`,
+  `vennTitleTextColor`, `vennSetTextColor` among them), the `config.venn`
+  options (`width`, `height`, `padding`, `useMaxWidth`, `useDebugLayout`) and
+  `look: handDrawn`, in all five themes. Circles are placed by a port of
+  venn.js, which mermaid uses; every venn diagram the oracle renders matches
+  it.
 - **Mindmap**: `mindmap` with nesting by indentation, all seven node shapes
   (default, `[square]`, `(rounded)`, `((circle))`, `)cloud(`, `))bang((` and
   `{{hexagon}}`), quoted and markdown labels wrapped at `maxNodeWidth`,

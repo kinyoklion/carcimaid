@@ -22,6 +22,7 @@
 mod color;
 mod datetime;
 pub mod error;
+mod fdlibm;
 pub mod ir;
 mod label;
 pub mod layout;
@@ -74,7 +75,8 @@ pub struct RenderOptions {
     /// Honoured for flowcharts, sequence, class, state, git, ER, block,
     /// requirement, architecture, sankey, user journey and C4 diagrams,
     /// xycharts, gantt charts, treemaps, mindmaps, timelines, quadrant
-    /// charts, radar charts, pie charts, kanban boards and packet diagrams.
+    /// charts, radar charts, pie charts, kanban boards, packet diagrams and
+    /// venn diagrams.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///

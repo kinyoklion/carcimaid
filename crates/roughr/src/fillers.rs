@@ -1,10 +1,11 @@
 //! Port of rough.js's hachure fill path: `fillers/filler.js` (only the
-//! `hachure` filler is ported), `fillers/hachure-filler.js`,
+//! `hachure` and `cross-hatch` fillers are ported),
+//! `fillers/hachure-filler.js`, `fillers/hatch-filler.js`,
 //! `fillers/scan-line-hachure.js`, and the `hachure-fill` npm package's
 //! `hachureLines` scan-line algorithm.
 //!
-//! Other fill styles (zigzag, cross-hatch, dots, dashed, ...) are intentionally
-//! omitted — mermaid only uses `solid` and `hachure`.
+//! Other fill styles (zigzag, dots, dashed, ...) are intentionally omitted —
+//! mermaid only uses `solid`, `hachure` and `cross-hatch`.
 
 use crate::core::{OpSet, OpSetType, Options, Point};
 use crate::renderer::{double_line_fill_ops, random};
@@ -18,6 +19,16 @@ pub fn hachure_fill_polygons(polygon_list: &[Vec<Point>], o: &mut Options) -> Op
         ops.extend(double_line_fill_ops(l[0][0], l[0][1], l[1][0], l[1][1], o));
     }
     OpSet::new(OpSetType::FillSketch, ops)
+}
+
+/// rough.js `HatchFiller.fillPolygons`: a hachure and another across it.
+pub fn cross_hatch_fill_polygons(polygon_list: &[Vec<Point>], o: &mut Options) -> OpSet {
+    let mut set = hachure_fill_polygons(polygon_list, o);
+    let angle = o.hachure_angle;
+    o.hachure_angle = angle + 90.0;
+    set.ops.extend(hachure_fill_polygons(polygon_list, o).ops);
+    o.hachure_angle = angle;
+    set
 }
 
 /// rough.js `polygonHachureLines`.

@@ -50,7 +50,7 @@ mod git;
 mod journey;
 mod kanban;
 mod markers;
-mod mindmap;
+pub(crate) mod mindmap;
 mod packet;
 mod pie;
 mod quadrant;
@@ -63,6 +63,7 @@ pub(crate) mod sketch;
 mod state;
 mod timeline;
 mod treemap;
+mod venn;
 mod xychart;
 mod zenuml;
 
@@ -146,6 +147,7 @@ fn render(diagram: &LaidOut, background: &Background, librsvg: bool) -> String {
         LaidOut::Journey(j) => journey::to_svg(j, background, librsvg),
         LaidOut::C4(c) => c4::to_svg(c, background, librsvg),
         LaidOut::Packet(p) => packet::to_svg(p, background),
+        LaidOut::Venn(v) => venn::to_svg(v, background),
         LaidOut::Zenuml(z) => zenuml::to_svg(z, background),
     }
 }
