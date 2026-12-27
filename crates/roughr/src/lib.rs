@@ -113,6 +113,24 @@ mod tests {
     }
 
     #[test]
+    fn cross_hatch_is_two_hachures() {
+        let ops = |style: &str, angle: f64| {
+            let mut o = Options {
+                roughness: 0.0,
+                fill: Some("red".to_string()),
+                fill_style: style.to_string(),
+                hachure_angle: angle,
+                hachure_gap: 6.0,
+                ..Options::default()
+            };
+            crate::renderer::pattern_fill_polygons(&[square()], &mut o).ops
+        };
+        let mut both = ops("hachure", 60.0);
+        both.extend(ops("hachure", 150.0));
+        assert_eq!(ops("cross-hatch", 60.0), both);
+    }
+
+    #[test]
     fn solid_fill_is_deterministic() {
         let gen = Generator::new();
         let mut o = gen.default_options();

@@ -50,6 +50,8 @@ pub enum Diagram {
     C4(C4Diagram),
     /// `packet` / `packet-beta` diagrams.
     Packet(PacketDiagram),
+    /// `venn-beta` diagrams.
+    Venn(VennDiagram),
     /// ZenUML sequence diagrams (`zenuml`).
     Zenuml(ZenumlDiagram),
 }
@@ -128,6 +130,11 @@ impl Diagram {
             Diagram::Packet(p) => {
                 if !p.theme_explicit {
                     p.theme = theme;
+                }
+            }
+            Diagram::Venn(v) => {
+                if !v.theme_explicit {
+                    v.theme = theme;
                 }
             }
             // ZenUML draws in its own fixed colours, whatever the theme.
@@ -2845,6 +2852,69 @@ pub struct PacketBlock {
     pub start: f64,
     pub end: f64,
     pub label: String,
+}
+
+/// A venn diagram (`venn-beta`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct VennDiagram {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, for
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
+    pub look: Look,
+    /// `handDrawnSeed`: the seed of the hand-drawn look's sketches.
+    pub hand_drawn_seed: i32,
+    /// The diagram title (a `title` statement or the frontmatter's).
+    pub title: String,
+    /// The sets and their unions, in source order.
+    pub subsets: Vec<VennSubset>,
+    /// The `text` nodes, in source order.
+    pub texts: Vec<VennText>,
+    /// The `style` statements, in source order.
+    pub styles: Vec<VennStyle>,
+    /// `venn.width` (default 800).
+    pub width: f64,
+    /// `venn.height` (default 450).
+    pub height: f64,
+    /// `venn.padding` (default 8). As in mermaid, it only moves the `text`
+    /// nodes and the hand-drawn circles.
+    pub padding: f64,
+    /// `venn.useMaxWidth` (default on).
+    pub use_max_width: bool,
+    /// `venn.useDebugLayout`: outline the areas `text` nodes are placed in.
+    pub use_debug_layout: bool,
+}
+
+/// A `set` (one name) or a `union` of a venn diagram.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct VennSubset {
+    /// The names of the sets, sorted.
+    pub sets: Vec<String>,
+    /// The size given, or 10 over the square of the number of sets.
+    pub size: f64,
+    pub label: Option<String>,
+}
+
+/// A `text` node inside a set or union.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct VennText {
+    /// The names of the sets it is in, sorted.
+    pub sets: Vec<String>,
+    pub id: String,
+    /// What is shown: its label, or else its id.
+    pub label: String,
+}
+
+/// A `style` statement of a venn diagram.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct VennStyle {
+    /// The names of the sets (or the id of the `text` node), sorted.
+    pub targets: Vec<String>,
+    pub entries: Vec<(String, String)>,
 }
 
 /// A kanban board (`kanban`).

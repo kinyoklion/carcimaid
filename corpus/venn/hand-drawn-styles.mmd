@@ -1,0 +1,17 @@
+---
+config:
+  look: handDrawn
+  theme: forest
+  venn:
+    padding: 30
+---
+venn-beta
+  set A:20
+  set B:14
+    text note
+  set C:9
+  union A,B["AB"]:4
+  union B,C:2
+  style A fill:gold, stroke:#333, stroke-width:6
+  style B stroke-width:2
+  style A,B fill:rgba(0, 0, 255, 0.5), color:white

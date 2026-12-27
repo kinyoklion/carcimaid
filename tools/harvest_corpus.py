@@ -64,6 +64,7 @@ TYPE_BY_KEYWORD = {
     "radar": "radar",
     "treemap": "treemap",
     "treemap-beta": "treemap",
+    "venn-beta": "venn",
     "zenuml": "zenuml",
     "info": "info",
 }

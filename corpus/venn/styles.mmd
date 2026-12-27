@@ -1,0 +1,19 @@
+venn-beta
+  set A["Alpha"]:20
+    text A1["React"]
+    text A2["Design Systems"]
+  set B["Beta"]:12
+  set C["Gamma"]:12
+  set D["Delta"]:9
+  union A,B["AB"]:3
+  union B,C["BC"]:3
+  union C,D["CD"]:2
+  style A fill:#ff6b6b, stroke:rgb(10, 20, 30), stroke-width:4, fill-opacity:0.5
+  style B fill:rgba(0, 128, 0, 0.4), stroke-width:4px, color:#123
+  style C stroke:"hsl(200, 50%, 40%)", stroke-width:"3px", fill-opacity:"40%"
+  style D fill:RebeccaPurple, stroke:none, color:Tomato
+  style A,B color:#333, fill:"#ff000080"
+  style C,B fill:white
+  style C,D fill:notacolor, color:notacolor
+  style A1 color:red, fill:blue
+  style A2 color:"#00f"

@@ -562,24 +562,22 @@ pub(crate) fn css_color(v: &str) -> String {
 }
 
 /// An `hsl()` colour's channels on the 0–255 scale, as Chromium computes
-/// them: CSS Color 4's `hslToRgb` in single precision, so a channel that
-/// lands on a half rounds the way Chromium's float arithmetic leaves it.
+/// them: CSS Color 4's `hslToRgb`, with the hue and the channels kept in
+/// single precision. That decides the way a channel that lands on a half
+/// rounds, nearly always as Chromium has it.
 fn hsl_to_rgb(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
-    let (h, s, l) = (h as f32, s as f32, l as f32);
-    let f = |n: f32| {
-        let mut k = (n + h / 30.0) % 12.0;
-        if k < 0.0 {
-            k += 12.0;
-        }
+    let h = f64::from(h.rem_euclid(360.0) as f32);
+    let f = |n: f64| {
+        let k = (n + h / 30.0) % 12.0;
         let a = s * l.min(1.0 - l);
-        let v = l - a * (-1.0_f32).max((k - 3.0).min(9.0 - k).min(1.0));
-        (v * 255.0) as f64
+        let v = l - a * (-1.0_f64).max((k - 3.0).min(9.0 - k).min(1.0));
+        f64::from(v as f32 * 255.0)
     };
     (f(0.0), f(8.0), f(4.0))
 }
 
 /// JavaScript's `parseInt(s, 10)` / `parseFloat(s)` of a CSS value.
-fn js_parse(s: Option<&str>, float: bool) -> f64 {
+pub(super) fn js_parse(s: Option<&str>, float: bool) -> f64 {
     let s = s.unwrap_or("").trim_start();
     let b = s.as_bytes();
     let mut i = usize::from(b.first().is_some_and(|&c| c == b'-' || c == b'+'));
@@ -1377,6 +1375,28 @@ fn fit_leaf_label(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ties, as the oracle's Chromium rounds them.
+    #[test]
+    fn rounds_hsl_like_chromium() {
+        for (hsl, rgb) in [
+            (
+                "hsl(-79.4117647059, 100%, 83.3333333333%)",
+                "rgb(228, 170, 255)",
+            ),
+            (
+                "hsl(-79.4117647059, 100%, 63.3333333333%)",
+                "rgb(194, 68, 255)",
+            ),
+            (
+                "hsl(-19.4117647059, 100%, 63.3333333333%)",
+                "rgb(255, 68, 129)",
+            ),
+            ("hsl(228, 100%, 25%)", "rgb(0, 26, 128)"),
+        ] {
+            assert_eq!(css_color(hsl), rgb, "{hsl}");
+        }
+    }
 
     #[test]
     fn rewrites_a_changed_style_the_way_chromium_does() {

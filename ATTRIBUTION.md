@@ -57,7 +57,9 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     (`packages/mermaid/src/diagrams/c4/parser/c4Diagram.jison`, with the
     bookkeeping of `c4Db.js`), packet diagrams
     (`packages/parser/src/language/packet/packet.langium`, with the
-    checking and row splitting of the packet's `parser.ts`), and architecture
+    checking and row splitting of the packet's `parser.ts`), venn diagrams
+    (`packages/mermaid/src/diagrams/venn/parser/venn.jison`, with the
+    bookkeeping of `vennDB.ts`), and architecture
     diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
@@ -120,8 +122,11 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     `wrapLabel`, `breakString`). The packet layout and renderer
     (`crates/carcimaid/src/layout/packet.rs`,
     `crates/carcimaid/src/render/packet.rs`) are a port of the packet's
-    `renderer.ts` and `styles.ts`. The theme variables of flowcharts,
-    sequence diagrams and gantt charts (`crates/carcimaid/src/theme.rs`) are a
+    `renderer.ts` and `styles.ts`. The venn layout and renderer
+    (`crates/carcimaid/src/layout/venn.rs`,
+    `crates/carcimaid/src/render/venn.rs`) are a port of `vennRenderer.ts`.
+    The theme variables of flowcharts, sequence diagrams, gantt charts and
+    venn diagrams (`crates/carcimaid/src/theme.rs`) are a
     port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
     `theme-helpers.js`), tested against the values they compute
     (`crates/carcimaid/resources/theme/expected-variables.tsv`).
@@ -135,7 +140,7 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     are mermaid's generated CSS for each theme, captured from the oracle, as
     are the flowchart and sequence ones and gantt's `style.css` (with the theme's
     values replaced by placeholders), the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
-    requirement, treemap, mindmap, kanban, architecture and timeline ones (with the mindmap's drop-shadow and gradient definitions
+    requirement, treemap, mindmap, kanban, architecture, venn and timeline ones (with the mindmap's drop-shadow and gradient definitions
     and its unified-renderer markers). The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's
@@ -353,6 +358,40 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
 ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### venn.js — MIT — **ported**
+- Repository: <https://github.com/upsetjs/venn.js>
+- License: MIT — `Copyright (c) 2013 Ben Frederickson`, `Copyright (c) 2021
+  Samuel Gratzl`
+- mermaid draws venn diagrams with `@upsetjs/venn.js` 2.0.0.
+  `crates/carcimaid/src/layout/vennjs.rs` is a Rust port of its circle
+  layout (`layout.js`, `circleintersection.js`) and of the text placement of
+  its `diagram.js`; `crates/carcimaid/src/layout/venn.rs` reproduces the
+  paths and labels it draws. The MIT notice is the one given below for
+  cytoscape.
+
+### fmin — BSD-3-Clause — **ported**
+- Repository: <https://github.com/benfred/fmin>
+- License: BSD-3-Clause — `Copyright (c) 2016, Ben Frederickson`
+- venn.js bundles fmin 0.0.4's minimizers (`nelderMead`, `conjugateGradient`
+  with its `wolfeLineSearch`, `bisect`), which
+  `crates/carcimaid/src/layout/vennjs.rs` ports. The conditions and
+  disclaimer are those of the BSD-3-Clause notice given above for d3-sankey,
+  with `Copyright (c) 2016, Ben Frederickson. All rights reserved.`
+
+### fdlibm — **ported**
+- Source: <https://www.netlib.org/fdlibm/>, by way of V8's `ieee754.cc`
+- `crates/carcimaid/src/fdlibm.rs` is a port of its `acos`, `atan` and
+  `atan2`, which V8 uses for `Math.acos` and `Math.atan2`. Its notice:
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 ```
 
 ### cytoscape, cytoscape-cose-bilkent, cytoscape-fcose, cose-base and layout-base — MIT

@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1432 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1490 cases across 24 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). All 23 types are implemented:
+ones). All 24 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -48,7 +48,8 @@ ones). All 23 types are implemented:
 | c4        | 32  | 32  |
 | packet    | 28  | 25  |
 | zenuml    | 41  | 40  |
-| **total compared** | 1444 | **1223** |
+| venn      | 58  | 54  |
+| **total compared** | 1502 | **1277** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -57,7 +58,8 @@ cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
 mermaid rejects, so 39 of the 40 comparable ones pass. The five
 `mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
-mindmaps pass. The `pie/negative` case gives a slice a negative value,
+mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
+comparable ones pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
@@ -442,6 +444,25 @@ Remaining:
 - By design, a `valueFormat` width over 1024 fails the render (d3 pads to
   any width it can build a string for), so a short config string cannot make
   an enormous SVG.
+
+## Venn
+
+Done (every venn diagram the oracle renders matches it with no structural
+differences, nearly all of them byte for byte): the jison grammar's lexer and
+parser (sets, unions, sizes, bracketed labels, indented `text` nodes,
+`style`) and `vennDB`'s errors · venn.js's greedy and multidimensional-scaling
+layouts, refined with fmin's Nelder–Mead, and its label placement, with
+`Math.random` replayed and `Math.acos`/`atan2` ported from fdlibm so the
+minimizers stop where V8's do · the grid of `text` nodes and its debug
+outlines · inline styles reserialized as Chromium writes them back out ·
+`look: handDrawn`, with rough.js's cross-hatch fill · the five themes with
+`themeVariables` overrides · the `config.venn` options (the corpus adds
+hand-written cases for all of these).
+
+Remaining:
+
+- `Math.sin` and `Math.cos` come from the standard library, whose last digit
+  can differ from V8's, so a coordinate may differ in its last digits.
 
 ## Mindmap
 

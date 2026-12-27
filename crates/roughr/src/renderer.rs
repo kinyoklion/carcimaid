@@ -693,9 +693,13 @@ pub fn solid_fill_polygon(polygon_list: &[Vec<Point>], o: &mut Options) -> OpSet
     OpSet::new(OpSetType::FillPath, ops)
 }
 
-/// rough.js `patternFillPolygons` (hachure fill only in this port).
+/// rough.js `patternFillPolygons` (`cross-hatch`, else hachure, in this port).
 pub fn pattern_fill_polygons(polygon_list: &[Vec<Point>], o: &mut Options) -> OpSet {
-    fillers::hachure_fill_polygons(polygon_list, o)
+    if o.fill_style == "cross-hatch" {
+        fillers::cross_hatch_fill_polygons(polygon_list, o)
+    } else {
+        fillers::hachure_fill_polygons(polygon_list, o)
+    }
 }
 
 /// rough.js `patternFillArc`.
