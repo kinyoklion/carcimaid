@@ -203,7 +203,7 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
         return;
     }
     // block constructs
-    if let Some(b) = parse_block_boundary(stmt, d) {
+    if let Some(b) = parse_block_boundary(stmt) {
         d.events.push(SeqEvent::Block(b));
         return;
     }
@@ -222,35 +222,30 @@ fn parse_statement(stmt: &str, d: &mut SequenceDiagram, cur_box: &mut Option<usi
 
 /// A block-boundary keyword (`loop`/`alt`/`else`/…/`end`), if this statement is
 /// one. `rect <color>` opens a coloured region.
-fn parse_block_boundary(stmt: &str, _d: &mut SequenceDiagram) -> Option<BlockBoundary> {
+fn parse_block_boundary(stmt: &str) -> Option<BlockBoundary> {
     if stmt == "end" {
-        // Closing keyword; the specific end variant is resolved at layout time
-        // by matching the most recent open block. We emit a generic end per
-        // construct instead — see below for the paired starts.
+        // Layout matches it with the most recent open block.
         return Some(BlockBoundary::LoopEnd);
     }
-    if let Some(r) = keyword(stmt, "loop") {
-        return Some(BlockBoundary::LoopStart(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "alt") {
-        return Some(BlockBoundary::AltStart(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "else") {
-        return Some(BlockBoundary::AltElse(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "opt") {
-        return Some(BlockBoundary::OptStart(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "par") {
-        return Some(BlockBoundary::ParStart(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "and") {
-        return Some(BlockBoundary::ParAnd(r.trim().to_string()));
-    }
-    if let Some(r) = keyword(stmt, "rect") {
-        return Some(BlockBoundary::RectStart(r.trim().to_string()));
-    }
-    None
+    let word_end = stmt.find(|c: char| c.is_whitespace() || c == ':');
+    let word = &stmt[..word_end.unwrap_or(stmt.len())];
+    let start = match word {
+        "loop" => BlockBoundary::LoopStart,
+        "alt" => BlockBoundary::AltStart,
+        "else" => BlockBoundary::AltElse,
+        "opt" => BlockBoundary::OptStart,
+        // mermaid draws both the same.
+        "par" | "par_over" => BlockBoundary::ParStart,
+        "and" => BlockBoundary::ParAnd,
+        "critical" => BlockBoundary::CriticalStart,
+        "option" => BlockBoundary::CriticalOption,
+        "break" => BlockBoundary::BreakStart,
+        "rect" => BlockBoundary::RectStart,
+        _ => return None,
+    };
+    // Titles always wrap, so a `wrap:` in front makes no difference.
+    let (_, title) = split_wrap(keyword(stmt, word)?, true);
+    Some(start(title.to_string()))
 }
 
 /// Parse a `participant`/`actor` declaration body: `X`, `X as Alias`, either
@@ -792,5 +787,33 @@ mod tests {
             d.events.last(),
             Some(SeqEvent::Block(BlockBoundary::LoopEnd))
         ));
+    }
+
+    #[test]
+    fn critical_break_and_par_over_blocks() {
+        let d = parse(
+            "sequenceDiagram\ncritical wrap: a\noption b\nend\nbreak c\nend\npar_over d\nend\n",
+        )
+        .unwrap();
+        let blocks: Vec<_> = d
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                SeqEvent::Block(b) => Some(b.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            blocks,
+            [
+                BlockBoundary::CriticalStart("a".into()),
+                BlockBoundary::CriticalOption("b".into()),
+                BlockBoundary::LoopEnd,
+                BlockBoundary::BreakStart("c".into()),
+                BlockBoundary::LoopEnd,
+                BlockBoundary::ParStart("d".into()),
+                BlockBoundary::LoopEnd,
+            ]
+        );
     }
 }

@@ -19,14 +19,14 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1427 cases across 23 diagram types** (harvested from mermaid's
+The corpus is **1432 cases across 23 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). All 23 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
 | flowchart | 232 | 207 |
-| sequence  | 178 | 120 |
+| sequence  | 183 | 150 |
 | class     | 113 | 96 |
 | state     | 81  | 81 |
 | git       | 133 | 113 |
@@ -129,7 +129,8 @@ Done: `participant`/`actor` (stick figure) declarations · `box` groupings (with
 title-driven width) · all message arrow types incl. the 16 directional arrows
 (`-|/` solid / `-//` stick + reverse/dotted) · central connections
 (`()`) · notes (left/right/over) · blocks
-(loop/alt/opt/par, sections) with depth-proportional nested margins · rect
+(loop/alt/opt/par/par_over/critical/break, sections) with depth-proportional
+nested margins and titles wrapped to the block (`calculateLoopBounds`) · rect
 background regions (nested, drawn outer-first) · activations (`+`/`-` bars) ·
 create/destroy participants · autonumber · title · multi-line (`<br>`) labels ·
 `#entity;` escapes · wrapping of notes, messages, participant labels and `box`
@@ -139,9 +140,6 @@ database/queue/collections), with `alias` · redeclared participants.
 
 Remaining:
 
-- **loop/opt condition auto-wrap to box width** — needs a loop-width *pre-pass*
-  (mermaid's `calculateLoopBounds`): the block-label height is required at the
-  block's start, but the box extent is only known at its end.
 - **KaTeX math labels** (`$$…$$`) — out of scope; needs a LaTeX math engine
   (mermaid bundles KaTeX). ReX is the pure-Rust option if visual math is wanted.
 - **`link` popup menus** (`forceMenus`) — niche.

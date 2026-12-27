@@ -1,8 +1,8 @@
 //! Geometry for `sequenceDiagram`, ported from mermaid's `sequenceRenderer`.
 //!
-//! Milestone: box participants + messages + autonumber + title. Notes, blocks
-//! (loop/alt/opt/par/rect) and activations parse but do not yet contribute
-//! geometry — they will be layered on next. See `scratchpad/seq_spec.md`.
+//! As there, [`arrange`] first works out the horizontal extents of messages and
+//! notes, which give the room for block titles, and [`layout`] then steps down
+//! the events with a [`Bounds`].
 
 use crate::ir::{
     BlockBoundary, NotePlacement, ParticipantKind, SeqArrow, SeqEvent, SeqMessage, SequenceDiagram,
@@ -22,6 +22,7 @@ const NOTE_MARGIN: f64 = 10.0;
 const WRAP_PADDING: f64 = 10.0;
 const BOTTOM_MARGIN_ADJ: f64 = 1.0;
 const LABEL_BOX_HEIGHT: f64 = 20.0;
+const LABEL_BOX_WIDTH: f64 = 50.0;
 const ACTIVATION_WIDTH: f64 = 10.0;
 /// Height of the stick figure, without its label.
 const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
@@ -58,7 +59,7 @@ pub struct LaidOutSequence {
     pub actors: Vec<PlacedActor>,
     pub messages: Vec<PlacedMessage>,
     pub notes: Vec<PlacedNote>,
-    /// Control-structure boxes (loop/alt/opt/par), in event order.
+    /// Control-structure boxes (loop/alt/opt/par/critical/break), in event order.
     pub blocks: Vec<PlacedBlock>,
     /// Activation bars.
     pub activations: Vec<PlacedActivation>,
@@ -147,17 +148,42 @@ pub struct PlacedActivation {
     pub order: usize,
 }
 
-/// Tracks the activation-bar stack while walking the event stream.
-#[derive(Default)]
-struct ActivationState {
-    /// The bars being drawn, including the ones central connections open.
-    stack: Vec<ActiveBar>,
-    /// `(actor, startx)` of the bars that message lines stop at. mermaid places
-    /// lines in an earlier pass, which ignores central connections.
-    line_bars: Vec<(usize, f64)>,
-    done: Vec<PlacedActivation>,
+/// Left edge of an activation bar on top of `stacked` others.
+fn bar_x(actor: &PlacedActor, stacked: usize) -> f64 {
+    actor.cx() + (stacked as f64 - 1.0) * ACTIVATION_WIDTH / 2.0
 }
 
+/// The activation bars that message lines stop at, as `(actor, startx)`.
+/// mermaid places lines in an earlier pass, which ignores the bars of central
+/// connections.
+#[derive(Default)]
+struct LineBars(Vec<(usize, f64)>);
+
+impl LineBars {
+    fn start(&mut self, actor: usize, actors: &[PlacedActor]) {
+        let stacked = self.0.iter().filter(|b| b.0 == actor).count();
+        self.0.push((actor, bar_x(&actors[actor], stacked)));
+    }
+
+    fn end(&mut self, actor: usize) {
+        if let Some(pos) = self.0.iter().rposition(|b| b.0 == actor) {
+            self.0.remove(pos);
+        }
+    }
+
+    /// `[left, right]` bounds of `actor` — `cx ± 1` widened by any open bars.
+    fn bounds(&self, actor: usize, actors: &[PlacedActor]) -> (f64, f64) {
+        let cx = actors[actor].cx();
+        let (mut l, mut r) = (cx - 1.0, cx + 1.0);
+        for &(_, x) in self.0.iter().filter(|b| b.0 == actor) {
+            l = l.min(x);
+            r = r.max(x + ACTIVATION_WIDTH);
+        }
+        (l, r)
+    }
+}
+
+/// An activation bar being drawn.
 struct ActiveBar {
     actor: usize,
     startx: f64,
@@ -165,101 +191,194 @@ struct ActiveBar {
     order: usize,
 }
 
-impl ActivationState {
-    fn count(&self, actor: usize) -> usize {
-        self.stack.iter().filter(|b| b.actor == actor).count()
+/// A block or `rect` region between its start and `end`.
+struct OpenBlock {
+    label: &'static str,
+    title: Vec<String>,
+    /// What has been drawn inside it, with the margins around that. There is
+    /// no `startx <= stopx` before anything is.
+    startx: f64,
+    stopx: f64,
+    starty: f64,
+    stopy: f64,
+    sections: Vec<(f64, Vec<String>)>,
+    /// Fill colour of a `rect` region.
+    fill: Option<String>,
+}
+
+/// mermaid's `bounds`: the vertical cursor, the extent of the diagram, and the
+/// blocks and activation bars that are open at the cursor.
+struct Bounds {
+    cursor: f64,
+    /// The extent of everything drawn so far. It starts at y=0.
+    startx: f64,
+    stopx: f64,
+    stopy: f64,
+    open: Vec<OpenBlock>,
+    /// The open bars, including the ones central connections open.
+    bars: Vec<ActiveBar>,
+}
+
+impl Bounds {
+    fn new() -> Bounds {
+        Bounds {
+            cursor: 0.0,
+            startx: f64::INFINITY,
+            stopx: f64::NEG_INFINITY,
+            stopy: 0.0,
+            open: Vec::new(),
+            bars: Vec::new(),
+        }
     }
-    /// Open a bar on `actor` at `cursor`. Stacked bars step right by half the
-    /// activation width (mermaid's `newActivation`).
-    fn start(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
-        let stacked = self.line_bars.iter().filter(|b| b.0 == actor).count();
-        self.line_bars
-            .push((actor, Self::bar_x(&actors[actor], stacked)));
-        self.start_central(actor, actors, cursor, order);
+
+    /// Move the cursor down.
+    fn bump(&mut self, by: f64) {
+        self.cursor += by;
+        self.stopy = self.stopy.max(self.cursor);
     }
-    /// Open the bar mermaid adds for a central connection. Nothing ends it, so
-    /// it only shows in how later bars on `actor` stack.
-    fn start_central(&mut self, actor: usize, actors: &[PlacedActor], cursor: f64, order: usize) {
-        self.stack.push(ActiveBar {
+
+    /// Take in an element that spans `x` and `y` (each in any order): the open
+    /// blocks grow around it, the outer ones by a `boxMargin` more each, and the
+    /// diagram around them.
+    ///
+    /// Open activation bars are also widened: bar `i` reaches up to the top of
+    /// the element plus `i * boxMargin`. This is what pulls the first bar back
+    /// up to where it was opened, while the ones above it stay 2px lower.
+    fn insert(&mut self, x: (f64, f64), y: (f64, f64)) {
+        let (startx, stopx) = (x.0.min(x.1), x.0.max(x.1));
+        let (starty, stopy) = (y.0.min(y.1), y.0.max(y.1));
+        let depth = self.open.len();
+        for (i, b) in self.open.iter_mut().enumerate() {
+            let margin = (depth - i) as f64 * BOX_MARGIN;
+            b.startx = b.startx.min(startx - margin);
+            b.stopx = b.stopx.max(stopx + margin);
+            b.starty = b.starty.min(starty - margin);
+            b.stopy = b.stopy.max(stopy + margin);
+        }
+        let margin = depth as f64 * BOX_MARGIN;
+        self.startx = self.startx.min(startx - margin);
+        self.stopx = self.stopx.max(stopx + margin);
+        self.stopy = self.stopy.max(stopy + margin);
+        for (i, b) in self.bars.iter_mut().enumerate() {
+            b.starty = b.starty.min(starty + i as f64 * BOX_MARGIN);
+        }
+    }
+
+    /// Move down past the title of a block or of one of its sections.
+    fn skip_title(&mut self, title: Option<&Rows>) {
+        if let Some(title) = title {
+            self.bump(title.height().max(LABEL_BOX_HEIGHT));
+        }
+    }
+
+    fn open_block(&mut self, label: &'static str, title: Option<&Rows>) {
+        self.open_region(label, title, None);
+        self.bump(BOX_MARGIN + BOX_TEXT_MARGIN);
+        self.skip_title(title);
+    }
+
+    fn open_rect(&mut self, fill: &str) {
+        self.open_region("", None, Some(fill.to_string()));
+        self.bump(BOX_MARGIN);
+    }
+
+    fn open_region(&mut self, label: &'static str, title: Option<&Rows>, fill: Option<String>) {
+        self.bump(BOX_MARGIN);
+        self.open.push(OpenBlock {
+            label,
+            title: title.map_or(Vec::new(), Rows::shown),
+            startx: f64::INFINITY,
+            stopx: f64::NEG_INFINITY,
+            starty: self.cursor,
+            stopy: self.cursor,
+            sections: Vec::new(),
+            fill,
+        });
+    }
+
+    /// Start the next section (`else`, `and`, `option`) of the open block.
+    fn add_section(&mut self, title: Option<&Rows>) {
+        self.bump(BOX_MARGIN + BOX_TEXT_MARGIN);
+        if let Some(b) = self.open.last_mut() {
+            b.sections
+                .push((self.cursor, title.map_or(Vec::new(), Rows::shown)));
+        }
+        self.bump(BOX_MARGIN);
+        self.skip_title(title);
+    }
+
+    /// Close the innermost block and move to its end. One with nothing in it
+    /// goes around `fallback`; mermaid gives it no geometry at all.
+    fn close_block(&mut self, fallback: (f64, f64)) -> Option<OpenBlock> {
+        if self.open.last()?.startx > self.open.last()?.stopx {
+            self.insert(fallback, (self.cursor, self.cursor));
+        }
+        let block = self.open.pop()?;
+        self.bump(block.stopy - self.cursor);
+        Some(block)
+    }
+
+    fn bar_count(&self, actor: usize) -> usize {
+        self.bars.iter().filter(|b| b.actor == actor).count()
+    }
+
+    /// Open a bar on `actor` at the cursor. Stacked bars step right by half the
+    /// activation width. Nothing ends the bar of a central connection, so it
+    /// only shows in how later bars on `actor` stack.
+    fn start_bar(&mut self, actor: usize, actors: &[PlacedActor], order: usize) {
+        self.bars.push(ActiveBar {
             actor,
-            startx: Self::bar_x(&actors[actor], self.count(actor)),
-            starty: cursor + 2.0,
+            startx: bar_x(&actors[actor], self.bar_count(actor)),
+            starty: self.cursor + 2.0,
             order,
         });
     }
-    /// Widen the open bars to take in an element that starts at `y`, as
-    /// mermaid's `updateBounds` does for everything it draws: bar `i` reaches up
-    /// to `y + i * boxMargin`. This is what pulls the first bar back up to where
-    /// it was opened, while the ones above it stay 2px lower.
-    fn insert(&mut self, y: f64) {
-        for (i, b) in self.stack.iter_mut().enumerate() {
-            b.starty = b.starty.min(y + i as f64 * BOX_MARGIN);
-        }
-    }
-    /// Left edge of a bar on top of `stacked` others.
-    fn bar_x(actor: &PlacedActor, stacked: usize) -> f64 {
-        actor.cx() + (stacked as f64 - 1.0) * ACTIVATION_WIDTH / 2.0
-    }
-    /// Close the most recent bar on `actor` at `cursor`, emitting the rect.
-    /// Returns where it stops.
-    fn end(&mut self, actor: usize, cursor: f64) -> f64 {
-        if let Some(pos) = self.line_bars.iter().rposition(|b| b.0 == actor) {
-            self.line_bars.remove(pos);
-        }
-        let Some(pos) = self.stack.iter().rposition(|b| b.actor == actor) else {
-            return cursor;
-        };
-        let bar = self.stack.remove(pos);
-        let remaining = self.count(actor);
-        let (mut y, mut stopy) = (bar.starty, cursor);
+
+    /// Close the most recent bar on `actor` at the cursor.
+    fn end_bar(&mut self, actor: usize) -> Option<PlacedActivation> {
+        let pos = self.bars.iter().rposition(|b| b.actor == actor)?;
+        let bar = self.bars.remove(pos);
+        let (mut y, mut stopy) = (bar.starty, self.cursor);
         // Very short activations are nudged so the bar stays visible.
-        if y + 18.0 > cursor {
-            y = cursor - 6.0;
-            stopy = cursor + 12.0;
+        if y + 18.0 > stopy {
+            y = stopy - 6.0;
+            stopy += 12.0;
         }
-        self.done.push(PlacedActivation {
+        let placed = PlacedActivation {
             x: bar.startx,
             y,
             w: ACTIVATION_WIDTH,
             h: stopy - y,
-            class_idx: remaining % 3,
+            class_idx: self.bar_count(actor) % 3,
             order: bar.order,
-        });
-        self.insert(stopy - 10.0);
-        stopy
-    }
-    /// `[left, right]` bounds of `actor` — `cx ± 1` widened by any open bars.
-    fn bounds(&self, actor: usize, actors: &[PlacedActor]) -> (f64, f64) {
-        let cx = actors[actor].cx();
-        let (mut l, mut r) = (cx - 1.0, cx + 1.0);
-        for &(_, x) in self.line_bars.iter().filter(|b| b.0 == actor) {
-            l = l.min(x);
-            r = r.max(x + ACTIVATION_WIDTH);
-        }
-        (l, r)
-    }
-    /// The finished bars, and the stream ids of those never ended.
-    fn finish(self) -> (Vec<PlacedActivation>, Vec<usize>) {
-        (self.done, self.stack.iter().map(|b| b.order).collect())
+        };
+        self.insert(
+            (bar.startx, bar.startx + ACTIVATION_WIDTH),
+            (stopy - 10.0, stopy),
+        );
+        Some(placed)
     }
 }
 
-/// A control-structure box (loop / alt / opt / par) with its label, condition,
-/// and section dividers.
+/// A control-structure box (loop / alt / opt / par / critical / break) with its
+/// label, condition, and section dividers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedBlock {
     /// Event-stream index of the closing `end` (mermaid's `data-id`).
     pub id: usize,
-    /// Keyword label shown in the corner tab (`loop`/`alt`/`opt`/`par`).
+    /// Keyword label shown in the corner tab (`loop`/`alt`/…).
     pub label: String,
-    /// The condition/title text (`[…]`), if any.
-    pub title: String,
+    /// Display lines of the condition/title (`[…]`), wrapped to the block; none
+    /// without one.
+    pub title: Vec<String>,
     pub startx: f64,
     pub stopx: f64,
     pub starty: f64,
     pub stopy: f64,
-    /// `else`/`and` section dividers: `(y, title)`.
-    pub sections: Vec<(f64, String)>,
+    /// `else`/`and`/`option` section dividers: `(y, title lines)`.
+    pub sections: Vec<(f64, Vec<String>)>,
+    /// Distance between the lines of a title.
+    pub line_height: f64,
 }
 
 /// A note box attached to one or more participants.
@@ -409,135 +528,6 @@ impl Rows {
     }
 }
 
-fn box_startx_actors(actors: &[PlacedActor]) -> f64 {
-    actors.iter().map(|a| a.x).fold(0.0_f64, f64::min)
-}
-fn box_stopx_actors(actors: &[PlacedActor]) -> f64 {
-    actors.iter().map(|a| a.x + a.width).fold(0.0_f64, f64::max)
-}
-
-/// Advance the cursor and stack/close a block for a [`BlockBoundary`] event.
-/// `fallback_lo/hi` bound an empty block's box to the actor span.
-#[allow(clippy::too_many_arguments)]
-fn handle_block(
-    b: &BlockBoundary,
-    eid: usize,
-    cursor: &mut f64,
-    open: &mut Vec<OpenBlock>,
-    blocks: &mut Vec<PlacedBlock>,
-    rects: &mut Vec<PlacedRect>,
-    fallback_lo: f64,
-    fallback_hi: f64,
-) {
-    // The label extra height mermaid adds for a non-empty condition/section.
-    let label_extra = |title: &str| {
-        if title.trim().is_empty() {
-            0.0
-        } else {
-            SEQ_LINE_HEIGHT.max(LABEL_BOX_HEIGHT)
-        }
-    };
-    let start = |label: &str, title: &str, cursor: &mut f64, open: &mut Vec<OpenBlock>| {
-        *cursor += BOX_MARGIN; // preMargin
-        let starty = *cursor;
-        *cursor += BOX_MARGIN + BOX_TEXT_MARGIN + label_extra(title); // postMargin + label
-        open.push(OpenBlock {
-            label: label.to_string(),
-            title: title.to_string(),
-            starty,
-            minx: f64::INFINITY,
-            maxx: f64::NEG_INFINITY,
-            maxy: starty,
-            sections: Vec::new(),
-            is_rect: false,
-            fill: String::new(),
-        });
-    };
-    let section = |title: &str, cursor: &mut f64, open: &mut [OpenBlock]| {
-        *cursor += BOX_MARGIN + BOX_TEXT_MARGIN;
-        let y = *cursor;
-        *cursor += BOX_MARGIN + label_extra(title);
-        if let Some(b) = open.last_mut() {
-            b.sections.push((y, title.to_string()));
-        }
-    };
-    match b {
-        BlockBoundary::LoopStart(t) => start("loop", t, cursor, open),
-        BlockBoundary::AltStart(t) => start("alt", t, cursor, open),
-        BlockBoundary::OptStart(t) => start("opt", t, cursor, open),
-        BlockBoundary::ParStart(t) => start("par", t, cursor, open),
-        BlockBoundary::AltElse(t) | BlockBoundary::ParAnd(t) => section(t, cursor, open),
-        BlockBoundary::RectStart(color) => {
-            // Coloured background region (rendered as a filled rect at the back).
-            *cursor += BOX_MARGIN;
-            open.push(OpenBlock {
-                label: String::new(),
-                title: String::new(),
-                starty: *cursor,
-                minx: f64::INFINITY,
-                maxx: f64::NEG_INFINITY,
-                maxy: *cursor,
-                sections: Vec::new(),
-                is_rect: true,
-                fill: color.clone(),
-            });
-            *cursor += BOX_MARGIN;
-        }
-        // `end` (parsed as LoopEnd for every construct) / explicit ends: close
-        // the top open block.
-        BlockBoundary::LoopEnd
-        | BlockBoundary::AltEnd
-        | BlockBoundary::OptEnd
-        | BlockBoundary::ParEnd
-        | BlockBoundary::RectEnd => {
-            let Some(b) = open.pop() else { return };
-            // `minx`/`maxx`/`maxy` already include the depth margin (expand_open);
-            // an empty block falls back to the actor span ± one boxMargin.
-            let (startx, stopx, stopy) = if b.minx.is_finite() {
-                (b.minx, b.maxx, b.maxy)
-            } else {
-                (fallback_lo - BOX_MARGIN, fallback_hi + BOX_MARGIN, b.maxy)
-            };
-            *cursor = stopy;
-            if b.is_rect {
-                rects.push(PlacedRect {
-                    x: startx,
-                    y: b.starty,
-                    w: stopx - startx,
-                    h: stopy - b.starty,
-                    fill: b.fill,
-                });
-            } else {
-                blocks.push(PlacedBlock {
-                    id: eid,
-                    label: b.label,
-                    title: b.title,
-                    startx,
-                    stopx,
-                    starty: b.starty,
-                    stopy,
-                    sections: b.sections,
-                });
-            }
-        }
-    }
-}
-
-/// A block being accumulated between its start and `end` while walking events.
-struct OpenBlock {
-    label: String,
-    title: String,
-    starty: f64,
-    /// Content bounding box (min/max x, max stop-y) of enclosed messages/notes.
-    minx: f64,
-    maxx: f64,
-    maxy: f64,
-    sections: Vec<(f64, String)>,
-    is_rect: bool,
-    /// Fill colour for `rect` background regions.
-    fill: String,
-}
-
 /// A participant `box` grouping rect + label.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedBox {
@@ -563,22 +553,6 @@ pub struct PlacedRect {
     pub w: f64,
     pub h: f64,
     pub fill: String,
-}
-
-/// Expand every open block's box with an enclosed element spanning `[x0, x1]`
-/// horizontally down to `stopy`. Each open block is inset by `n * boxMargin`
-/// where `n` is its depth from the top of the stack (mermaid's `updateBounds`),
-/// so an outer nested block extends further out than an inner one. The margin
-/// is baked into the stored extent (the close step uses it directly).
-fn expand_open(open: &mut [OpenBlock], x0: f64, x1: f64, stopy: f64) {
-    let len = open.len();
-    let (lo, hi) = (x0.min(x1), x0.max(x1));
-    for (i, b) in open.iter_mut().enumerate() {
-        let m = (len - i) as f64 * BOX_MARGIN; // bottom-of-stack (outermost) = largest
-        b.minx = b.minx.min(lo - m);
-        b.maxx = b.maxx.max(hi + m);
-        b.maxy = b.maxy.max(stopy + m);
-    }
 }
 
 /// Note box `(startx, width)` and lines from mermaid's `buildNoteModel`, by
@@ -715,6 +689,222 @@ fn has_end_marker(arrow: SeqArrow) -> bool {
     ) && !arrow.is_reverse()
 }
 
+/// Where a message goes horizontally, from mermaid's `buildMessageModel`.
+struct MessageSpan {
+    start_x: f64,
+    stop_x: f64,
+    /// From the outer edge of the participants' lifelines or bars to the other.
+    bounds: (f64, f64),
+    rows: Rows,
+    /// What the message asks of the blocks around it.
+    width: f64,
+}
+
+fn message_span(m: &SeqMessage, actors: &[PlacedActor], bars: &LineBars) -> MessageSpan {
+    // Endpoints from activation bounds (base = cx ± 1, matching the
+    // no-activation case): near edge of source, far edge of target.
+    let (fl, fr) = bars.bounds(m.from, actors);
+    let (tl, tr) = bars.bounds(m.to, actors);
+    let l2r = fl <= tl;
+    // A central connection at the source starts the line further on.
+    let central_offset = match (m.central_from, m.arrow.is_bidirectional()) {
+        (true, true) if fl > tl => -2.0,
+        (true, _) => 4.0,
+        (false, _) => 0.0,
+    };
+    let mut start_x = if l2r { fr } else { fl } + central_offset;
+    let mut stop_x = if l2r { tl } else { tr };
+    if m.from == m.to {
+        stop_x = start_x;
+    } else {
+        // Stop at the edge of the bar this message is about to open on an
+        // inactive target (central connections open one too).
+        if (m.activate || m.central_to) && (tr - tl) <= 2.0 {
+            let edge = ACTIVATION_WIDTH / 2.0 - 1.0;
+            stop_x += if l2r { -edge } else { edge };
+        }
+        if has_end_marker(m.arrow) {
+            stop_x += if l2r { -3.0 } else { 3.0 };
+        }
+        // Bidirectional and *solid* reverse arrows have a filled head at the
+        // source (pull it back); stick reverse heads don't.
+        let solid_rev = matches!(
+            m.arrow,
+            SeqArrow::SolidTopRev
+                | SeqArrow::SolidBottomRev
+                | SeqArrow::SolidTopRevDotted
+                | SeqArrow::SolidBottomRevDotted
+        );
+        if m.arrow.is_bidirectional() || solid_rev {
+            start_x += if l2r { 3.0 } else { -3.0 };
+        }
+    }
+
+    // A wrapped message wraps to its line, or to `ACTOR_WIDTH` if that is more.
+    let span = ((start_x - stop_x).abs() + 2.0 * WRAP_PADDING).max(ACTOR_WIDTH);
+    let rows = Rows::new(&m.text, m.wrap.then_some(span));
+    let width = if m.wrap {
+        span
+    } else {
+        span.max(rows.width() + 2.0 * WRAP_PADDING)
+    };
+    MessageSpan {
+        start_x,
+        stop_x,
+        bounds: (fl.min(tl), fr.max(tr)),
+        rows,
+        width,
+    }
+}
+
+/// What mermaid works out for an event before it steps down the diagram.
+enum Arranged {
+    Message(MessageSpan),
+    /// `(startx, width)` and lines.
+    Note(f64, f64, Rows),
+    /// The title of a block or section, in brackets and wrapped.
+    Title(Rows),
+    /// Nothing, also for a block or section without a title.
+    None,
+}
+
+/// The room for the titles in a block, as `calculateLoopBounds` finds it.
+struct TitleRoom {
+    from: f64,
+    to: f64,
+    width: f64,
+    /// Nothing inside the block gives it a place, so [`Bounds::close_block`]
+    /// falls back to the participants' span.
+    empty: bool,
+}
+
+impl TitleRoom {
+    /// Take in something inside the block. mermaid makes room for the label tab
+    /// each time, not once.
+    fn widen(&mut self, width: f64) {
+        self.width = self.width.max(width) - LABEL_BOX_WIDTH;
+    }
+
+    fn insert_note(&mut self, x: f64, width: f64) {
+        self.from = self.from.min(x);
+        self.to = self.to.max(x + width);
+        self.widen(self.to - self.from);
+    }
+
+    fn insert_message(&mut self, m: &SeqMessage, span: &MessageSpan, actors: &[PlacedActor]) {
+        if m.from == m.to {
+            // Around the left edge of the participant, not its centre.
+            let actor = &actors[m.from];
+            let reach = span.width.max(actor.width) / 2.0;
+            self.from = self.from.min(actor.x - reach);
+            self.to = self.to.max(actor.x + reach);
+            self.widen(self.to - self.from);
+        } else {
+            self.from = self.from.min(span.start_x);
+            self.to = self.to.max(span.stop_x);
+            self.widen(span.width);
+        }
+    }
+}
+
+/// Arrange each event of `d` horizontally (`calculateLoopBounds`). `fallback` is
+/// the span of blocks with nothing in them.
+fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) -> Vec<Arranged> {
+    let mut bars = LineBars::default();
+    let mut rooms: Vec<TitleRoom> = Vec::new();
+    // The open blocks' indices in `rooms`; `None` for `rect`, which has no title.
+    let mut open: Vec<Option<usize>> = Vec::new();
+    // `(event, room, title)`. The titles have to wait for the final widths.
+    let mut titles: Vec<(usize, usize, &str)> = Vec::new();
+    let mut arranged = Vec::with_capacity(d.events.len());
+    for (i, ev) in d.events.iter().enumerate() {
+        let mut out = Arranged::None;
+        match ev {
+            SeqEvent::Activate(a) => bars.start(*a, actors),
+            SeqEvent::Deactivate(a) => {
+                bars.end(*a);
+                // The bar gives the block a place but, as in mermaid, its title
+                // no room.
+                for &room in open.iter().flatten() {
+                    rooms[room].empty = false;
+                }
+            }
+            SeqEvent::Block(b) => {
+                let title = match b {
+                    BlockBoundary::LoopStart(t)
+                    | BlockBoundary::AltStart(t)
+                    | BlockBoundary::OptStart(t)
+                    | BlockBoundary::ParStart(t)
+                    | BlockBoundary::CriticalStart(t)
+                    | BlockBoundary::BreakStart(t) => {
+                        open.push(Some(rooms.len()));
+                        rooms.push(TitleRoom {
+                            from: f64::INFINITY,
+                            to: f64::NEG_INFINITY,
+                            width: 0.0,
+                            empty: true,
+                        });
+                        t
+                    }
+                    BlockBoundary::AltElse(t)
+                    | BlockBoundary::ParAnd(t)
+                    | BlockBoundary::CriticalOption(t) => t,
+                    BlockBoundary::RectStart(_) => {
+                        open.push(None);
+                        ""
+                    }
+                    BlockBoundary::LoopEnd
+                    | BlockBoundary::AltEnd
+                    | BlockBoundary::OptEnd
+                    | BlockBoundary::ParEnd
+                    | BlockBoundary::RectEnd => {
+                        open.pop();
+                        ""
+                    }
+                };
+                if let (false, Some(Some(room))) = (title.is_empty(), open.last()) {
+                    titles.push((i, *room, title));
+                }
+            }
+            SeqEvent::Note(note) => {
+                let (x, width, rows) = note_geometry(note, actors);
+                for &room in open.iter().flatten() {
+                    rooms[room].insert_note(x, width);
+                    rooms[room].empty = false;
+                }
+                out = Arranged::Note(x, width, rows);
+            }
+            SeqEvent::Message(m) => {
+                let span = message_span(m, actors, &bars);
+                for &room in open.iter().flatten() {
+                    rooms[room].insert_message(m, &span, actors);
+                    rooms[room].empty = false;
+                }
+                if m.activate {
+                    bars.start(m.to, actors);
+                }
+                if m.deactivate {
+                    bars.end(m.from);
+                }
+                out = Arranged::Message(span);
+            }
+            SeqEvent::Autonumber(_) | SeqEvent::Create(_) | SeqEvent::Destroy(_) => {}
+        }
+        arranged.push(out);
+    }
+    for (i, room, title) in titles {
+        let room = &rooms[room];
+        let width = if room.empty {
+            fallback.1 - fallback.0
+        } else {
+            room.width
+        };
+        let wrap_at = width - 2.0 * WRAP_PADDING;
+        arranged[i] = Arranged::Title(Rows::new(&format!("[{title}]"), Some(wrap_at)));
+    }
+    arranged
+}
+
 /// Lay out a sequence diagram.
 pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let n = d.participants.len();
@@ -845,31 +1035,35 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     // whole diagram shifts down by boxMargin + label height when boxes exist.
     let has_boxes = !d.boxes.is_empty();
     let box_label_h = box_names.iter().map(Rows::height).fold(0.0, f64::max);
-    let top_y = if has_boxes {
-        BOX_MARGIN + box_label_h
-    } else {
-        0.0
-    };
+    let mut bounds = Bounds::new();
+    if has_boxes {
+        bounds.bump(BOX_MARGIN + box_label_h);
+    }
+    let top_y = bounds.cursor;
     for a in &mut actors {
         a.starty = top_y;
+        bounds.insert((a.x, a.x + a.width), (0.0, a.height));
     }
+    bounds.bump(max_actor_h);
+    // Blocks with nothing in them go around the participants, or where the
+    // first one would be.
+    let actors_span = if actors.is_empty() {
+        (0.0, ACTOR_WIDTH)
+    } else {
+        (bounds.startx, bounds.stopx)
+    };
+    let arranged = arrange(d, &actors, actors_span);
 
     // 5. Walk the event stream in order, stepping the shared vertical cursor.
     //    `sid` is the event-stream index used for `data-id`. mermaid inserts a
     //    phantom activeStart/End message for a `+`/`-` suffix, so `sid` skips an
     //    extra slot for those (keeping later ids aligned).
-    let mut cursor = top_y + max_actor_h; // bumpVerticalPos(maxHeight) after actors
     let mut messages = Vec::new();
-    // Horizontal extent of the messages.
-    let mut reach = (0.0_f64, 0.0_f64);
-    // The lowest that messages and activations reach. It only shows without
-    // feet, which are lower still.
-    let mut lowest = 0.0_f64;
-    // Only a note is sized from its text as drawn, so in the theme's font (at a
-    // size its inline style fixes). The rest is measured before mermaid's
-    // stylesheet applies.
+    // Notes are sized, and the lines of block titles spaced, by their text as
+    // drawn, so in the theme's font (at a size its inline style fixes). The rest
+    // is measured before mermaid's stylesheet applies.
     let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
-    let note_line_height = Font {
+    let drawn_line_height = Font {
         size: LABEL_FONT,
         ..theme_vars.font()
     }
@@ -877,14 +1071,13 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let mut notes = Vec::new();
     let mut blocks: Vec<PlacedBlock> = Vec::new();
     let mut rects: Vec<PlacedRect> = Vec::new();
-    let mut open: Vec<OpenBlock> = Vec::new();
-    let mut acts = ActivationState::default();
+    let mut activations: Vec<PlacedActivation> = Vec::new();
     let mut autonum: Option<(i64, i64)> = None;
     // Participants awaiting their introducing/destroying message.
     let mut pending_create: Vec<usize> = Vec::new();
     let mut pending_destroy: Vec<usize> = Vec::new();
     let mut sid = 0usize;
-    for ev in &d.events {
+    for (ev, arranged) in d.events.iter().zip(arranged) {
         let eid = sid;
         // `create`/`destroy` don't push a message, so they don't consume a
         // stream id (unlike autonumber/activate, which mermaid records).
@@ -898,112 +1091,112 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 pending_create.push(*a);
             }
             SeqEvent::Destroy(a) => pending_destroy.push(*a),
-            SeqEvent::Activate(a) => acts.start(*a, &actors, cursor, eid),
-            SeqEvent::Deactivate(a) => lowest = lowest.max(acts.end(*a, cursor)),
-            SeqEvent::Block(b) => handle_block(
-                b,
-                eid,
-                &mut cursor,
-                &mut open,
-                &mut blocks,
-                &mut rects,
-                box_startx_actors(&actors),
-                box_stopx_actors(&actors),
-            ),
-            SeqEvent::Note(note) => {
-                cursor += BOX_MARGIN; // bumpVerticalPos(boxMargin)
-                let starty = cursor;
-                let (nx, nw, rows) = note_geometry(note, &actors);
+            SeqEvent::Activate(a) => bounds.start_bar(*a, &actors, eid),
+            SeqEvent::Deactivate(a) => activations.extend(bounds.end_bar(*a)),
+            SeqEvent::Block(b) => {
+                let title = match &arranged {
+                    Arranged::Title(rows) => Some(rows),
+                    _ => None,
+                };
+                match b {
+                    BlockBoundary::LoopStart(_) => bounds.open_block("loop", title),
+                    BlockBoundary::AltStart(_) => bounds.open_block("alt", title),
+                    BlockBoundary::OptStart(_) => bounds.open_block("opt", title),
+                    BlockBoundary::ParStart(_) => bounds.open_block("par", title),
+                    BlockBoundary::CriticalStart(_) => bounds.open_block("critical", title),
+                    BlockBoundary::BreakStart(_) => bounds.open_block("break", title),
+                    BlockBoundary::RectStart(color) => bounds.open_rect(color),
+                    BlockBoundary::AltElse(_)
+                    | BlockBoundary::ParAnd(_)
+                    | BlockBoundary::CriticalOption(_) => bounds.add_section(title),
+                    // `end` closes the innermost block, whatever it is.
+                    BlockBoundary::LoopEnd
+                    | BlockBoundary::AltEnd
+                    | BlockBoundary::OptEnd
+                    | BlockBoundary::ParEnd
+                    | BlockBoundary::RectEnd => {
+                        let Some(b) = bounds.close_block(actors_span) else {
+                            continue;
+                        };
+                        match b.fill {
+                            Some(fill) => rects.push(PlacedRect {
+                                x: b.startx,
+                                y: b.starty,
+                                w: b.stopx - b.startx,
+                                h: b.stopy - b.starty,
+                                fill,
+                            }),
+                            None => blocks.push(PlacedBlock {
+                                id: eid,
+                                label: b.label.to_string(),
+                                title: b.title,
+                                startx: b.startx,
+                                stopx: b.stopx,
+                                starty: b.starty,
+                                stopy: b.stopy,
+                                sections: b.sections,
+                                line_height: drawn_line_height,
+                            }),
+                        }
+                    }
+                }
+            }
+            SeqEvent::Note(_) => {
+                let Arranged::Note(x, width, rows) = arranged else {
+                    unreachable!("notes are arranged as notes");
+                };
+                bounds.bump(BOX_MARGIN);
+                let y = bounds.cursor;
                 let lines = rows.shown();
                 let n_lines = lines.len().max(1) as f64;
-                let height = n_lines * note_line_height + 2.0 * NOTE_MARGIN;
-                cursor += height;
-                expand_open(&mut open, nx, nx + nw, starty + height);
-                acts.insert(starty);
+                let height = n_lines * drawn_line_height + 2.0 * NOTE_MARGIN;
+                bounds.bump(height);
+                bounds.insert((x, x + width), (y, y + height));
                 notes.push(PlacedNote {
                     id: eid,
-                    x: nx,
-                    y: starty,
-                    width: nw,
+                    x,
+                    y,
+                    width,
                     height,
-                    line_height: note_line_height,
+                    line_height: drawn_line_height,
                     lines,
                 });
             }
             SeqEvent::Message(m) => {
-                let c = cursor;
+                let Arranged::Message(span) = arranged else {
+                    unreachable!("messages are arranged as messages");
+                };
+                let MessageSpan {
+                    mut start_x,
+                    mut stop_x,
+                    bounds: (lo, hi),
+                    rows,
+                    ..
+                } = span;
+                let c = bounds.cursor;
                 let self_loop = m.from == m.to;
 
-                // Endpoints from activation bounds (base = cx ± 1, matching the
-                // no-activation case): near edge of source, far edge of target.
-                let (fl, fr) = acts.bounds(m.from, &actors);
-                let (tl, tr) = acts.bounds(m.to, &actors);
-                let (mut start_x, mut stop_x, mut exp_lo, mut exp_hi);
-                // A central connection at the source starts the line further on.
-                let central_offset = match (m.central_from, m.arrow.is_bidirectional()) {
-                    (true, true) if fl > tl => -2.0,
-                    (true, _) => 4.0,
-                    (false, _) => 0.0,
-                };
-                if self_loop {
-                    // Self-message: a cubic loop bulging right to cx+61. The
-                    // cursor advances 30 past the line (for the loop's height).
-                    start_x = fr + central_offset; // cx + 1 (or bar edge)
-                    stop_x = start_x;
-                    exp_lo = fl;
-                    exp_hi = start_x + 61.0;
-                } else {
-                    let l2r = fl <= tl;
-                    let mut sx = if l2r { fr } else { fl };
-                    let mut ex = if l2r { tl } else { tr };
-                    // Stop at the edge of the bar this message is about to open
-                    // on an inactive target (central connections open one too).
-                    if (m.activate || m.central_to) && (tr - tl) <= 2.0 {
-                        let edge = ACTIVATION_WIDTH / 2.0 - 1.0;
-                        ex += if l2r { -edge } else { edge };
-                    }
-                    if has_end_marker(m.arrow) {
-                        ex += if l2r { -3.0 } else { 3.0 };
-                    }
-                    // Bidirectional and *solid* reverse arrows have a filled head
-                    // at the source (pull it back); stick reverse heads don't.
-                    let solid_rev = matches!(
-                        m.arrow,
-                        SeqArrow::SolidTopRev
-                            | SeqArrow::SolidBottomRev
-                            | SeqArrow::SolidTopRevDotted
-                            | SeqArrow::SolidBottomRevDotted
-                    );
-                    if m.arrow.is_bidirectional() || solid_rev {
-                        sx += if l2r { 3.0 } else { -3.0 };
-                    }
-                    start_x = sx + central_offset;
-                    stop_x = ex;
-                    // The line can start past the lifeline, at a central
-                    // connection, and widen an enclosing block.
-                    exp_lo = fl.min(tl).min(start_x.min(stop_x));
-                    exp_hi = fr.max(tr).max(start_x.max(stop_x));
-                }
-
-                // A wrapped message wraps to its line, or to `ACTOR_WIDTH` if
-                // that is more.
-                let span = (start_x - stop_x).abs() + 2.0 * WRAP_PADDING;
-                let rows = Rows::new(&m.text, m.wrap.then_some(span.max(ACTOR_WIDTH)));
                 let text_h = rows.height();
                 let line_height = text_h / rows.0.len().max(1) as f64;
                 let line_y = c + line_height + text_h + BOX_MARGIN;
                 let text_y = (c + 15.0).round();
-                cursor = if self_loop { line_y + 30.0 } else { line_y };
                 if self_loop {
-                    lowest = lowest.max(line_y + 60.0);
+                    // Room for the loop below the line, and for the label (or
+                    // half a participant) to both sides.
+                    let dx = (rows.width() / 2.0).max(ACTOR_WIDTH / 2.0);
+                    bounds.insert((start_x - dx, start_x + dx), (line_y + 20.0, line_y + 60.0));
+                    bounds.bump(line_y + 30.0 - c);
+                } else {
+                    bounds.insert((start_x, stop_x), (line_y - 10.0, line_y));
+                    bounds.bump(line_y - c);
                 }
+                bounds.insert((lo, hi), (c, bounds.cursor - 10.0));
 
                 // create/destroy: the introducing/destroying message centres the
                 // actor's box/endpoint on this line and bumps the cursor by half
-                // an actor height. `a` pulls the arrow to the box edge, and
+                // an actor height. The arrow is pulled back to the box edge, and
                 // mermaid's bounds reach as far again the other way.
                 let half_h = max_actor_h / 2.0;
-                // The receiving end is pulled back 3 further, for the arrowhead.
                 let half_w = |a: &PlacedActor| match a.kind {
                     ParticipantKind::Actor
                     | ParticipantKind::Control
@@ -1011,71 +1204,57 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     | ParticipantKind::Database => 18.0,
                     _ => a.width / 2.0,
                 };
+                // `end` is where the line meets `actor`, `far` its other end.
+                let mut pull_back = |actor: usize, other: usize, by: f64, end: &mut f64, far| {
+                    let by = if actors[actor].x < actors[other].x {
+                        by
+                    } else {
+                        -by
+                    };
+                    bounds.insert((*end - by, far), (c, bounds.cursor + half_h));
+                    *end += by;
+                };
+                // The receiving end is pulled back 3 further, for the arrowhead.
                 if let Some(pos) = pending_create.iter().position(|&x| x == m.to) {
                     pending_create.remove(pos);
+                    let by = half_w(&actors[m.to]) + 3.0;
+                    pull_back(m.to, m.from, by, &mut stop_x, start_x);
                     actors[m.to].starty = line_y - half_h;
-                    let a = half_w(&actors[m.to]) + 3.0;
-                    let a = if actors[m.to].x < actors[m.from].x {
-                        a
-                    } else {
-                        -a
-                    };
-                    exp_lo = exp_lo.min(stop_x - a);
-                    exp_hi = exp_hi.max(stop_x - a);
-                    stop_x += a;
-                    cursor = line_y + half_h;
+                    bounds.bump(half_h);
                 } else if let Some(pos) = pending_destroy.iter().position(|&x| x == m.from) {
                     pending_destroy.remove(pos);
+                    if mirror {
+                        let by = half_w(&actors[m.from]);
+                        pull_back(m.from, m.to, by, &mut start_x, stop_x);
+                    }
                     actors[m.from].stopy = line_y - half_h;
                     actors[m.from].destroyed = true;
-                    let a = if mirror { half_w(&actors[m.from]) } else { 0.0 };
-                    let a = if actors[m.from].x < actors[m.to].x {
-                        a
-                    } else {
-                        -a
-                    };
-                    exp_lo = exp_lo.min(start_x - a);
-                    exp_hi = exp_hi.max(start_x - a);
-                    start_x += a;
-                    cursor = line_y + half_h;
+                    bounds.bump(half_h);
                 } else if let Some(pos) = pending_destroy.iter().position(|&x| x == m.to) {
                     pending_destroy.remove(pos);
+                    if mirror {
+                        let by = half_w(&actors[m.to]) + 3.0;
+                        pull_back(m.to, m.from, by, &mut stop_x, start_x);
+                    }
                     actors[m.to].stopy = line_y - half_h;
                     actors[m.to].destroyed = true;
-                    let a = if mirror {
-                        half_w(&actors[m.to]) + 3.0
-                    } else {
-                        0.0
-                    };
-                    let a = if actors[m.to].x < actors[m.from].x {
-                        a
-                    } else {
-                        -a
-                    };
-                    exp_lo = exp_lo.min(stop_x - a);
-                    exp_hi = exp_hi.max(stop_x - a);
-                    stop_x += a;
-                    cursor = line_y + half_h;
+                    bounds.bump(half_h);
                 }
 
-                acts.insert(c);
                 // The activations a message implies follow it in mermaid's
                 // stream, each taking the next id.
-                if m.activate {
-                    acts.start(m.to, &actors, cursor, sid);
-                    sid += 1;
-                }
-                if m.central_to {
-                    acts.start_central(m.to, &actors, cursor, sid);
-                    sid += 1;
-                }
-                if m.central_from {
-                    acts.start_central(m.from, &actors, cursor, sid);
+                let opens = [
+                    (m.activate, m.to),
+                    (m.central_to, m.to),
+                    (m.central_from, m.from),
+                ];
+                for (_, actor) in opens.into_iter().filter(|o| o.0) {
+                    bounds.start_bar(actor, &actors, sid);
                     sid += 1;
                 }
                 // A `-` suffix ends the source's bar.
                 if m.deactivate {
-                    lowest = lowest.max(acts.end(m.from, cursor));
+                    activations.extend(bounds.end_bar(m.from));
                     sid += 1;
                 }
 
@@ -1084,12 +1263,11 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     autonum = Some((idx + step, step));
                 }
 
-                let (lo, hi) = (fl.min(tl) + 1.0, fr.max(tr) - 1.0);
                 // The number sits by the end without an arrowhead.
                 let num_x = if self_loop || (start_x <= stop_x) != m.arrow.is_reverse() {
-                    lo
+                    lo + 1.0
                 } else {
-                    hi
+                    hi - 1.0
                 };
                 let line_x = if seq_num.is_some() {
                     numbered_line(m, start_x, stop_x)
@@ -1097,10 +1275,6 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     (start_x, stop_x)
                 };
 
-                // Loop bounds span the involved actors' outer edges (activation
-                // bounds) / the self-loop bulge, not the adjusted endpoints.
-                expand_open(&mut open, exp_lo, exp_hi, cursor);
-                reach = (reach.0.min(exp_lo), reach.1.max(exp_hi));
                 messages.push(PlacedMessage {
                     id: eid,
                     from: m.from,
@@ -1120,13 +1294,14 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             }
         }
     }
-    let (activations, open_activations) = acts.finish();
+    let open_activations = bounds.bars.iter().map(|b| b.order).collect();
 
     // 6. Bottom (mirror) actors.
-    let bottom_y = cursor + BOX_MARGIN * 2.0;
+    let bottom_y = bounds.cursor + BOX_MARGIN * 2.0;
     if mirror {
         let max_footer_h = actors.iter().map(|a| a.footer_height).fold(0.0, f64::max);
-        cursor = bottom_y + max_footer_h + BOX_MARGIN;
+        bounds.bump(BOX_MARGIN * 2.0);
+        bounds.bump(max_footer_h + BOX_MARGIN);
     }
     // Destroyed lifelines already have their (earlier) stopy.
     for a in &mut actors {
@@ -1149,7 +1324,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             // label sits in the reserved band at top.
             let pad = BOX_MARGIN * 2.0;
             let bw = box_right[b] - box_x[b];
-            let bh = cursor; // box.height = final verticalPos - box.y(0)
+            let bh = bounds.cursor; // box.height = final verticalPos - box.y(0)
             PlacedBox {
                 x: box_x[b] - pad,
                 y: -pad * 0.25,
@@ -1167,42 +1342,23 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         })
         .collect();
 
-    // 7. Content bounding box (actors + note extents; notes can overhang).
-    let mut box_startx = actors.iter().map(|a| a.x).fold(0.0_f64, f64::min);
-    let mut box_stopx = actors.iter().map(|a| a.x + a.width).fold(0.0_f64, f64::max);
-    for note in &notes {
-        box_startx = box_startx.min(note.x);
-        box_stopx = box_stopx.max(note.x + note.width);
+    // 7. Boxes contribute their *unpadded* extent to the diagram bounds (the
+    //    padded rect overflows visually but doesn't grow the viewBox), and
+    //    lengthen the diagram a little.
+    for (b, _) in box_seen.iter().enumerate().filter(|(_, seen)| **seen) {
+        bounds.insert((box_x[b], box_right[b]), (0.0, bounds.cursor));
     }
-    for b in &blocks {
-        box_startx = box_startx.min(b.startx);
-        box_stopx = box_stopx.max(b.stopx);
+    if has_boxes {
+        bounds.bump(BOX_MARGIN);
     }
-    for a in &activations {
-        box_startx = box_startx.min(a.x);
-        box_stopx = box_stopx.max(a.x + a.w);
-    }
-    for r in &rects {
-        box_startx = box_startx.min(r.x);
-        box_stopx = box_stopx.max(r.x + r.w);
-    }
-    box_startx = box_startx.min(reach.0);
-    box_stopx = box_stopx.max(reach.1);
-    // Boxes contribute their *unpadded* extent to the diagram bounds (the
-    // padded rect overflows visually but doesn't grow the viewBox); mermaid
-    // inserts `box.x .. box.x + box.width`.
-    for (b, seen) in box_seen.iter().enumerate() {
-        if *seen {
-            box_startx = box_startx.min(box_x[b]);
-            box_stopx = box_stopx.max(box_right[b]);
-        }
-    }
-    // A box grouping starts at y=0 (above the down-shifted actors).
-    let box_starty = if has_boxes { 0.0 } else { top_y };
-    let box_stopy = if mirror { cursor } else { cursor.max(lowest) };
+    let (box_startx, box_stopx) = if bounds.startx <= bounds.stopx {
+        (bounds.startx, bounds.stopx)
+    } else {
+        (0.0, 0.0)
+    };
 
     // 8. Overall size & viewBox.
-    let box_h = box_stopy - box_starty;
+    let box_h = bounds.stopy;
     let mut height = box_h + 2.0 * DIAGRAM_MARGIN_Y;
     if mirror {
         height += BOTTOM_MARGIN_ADJ - BOX_MARGIN;
@@ -1233,5 +1389,40 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         title: d.title.clone(),
         theme: d.theme,
         theme_vars,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn laid_out(source: &str) -> LaidOutSequence {
+        layout(&crate::parser::sequence::parse(source).unwrap())
+    }
+
+    #[test]
+    fn empty_blocks_have_a_size_and_unbroken_titles() {
+        for source in [
+            "sequenceDiagram\nloop Not yet\nend\n",
+            "sequenceDiagram\nparticipant A\nloop Not yet\nrect red\nend\nend\n",
+            "sequenceDiagram\nA->>B: x\nopt Not yet\nend\nB->>A: y\n",
+            "sequenceDiagram\nA->>B: x\nopt Not yet\nactivate A\nend\n",
+        ] {
+            let out = laid_out(source);
+            let b = &out.blocks[0];
+            assert!(b.startx < b.stopx && b.starty < b.stopy, "{b:?}");
+            assert!(out.width.is_finite() && out.height > b.stopy, "{source}");
+            assert_eq!(b.title, ["[Not yet]"], "{source}");
+        }
+    }
+
+    #[test]
+    fn section_titles_of_empty_blocks_stay_on_one_line() {
+        let out =
+            laid_out("sequenceDiagram\nA->>B: x\nalt first\nelse second thing\nend\nB->>A: y\n");
+        let b = &out.blocks[0];
+        assert_eq!(b.title, ["[first]"]);
+        assert_eq!(b.sections[0].1, ["[second thing]"]);
+        assert!(b.sections[0].0 < b.stopy);
     }
 }
