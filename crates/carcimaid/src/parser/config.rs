@@ -15,6 +15,11 @@
 pub(crate) fn entries(source: &str) -> Vec<(String, String)> {
     let mut out = frontmatter_entries(source);
     for d in init_directives(source) {
+        // `%%{wrap}%%` is short for the option of that name.
+        if d.trim_matches(['{', '}']).trim() == "wrap" {
+            out.push(("wrap".to_string(), "true".to_string()));
+            continue;
+        }
         let mut p = JsonParser {
             s: d.as_bytes(),
             pos: 0,

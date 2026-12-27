@@ -1,0 +1,16 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    actor A
+    participant B@{ "type": "database" }
+    A->>B: Hello
+    create participant C
+    B->>C: Create
+    destroy C
+    C->>B: Destroy
+    destroy B
+    A-xB: Destroy
+    A->>A: To itself

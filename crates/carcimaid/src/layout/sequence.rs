@@ -25,6 +25,9 @@ const LABEL_BOX_HEIGHT: f64 = 20.0;
 const ACTIVATION_WIDTH: f64 = 10.0;
 /// Height of the stick figure, without its label.
 const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
+/// Where mermaid ends the lifelines of a diagram without feet: it draws them
+/// this long, and only shortens them to the foot. The view box cuts them off.
+const LIFELINE_END: f64 = 2000.0;
 /// Radius of the circle that boundary, control and entity participants draw.
 pub(crate) const PARTICIPANT_CIRCLE_RADIUS: f64 = 22.0;
 /// Radius of the circle behind an autonumber; numbered lines make room for it.
@@ -69,6 +72,8 @@ pub struct LaidOutSequence {
     /// Y of the top actor boxes (0) and the bottom (mirror) boxes.
     pub top_y: f64,
     pub bottom_y: f64,
+    /// Whether the participants are drawn at the foot too.
+    pub mirror_actors: bool,
     pub actor_height: f64,
     pub title: Option<String>,
     /// Colour theme, carried through to the rendered `<style>` block.
@@ -95,8 +100,9 @@ pub struct PlacedActor {
     /// Top-box y. `top_y` normally; for a `create`d actor, the y of the message
     /// that introduces it (box centred on that line).
     pub starty: f64,
-    /// Lifeline end y. `bottom_y` normally; for a `destroy`ed actor, the y of
-    /// the message that destroys it (marked with an X, no footer box).
+    /// Lifeline end y. `bottom_y` normally ([`LIFELINE_END`] with no foot to
+    /// run to); for a `destroy`ed actor, the top of its foot, or the message
+    /// that destroys it if there is none.
     pub stopy: f64,
     /// `create`d mid-diagram (no top box at `top_y`).
     pub created: bool,
@@ -195,12 +201,13 @@ impl ActivationState {
         actor.cx() + (stacked as f64 - 1.0) * ACTIVATION_WIDTH / 2.0
     }
     /// Close the most recent bar on `actor` at `cursor`, emitting the rect.
-    fn end(&mut self, actor: usize, cursor: f64) {
+    /// Returns where it stops.
+    fn end(&mut self, actor: usize, cursor: f64) -> f64 {
         if let Some(pos) = self.line_bars.iter().rposition(|b| b.0 == actor) {
             self.line_bars.remove(pos);
         }
         let Some(pos) = self.stack.iter().rposition(|b| b.actor == actor) else {
-            return;
+            return cursor;
         };
         let bar = self.stack.remove(pos);
         let remaining = self.count(actor);
@@ -219,6 +226,7 @@ impl ActivationState {
             order: bar.order,
         });
         self.insert(stopy - 10.0);
+        stopy
     }
     /// `[left, right]` bounds of `actor` — `cx ± 1` widened by any open bars.
     fn bounds(&self, actor: usize, actors: &[PlacedActor]) -> (f64, f64) {
@@ -276,7 +284,8 @@ pub struct PlacedMessage {
     pub id: usize,
     pub from: usize,
     pub to: usize,
-    pub text: String,
+    /// Label display lines (wrapped / `<br>`-split).
+    pub lines: Vec<String>,
     pub arrow: SeqArrow,
     /// Arrow line y (both endpoints share it — messages are horizontal).
     pub line_y: f64,
@@ -345,27 +354,59 @@ fn central_circles(m: &SeqMessage, actors: &[PlacedActor], numbered: bool) -> Ve
     from.into_iter().chain(to).collect()
 }
 
-/// The widest line width of a `<br>`-separated label at `font`.
-///
-/// Sequence diagrams go through mermaid's `calculateTextDimensions`, which
-/// folds the per-line `getBBox()` widths with
-/// `dim.width = Math.round(Math.max(dim.width, bBox.width))` — so unlike the
-/// flowchart path the result is rounded to whole pixels, once per line.
-fn label_width(text: &str, font: f64) -> f64 {
-    split_lines(text)
-        .iter()
-        .map(|l| text::measure_width_hinted(l, font))
-        .fold(0.0_f64, |acc, w| acc.max(w).round())
-}
+/// A label's display lines as mermaid measures them, before [`Rows::shown`]. Its
+/// `#…;` escapes are still placeholders then, of another width than the
+/// character they end up as.
+struct Rows(Vec<String>);
 
-/// Split a label on `<br>`/`<br/>` and newlines into display lines.
-fn split_lines(text: &str) -> Vec<String> {
-    text.replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<br>", "\n")
-        .split('\n')
-        .map(|s| crate::text::decode_entities(s.trim()))
-        .collect()
+impl Rows {
+    /// Split `text` on its `<br>`s or, if it has none and there is a `wrap_at`,
+    /// wrap it to that width.
+    fn new(text: &str, wrap_at: Option<f64>) -> Rows {
+        let text = text::encode_placeholders(text);
+        Rows(match wrap_at {
+            Some(max) => text::wrap_label_hyphenated(&text, max, &Rows::line_width),
+            None => text::split_breaks(&text)
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        })
+    }
+
+    fn line_width(line: &str) -> f64 {
+        // SVG text drops white space at the ends and collapses it elsewhere.
+        let line = line.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+        text::measure_width_hinted(&line, LABEL_FONT).round()
+    }
+
+    /// The widest line's width, as mermaid's `calculateTextDimensions` rounds
+    /// it.
+    fn width(&self) -> f64 {
+        self.0
+            .iter()
+            .map(|l| Rows::line_width(l))
+            .fold(0.0, f64::max)
+    }
+
+    /// The height, which is zero without any text.
+    fn height(&self) -> f64 {
+        match self.0.as_slice() {
+            [line] if line.is_empty() => 0.0,
+            lines => lines.len() as f64 * SEQ_LINE_HEIGHT,
+        }
+    }
+
+    /// The lines as drawn.
+    fn shown(&self) -> Vec<String> {
+        let shown = |line: &String| {
+            let line = line
+                .replace("\u{fb02}\u{b0}\u{b0}", "#")
+                .replace("\u{fb02}\u{b0}", "#")
+                .replace("\u{b6}\u{df}", ";");
+            text::decode_entities(line.trim())
+        };
+        self.0.iter().map(shown).collect()
+    }
 }
 
 fn box_startx_actors(actors: &[PlacedActor]) -> f64 {
@@ -507,7 +548,8 @@ pub struct PlacedBox {
     pub h: f64,
     /// Fill colour (CSS) or `None` (transparent).
     pub color: Option<String>,
-    pub name: String,
+    /// Name display lines (wrapped / `<br>`-split); none without a name.
+    pub name_lines: Vec<String>,
     /// Centre x and baseline y of the label.
     pub label_cx: f64,
     pub label_y: f64,
@@ -539,61 +581,120 @@ fn expand_open(open: &mut [OpenBlock], x0: f64, x1: f64, stopy: f64) {
     }
 }
 
-/// Note box `(startx, width)` from mermaid's `buildNoteModel`, by placement.
-fn note_geometry(note: &crate::ir::SeqNote, actors: &[PlacedActor]) -> (f64, f64) {
-    let text_w = label_width(&note.text, LABEL_FONT);
+/// Note box `(startx, width)` and lines from mermaid's `buildNoteModel`, by
+/// placement.
+fn note_geometry(note: &crate::ir::SeqNote, actors: &[PlacedActor]) -> (f64, f64, Rows) {
+    // Wrapped, this is only a first guess at the lines.
+    let text_w = Rows::new(&note.text, note.wrap.then_some(ACTOR_WIDTH)).width();
+    let padded = text_w + 2.0 * NOTE_MARGIN;
     let a = &actors[note.actors[0]];
-    match note.placement {
+    let (x, width) = match note.placement {
         NotePlacement::RightOf => {
+            // Without the margin when wrapped, unlike to the left.
             let width = if note.wrap {
-                ACTOR_WIDTH
+                ACTOR_WIDTH.max(text_w)
             } else {
-                a.width.max(text_w + 2.0 * NOTE_MARGIN)
+                a.width.max(padded)
             };
             (a.x + (a.width + ACTOR_MARGIN) / 2.0, width)
         }
         NotePlacement::LeftOf => {
-            let width = if note.wrap {
-                ACTOR_WIDTH
-            } else {
-                a.width.max(text_w + 2.0 * NOTE_MARGIN)
-            };
+            let least = if note.wrap { ACTOR_WIDTH } else { a.width };
+            let width = least.max(padded);
             (a.x - width + (a.width - ACTOR_MARGIN) / 2.0, width)
         }
-        NotePlacement::Over if note.actors.len() >= 2 => {
+        NotePlacement::Over if note.actors.len() >= 2 && note.actors[0] != note.actors[1] => {
             let b = &actors[note.actors[1]];
-            let width = ((a.x + a.width / 2.0) - (b.x + b.width / 2.0)).abs() + ACTOR_MARGIN;
-            let startx = if a.x < b.x {
-                a.x + a.width / 2.0 - ACTOR_MARGIN / 2.0
-            } else {
-                b.x + b.width / 2.0 - ACTOR_MARGIN / 2.0
-            };
-            (startx, width)
+            let width = (a.cx() - b.cx()).abs() + ACTOR_MARGIN;
+            (a.cx().min(b.cx()) - ACTOR_MARGIN / 2.0, width)
         }
         NotePlacement::Over => {
-            // A wrapped note uses the fixed width (actor/conf.width) and wraps
-            // the text to it; an unwrapped one grows to the (one-line) text.
-            let width = if note.wrap {
-                a.width.max(ACTOR_WIDTH)
-            } else {
-                a.width.max(ACTOR_WIDTH).max(text_w + 2.0 * NOTE_MARGIN)
-            };
+            // A wrapped note keeps to the participant; an unwrapped one grows
+            // to its text.
+            let width = a.width.max(ACTOR_WIDTH);
+            let width = if note.wrap { width } else { width.max(padded) };
             (a.x + (a.width - width) / 2.0, width)
         }
+    };
+    let wrap_at = note.wrap.then_some(width - 2.0 * WRAP_PADDING);
+    (x, width, Rows::new(&note.text, wrap_at))
+}
+
+/// The participants before and after each one, as mermaid links them up.
+struct Neighbours {
+    prev: Vec<Option<usize>>,
+    next: Vec<Option<usize>>,
+}
+
+impl Neighbours {
+    /// Declaring a participant again puts it last, without closing the gap it
+    /// leaves.
+    fn new(d: &SequenceDiagram) -> Neighbours {
+        let n = d.participants.len();
+        let (mut prev, mut next) = (vec![None; n], vec![None; n]);
+        let mut last: Option<usize> = None;
+        for &i in &d.declared {
+            prev[i] = last;
+            next[i] = None;
+            if let Some(last) = last {
+                next[last] = Some(i);
+            }
+            last = Some(i);
+        }
+        Neighbours { prev, next }
     }
 }
 
-/// The display lines of a note: wrapped to `width` when `note.wrap`, else split
-/// on `<br>`. Returns lines (entity-decoded).
-fn note_lines(note: &crate::ir::SeqNote, width: f64) -> Vec<String> {
-    if note.wrap {
-        crate::text::wrap_label(&note.text, width - 2.0 * WRAP_PADDING, LABEL_FONT)
-            .iter()
-            .map(|words| crate::text::decode_entities(&words.join(" ")))
-            .collect()
-    } else {
-        split_lines(&note.text)
+/// The room mermaid keeps after each participant for the widest label there
+/// (`getMaxMessageWidthPerActor`), if there is one. Messages between neighbours,
+/// self-messages and notes count.
+fn label_room(d: &SequenceDiagram, neighbours: &Neighbours) -> Vec<Option<f64>> {
+    let mut room: Vec<Option<f64>> = vec![None; d.participants.len()];
+    let mut widen = |after: usize, width: f64| {
+        let r = room[after].get_or_insert(0.0);
+        *r = r.max(width);
+    };
+    let width = |text: &str, wrap: bool| {
+        let wrap_at = wrap.then_some(ACTOR_WIDTH - 2.0 * WRAP_PADDING);
+        Rows::new(text, wrap_at).width() + 2.0 * WRAP_PADDING
+    };
+    for ev in &d.events {
+        match ev {
+            SeqEvent::Message(m) => {
+                let w = width(&m.text, m.wrap);
+                if neighbours.next[m.to] == Some(m.from) {
+                    widen(m.to, w);
+                } else if neighbours.prev[m.to] == Some(m.from) {
+                    widen(m.from, w);
+                } else if m.from == m.to {
+                    widen(m.from, w / 2.0);
+                }
+            }
+            SeqEvent::Note(note) => {
+                let from = note.actors[0];
+                let to = *note.actors.get(1).unwrap_or(&from);
+                let (prev, next) = (neighbours.prev[to], neighbours.next[to]);
+                let w = width(&note.text, note.wrap);
+                match (note.placement, prev) {
+                    (NotePlacement::RightOf, _) if next.is_some() => widen(from, w),
+                    (NotePlacement::LeftOf, Some(prev)) => widen(prev, w),
+                    (NotePlacement::Over, _) => {
+                        // Over two participants, this is before the second and
+                        // after the first.
+                        if let Some(prev) = prev {
+                            widen(prev, w / 2.0);
+                        }
+                        if next.is_some() {
+                            widen(from, w / 2.0);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
     }
+    room
 }
 
 /// `true` if this arrow paints a marker at its target (so the line is pulled
@@ -617,100 +718,54 @@ fn has_end_marker(arrow: SeqArrow) -> bool {
 /// Lay out a sequence diagram.
 pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let n = d.participants.len();
+    let mirror = d.config.mirror_actors;
     // 1. Actor label lines, widths, and heights. A wrapped label uses the fixed
     //    width and grows the box height; an unwrapped one widens to its widest
     //    `<br>` line and stays one row tall.
-    let actor_lines: Vec<Vec<String>> = d
+    let labels: Vec<Rows> = d
         .participants
         .iter()
-        .map(|p| {
-            if p.wrap {
-                crate::text::wrap_label(&p.label, ACTOR_WIDTH - 2.0 * WRAP_PADDING, LABEL_FONT)
-                    .iter()
-                    .map(|w| crate::text::decode_entities(&w.join(" ")))
-                    .collect()
-            } else {
-                split_lines(&p.label)
-            }
-        })
+        .map(|p| Rows::new(&p.label, p.wrap.then_some(ACTOR_WIDTH - 2.0 * WRAP_PADDING)))
         .collect();
-    let widths: Vec<f64> = d
-        .participants
+    let sizes = d.participants.iter().zip(&labels).map(|(p, label)| {
+        if p.wrap {
+            (ACTOR_WIDTH, label.height().max(ACTOR_HEIGHT))
+        } else {
+            let width = ACTOR_WIDTH.max(label.width() + 2.0 * WRAP_PADDING);
+            (width, ACTOR_HEIGHT)
+        }
+    });
+    let (widths, heights): (Vec<f64>, Vec<f64>) = sizes.unzip();
+
+    // 2. Per-actor margin to its next actor, where a label needs room.
+    let neighbours = Neighbours::new(d);
+    let label_margins: Vec<Option<f64>> = label_room(d, &neighbours)
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            if p.wrap {
-                ACTOR_WIDTH
-            } else {
-                let w = actor_lines[i]
-                    .iter()
-                    .map(|l| label_width(l, LABEL_FONT))
-                    .fold(0.0_f64, f64::max);
-                ACTOR_WIDTH.max(w + 2.0 * WRAP_PADDING)
-            }
-        })
-        .collect();
-    let heights: Vec<f64> = d
-        .participants
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            if p.wrap {
-                (actor_lines[i].len() as f64 * SEQ_LINE_HEIGHT).max(ACTOR_HEIGHT)
-            } else {
-                ACTOR_HEIGHT
-            }
+        .map(|(i, room)| {
+            let next_half = neighbours.next[i].map_or(0.0, |next| widths[next] / 2.0);
+            room.map(|r| (r + ACTOR_MARGIN - widths[i] / 2.0 - next_half).max(ACTOR_MARGIN))
         })
         .collect();
 
-    // 2. Widest message label between each adjacent actor pair (left-actor key).
-    //    Only adjacent pairs widen spacing (mermaid's getMaxMessageWidthPerActor).
-    let mut max_msg_w = vec![0.0_f64; n.max(1)];
-    for ev in &d.events {
-        if let SeqEvent::Message(m) = ev {
-            // A wrapped message contributes only conf.width; an unwrapped one
-            // contributes its *widest* `<br>` line (not the joined text).
-            let raw = if m.wrap {
-                ACTOR_WIDTH
-            } else {
-                label_width(&m.text, LABEL_FONT)
-            };
-            let mw = raw + 2.0 * WRAP_PADDING;
-            let (lo, hi) = (m.from.min(m.to), m.from.max(m.to));
-            if m.from == m.to {
-                max_msg_w[lo] = max_msg_w[lo].max(mw / 2.0);
-            } else if hi == lo + 1 {
-                max_msg_w[lo] = max_msg_w[lo].max(mw);
-            }
-        }
-    }
-
-    // 3. Per-actor margin to its next actor.
-    let mut margins = vec![ACTOR_MARGIN; n.max(1)];
-    for i in 0..n {
-        if max_msg_w[i] <= 0.0 {
-            continue;
-        }
-        let next_half = if i + 1 < n { widths[i + 1] / 2.0 } else { 0.0 };
-        let w = max_msg_w[i] + ACTOR_MARGIN - widths[i] / 2.0 - next_half;
-        margins[i] = w.max(ACTOR_MARGIN);
-    }
-
-    // 3b. Per-box margin (boxTextMargin, widened if the box label is wider than
+    // 3. Per-box margin (boxTextMargin, widened if the box label is wider than
     //     its members) + which participants belong to each box.
     let nb = d.boxes.len();
     let mut box_margin = vec![BOX_TEXT_MARGIN; nb];
+    let mut box_names: Vec<Rows> = Vec::with_capacity(nb);
     for (b, bm) in box_margin.iter_mut().enumerate() {
         // mermaid: totalWidth = Σ(actor.width + actor.margin) + 8*boxMargin
         // - 2*boxTextMargin; if the title is wider, grow the margin to close half
         // the gap on each side so the box fits the (unwrapped) title.
         let members_w: f64 = (0..n)
             .filter(|&i| d.participants[i].box_idx == Some(b))
-            .map(|i| widths[i] + margins[i])
+            .map(|i| widths[i] + label_margins[i].unwrap_or(0.0))
             .sum();
         let total_w = members_w + 8.0 * BOX_MARGIN - 2.0 * BOX_TEXT_MARGIN;
-        let title_w = label_width(&d.boxes[b].name, LABEL_FONT);
-        let min_width = total_w.max(title_w + 2.0 * WRAP_PADDING);
+        let wrap_at = total_w - 2.0 * WRAP_PADDING;
+        let name = Rows::new(&d.boxes[b].name, d.boxes[b].wrap.then_some(wrap_at));
+        let min_width = total_w.max(name.width() + 2.0 * WRAP_PADDING);
+        box_names.push(name);
         if total_w < min_width {
             *bm += (min_width - total_w) / 2.0;
         }
@@ -760,7 +815,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         if let Some(b) = bx {
             box_right[b] = prev_width + box_margin[b];
         }
-        prev_margin = margins[i];
+        prev_margin = label_margins[i].unwrap_or(ACTOR_MARGIN);
         prev_box = bx;
     }
 
@@ -778,7 +833,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             width: widths[i],
             height: max_actor_h,
             footer_height: footer_height(p.kind, widths[i], max_actor_h),
-            label_lines: actor_lines[i].clone(),
+            label_lines: labels[i].shown(),
             starty: 0.0, // set to top_y below
             stopy: 0.0,  // set to bottom_y after the walk
             created: false,
@@ -788,8 +843,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
 
     // A participant `box` reserves space above the actors for its label, so the
     // whole diagram shifts down by boxMargin + label height when boxes exist.
-    let has_boxes = box_seen.iter().any(|&s| s);
-    let box_label_h = SEQ_LINE_HEIGHT; // single-line box names
+    let has_boxes = !d.boxes.is_empty();
+    let box_label_h = box_names.iter().map(Rows::height).fold(0.0, f64::max);
     let top_y = if has_boxes {
         BOX_MARGIN + box_label_h
     } else {
@@ -807,6 +862,9 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let mut messages = Vec::new();
     // Horizontal extent of the messages.
     let mut reach = (0.0_f64, 0.0_f64);
+    // The lowest that messages and activations reach. It only shows without
+    // feet, which are lower still.
+    let mut lowest = 0.0_f64;
     // Only a note is sized from its text as drawn, so in the theme's font (at a
     // size its inline style fixes). The rest is measured before mermaid's
     // stylesheet applies.
@@ -841,7 +899,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             }
             SeqEvent::Destroy(a) => pending_destroy.push(*a),
             SeqEvent::Activate(a) => acts.start(*a, &actors, cursor, eid),
-            SeqEvent::Deactivate(a) => acts.end(*a, cursor),
+            SeqEvent::Deactivate(a) => lowest = lowest.max(acts.end(*a, cursor)),
             SeqEvent::Block(b) => handle_block(
                 b,
                 eid,
@@ -855,8 +913,8 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             SeqEvent::Note(note) => {
                 cursor += BOX_MARGIN; // bumpVerticalPos(boxMargin)
                 let starty = cursor;
-                let (nx, nw) = note_geometry(note, &actors);
-                let lines = note_lines(note, nw);
+                let (nx, nw, rows) = note_geometry(note, &actors);
+                let lines = rows.shown();
                 let n_lines = lines.len().max(1) as f64;
                 let height = n_lines * note_line_height + 2.0 * NOTE_MARGIN;
                 cursor += height;
@@ -873,26 +931,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 });
             }
             SeqEvent::Message(m) => {
-                // A wrapped message wraps to the space between its actors (the
-                // spacing already reserved conf.width); the display text carries
-                // the resulting `\n` breaks (render splits on them).
-                let disp_text = if m.wrap {
-                    let span = (actors[m.from].cx() - actors[m.to].cx()).abs();
-                    let w = (span - 2.0 * WRAP_PADDING).max(ACTOR_WIDTH - 2.0 * WRAP_PADDING);
-                    crate::text::wrap_label(&m.text, w, LABEL_FONT)
-                        .iter()
-                        .map(|words| crate::text::decode_entities(&words.join(" ")))
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                } else {
-                    m.text.clone()
-                };
-                let lines = split_lines(&disp_text).len().max(1) as f64;
-                let text_h = lines * SEQ_LINE_HEIGHT;
-                let line_height = SEQ_LINE_HEIGHT;
                 let c = cursor;
-                let line_y = c + line_height + text_h + BOX_MARGIN;
-                let text_y = (c + 15.0).round();
                 let self_loop = m.from == m.to;
 
                 // Endpoints from activation bounds (base = cx ± 1, matching the
@@ -913,7 +952,6 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     stop_x = start_x;
                     exp_lo = fl;
                     exp_hi = start_x + 61.0;
-                    cursor = line_y + 30.0;
                 } else {
                     let l2r = fl <= tl;
                     let mut sx = if l2r { fr } else { fl };
@@ -945,7 +983,19 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     // connection, and widen an enclosing block.
                     exp_lo = fl.min(tl).min(start_x.min(stop_x));
                     exp_hi = fr.max(tr).max(start_x.max(stop_x));
-                    cursor = line_y;
+                }
+
+                // A wrapped message wraps to its line, or to `ACTOR_WIDTH` if
+                // that is more.
+                let span = (start_x - stop_x).abs() + 2.0 * WRAP_PADDING;
+                let rows = Rows::new(&m.text, m.wrap.then_some(span.max(ACTOR_WIDTH)));
+                let text_h = rows.height();
+                let line_height = text_h / rows.0.len().max(1) as f64;
+                let line_y = c + line_height + text_h + BOX_MARGIN;
+                let text_y = (c + 15.0).round();
+                cursor = if self_loop { line_y + 30.0 } else { line_y };
+                if self_loop {
+                    lowest = lowest.max(line_y + 60.0);
                 }
 
                 // create/destroy: the introducing/destroying message centres the
@@ -978,7 +1028,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     pending_destroy.remove(pos);
                     actors[m.from].stopy = line_y - half_h;
                     actors[m.from].destroyed = true;
-                    let a = half_w(&actors[m.from]);
+                    let a = if mirror { half_w(&actors[m.from]) } else { 0.0 };
                     let a = if actors[m.from].x < actors[m.to].x {
                         a
                     } else {
@@ -992,7 +1042,11 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     pending_destroy.remove(pos);
                     actors[m.to].stopy = line_y - half_h;
                     actors[m.to].destroyed = true;
-                    let a = half_w(&actors[m.to]) + 3.0;
+                    let a = if mirror {
+                        half_w(&actors[m.to]) + 3.0
+                    } else {
+                        0.0
+                    };
                     let a = if actors[m.to].x < actors[m.from].x {
                         a
                     } else {
@@ -1021,7 +1075,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 }
                 // A `-` suffix ends the source's bar.
                 if m.deactivate {
-                    acts.end(m.from, cursor);
+                    lowest = lowest.max(acts.end(m.from, cursor));
                     sid += 1;
                 }
 
@@ -1051,7 +1105,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                     id: eid,
                     from: m.from,
                     to: m.to,
-                    text: disp_text,
+                    lines: rows.shown(),
                     arrow: m.arrow,
                     line_y,
                     text_y,
@@ -1069,15 +1123,18 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let (activations, open_activations) = acts.finish();
 
     // 6. Bottom (mirror) actors.
-    cursor += BOX_MARGIN * 2.0;
-    let bottom_y = cursor;
-    let max_footer_h = actors.iter().map(|a| a.footer_height).fold(0.0, f64::max);
-    cursor += max_footer_h + BOX_MARGIN;
-    // Non-destroyed lifelines run to the bottom mirror boxes; destroyed ones
-    // already have their (earlier) stopy.
+    let bottom_y = cursor + BOX_MARGIN * 2.0;
+    if mirror {
+        let max_footer_h = actors.iter().map(|a| a.footer_height).fold(0.0, f64::max);
+        cursor = bottom_y + max_footer_h + BOX_MARGIN;
+    }
+    // Destroyed lifelines already have their (earlier) stopy.
     for a in &mut actors {
-        if !a.destroyed {
-            a.stopy = bottom_y;
+        match (a.destroyed, mirror) {
+            (true, true) => {}
+            (true, false) => a.stopy += a.footer_height / 2.0,
+            (false, true) => a.stopy = bottom_y,
+            (false, false) => a.stopy = LIFELINE_END,
         }
     }
 
@@ -1099,7 +1156,11 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 w: bw + 2.0 * pad,
                 h: bh + pad * 0.75,
                 color: sb.color.clone(),
-                name: sb.name.clone(),
+                name_lines: if sb.name.is_empty() {
+                    Vec::new()
+                } else {
+                    box_names[b].shown()
+                },
                 label_cx: box_x[b] + bw / 2.0,
                 label_y: BOX_TEXT_MARGIN + box_label_h / 2.0,
             }
@@ -1138,11 +1199,14 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     }
     // A box grouping starts at y=0 (above the down-shifted actors).
     let box_starty = if has_boxes { 0.0 } else { top_y };
-    let box_stopy = cursor;
+    let box_stopy = if mirror { cursor } else { cursor.max(lowest) };
 
-    // 8. Overall size & viewBox (mirrorActors is always on for us).
+    // 8. Overall size & viewBox.
     let box_h = box_stopy - box_starty;
-    let height = box_h + 2.0 * DIAGRAM_MARGIN_Y - BOX_MARGIN + BOTTOM_MARGIN_ADJ;
+    let mut height = box_h + 2.0 * DIAGRAM_MARGIN_Y;
+    if mirror {
+        height += BOTTOM_MARGIN_ADJ - BOX_MARGIN;
+    }
     let box_w = box_stopx - box_startx;
     let width = box_w + 2.0 * DIAGRAM_MARGIN_X;
     let extra_title = if d.title.is_some() { 40.0 } else { 0.0 };
@@ -1164,6 +1228,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         boxes,
         top_y,
         bottom_y,
+        mirror_actors: mirror,
         actor_height: max_actor_h,
         title: d.title.clone(),
         theme: d.theme,

@@ -72,7 +72,8 @@ pub fn parse(source: &str) -> Result<Diagram> {
     let look = frontmatter_look(source).or_else(|| init_look(source));
     let look_name = frontmatter_look_name(source);
     let theme = config_theme(source);
-    let theme_variables = config::theme_variables(&config::entries(source));
+    let config_entries = config::entries(source);
+    let theme_variables = config::theme_variables(&config_entries);
     let layout = frontmatter_value(source, "layout")
         .or_else(|| init_value(source, "layout"))
         .and_then(|v| layout_from_str(&v));
@@ -107,7 +108,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
             Ok(Diagram::Flowchart(f))
         }
         "sequenceDiagram" => {
-            let mut s = sequence::parse(source)?;
+            let mut s = sequence::parse_with(source, sequence::config(&config_entries))?;
             if s.title.is_none() {
                 s.title = title; // visible title from frontmatter
             }

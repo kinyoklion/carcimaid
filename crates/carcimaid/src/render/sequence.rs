@@ -51,19 +51,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
             w = n(b.w),
             h = n(b.h),
         );
-        if !b.name.trim().is_empty() {
-            let _ = write!(
-                out,
-                concat!(
-                    r#"<text x="{x}" y="{y}" dominant-baseline="central" alignment-baseline="central" "#,
-                    r#"class="text" style="text-anchor: middle; font-size: 16px; font-weight: 400;">"#,
-                    r#"<tspan x="{x}" dy="0">{t}</tspan></text>"#,
-                ),
-                x = n(b.label_cx),
-                y = n(b.label_y),
-                t = esc(&b.name),
-            );
-        }
+        tspan_label(&mut out, b.label_cx, b.label_y, &b.name_lines, "text");
         let _ = write!(out, "</g>");
     }
 
@@ -112,7 +100,8 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         border: &actor_border,
         fill: &actor_bkg,
     };
-    for a in s.actors.iter().rev() {
+    let feet: &[PlacedActor] = if s.mirror_actors { &s.actors } else { &[] };
+    for a in feet.iter().rev() {
         if is_figure(a.kind) {
             out.push_str("<g></g>");
         } else {
@@ -181,7 +170,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     }
 
     // Bottom (footer) figures are drawn after the messages (footer pass).
-    for a in s.actors.iter().filter(|a| is_figure(a.kind)) {
+    for a in feet.iter().filter(|a| is_figure(a.kind)) {
         footer(a).draw_figure(&mut out);
     }
 
@@ -269,7 +258,7 @@ impl Head<'_> {
             _ => self.height,
         };
         let (cx, cy) = (self.actor.cx() + dx, self.y + dy + height / 2.0);
-        actor_label(out, cx, cy, &self.actor.label_lines, class);
+        tspan_label(out, cx, cy, &self.actor.label_lines, class);
     }
 
     /// Emit a box-like participant.
@@ -513,10 +502,10 @@ fn line(out: &mut String, attrs: &str, from: (f64, f64), to: (f64, f64)) {
     );
 }
 
-/// Emit an actor/participant label (`byTspan`): one `<text>` per `<br>` line,
+/// Emit a participant's or box's label (`byTspan`): one `<text>` per `<br>` line,
 /// all at the box centre `cy`, with each `<tspan>` vertically centred via
 /// `dy = i*16 - 16*(lines-1)/2`.
-fn actor_label(out: &mut String, cx: f64, cy: f64, lines: &[String], class: &str) {
+fn tspan_label(out: &mut String, cx: f64, cy: f64, lines: &[String], class: &str) {
     let count = lines.len().max(1) as f64;
     for (i, line) in lines.iter().enumerate() {
         let dy = i as f64 * 16.0 - 16.0 * (count - 1.0) / 2.0;
@@ -701,7 +690,7 @@ fn message(out: &mut String, m: &PlacedMessage, actors: &[crate::layout::sequenc
     let text_x = (lo + (hi - lo) / 2.0).round();
     // One `<text>` per `<br>`-separated line, stepping y (mermaid uses separate
     // texts for messageText, not tspans).
-    for (i, line) in split_lines(&m.text).iter().enumerate() {
+    for (i, line) in m.lines.iter().enumerate() {
         let _ = write!(
             out,
             concat!(
@@ -888,8 +877,6 @@ const STYLE: &str = include_str!("../../resources/sequence/style.css");
 /// Per-line height for stacked multi-line labels (mermaid's rounded bbox at 16px).
 const SEQ_LINE_H: f64 = 19.0;
 
-/// Split a label on `<br>`/`<br/>`/newlines into display lines, then decode
-/// mermaid's `#…;` entity escapes per line.
 /// mermaid renders an empty label line (from a trailing or consecutive `<br/>`)
 /// as a zero-width space, so the `<text>`/`<tspan>` keeps its line height.
 fn line_or_zwsp(line: &str) -> &str {
@@ -898,15 +885,6 @@ fn line_or_zwsp(line: &str) -> &str {
     } else {
         line
     }
-}
-
-fn split_lines(text: &str) -> Vec<String> {
-    text.replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<br>", "\n")
-        .split('\n')
-        .map(|s| crate::text::decode_entities(s.trim()))
-        .collect()
 }
 
 /// Format a coordinate: integers without a decimal point, else trimmed to 3dp

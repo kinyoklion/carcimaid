@@ -100,35 +100,7 @@ fn encode_entities(text: &str) -> String {
         }
         lines.push(l);
     }
-    let text = lines.join("\n");
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_str();
-    while let Some(i) = rest.find('#') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 1..];
-        let name_len = after
-            .char_indices()
-            .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '_'))
-            .map(|(j, _)| j)
-            .unwrap_or(after.len());
-        if name_len > 0 && after[name_len..].starts_with(';') {
-            let name = &after[..name_len];
-            let digits = name.trim_start_matches('+');
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                out.push_str("\u{fb02}\u{b0}\u{b0}");
-            } else {
-                out.push_str("\u{fb02}\u{b0}");
-            }
-            out.push_str(name);
-            out.push_str("\u{b6}\u{df}");
-            rest = &after[name_len + 1..];
-        } else {
-            out.push('#');
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
+    crate::text::encode_placeholders(&lines.join("\n"))
 }
 
 /// Undo [`encode_entities`]' placeholders the way mermaid's label code

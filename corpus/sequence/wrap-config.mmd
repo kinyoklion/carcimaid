@@ -1,0 +1,14 @@
+%%{init: {"config": {"wrap": true}}}%%
+sequenceDiagram
+    participant A as A participant with quite a long label
+    participant B as nowrap:Another participant with quite a long label
+    actor C
+    A->>B: A message that is long enough to be wrapped to the space it has
+    B-->>C: nowrap: A message that would be wrapped if it did not say otherwise
+    C->>A: One that goes back past the participant in the middle, which leaves it rather more space
+    C->>C: A message to itself that is long enough to be wrapped
+    Note right of A: A note on the right that is long enough to be wrapped
+    Note left of B: A note on the left that is long enough to be wrapped
+    Note over B: A note over one that is long enough to be wrapped
+    Note over A,C: A note over all of them that is long enough to be wrapped to the width that they take
+    Note over C: nowrap: A note that would be wrapped if it did not say so
