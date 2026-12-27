@@ -773,6 +773,9 @@ struct TitleRoom {
     from: f64,
     to: f64,
     width: f64,
+    /// Nothing inside the block gives it a place, so [`Bounds::close_block`]
+    /// falls back to the participants' span.
+    empty: bool,
 }
 
 impl TitleRoom {
@@ -804,8 +807,9 @@ impl TitleRoom {
     }
 }
 
-/// Arrange each event of `d` horizontally (`calculateLoopBounds`).
-fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
+/// Arrange each event of `d` horizontally (`calculateLoopBounds`). `fallback` is
+/// the span of blocks with nothing in them.
+fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) -> Vec<Arranged> {
     let mut bars = LineBars::default();
     let mut rooms: Vec<TitleRoom> = Vec::new();
     // The open blocks' indices in `rooms`; `None` for `rect`, which has no title.
@@ -817,7 +821,14 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
         let mut out = Arranged::None;
         match ev {
             SeqEvent::Activate(a) => bars.start(*a, actors),
-            SeqEvent::Deactivate(a) => bars.end(*a),
+            SeqEvent::Deactivate(a) => {
+                bars.end(*a);
+                // The bar gives the block a place but, as in mermaid, its title
+                // no room.
+                for &room in open.iter().flatten() {
+                    rooms[room].empty = false;
+                }
+            }
             SeqEvent::Block(b) => {
                 let title = match b {
                     BlockBoundary::LoopStart(t)
@@ -831,6 +842,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
                             from: f64::INFINITY,
                             to: f64::NEG_INFINITY,
                             width: 0.0,
+                            empty: true,
                         });
                         t
                     }
@@ -858,6 +870,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
                 let (x, width, rows) = note_geometry(note, actors);
                 for &room in open.iter().flatten() {
                     rooms[room].insert_note(x, width);
+                    rooms[room].empty = false;
                 }
                 out = Arranged::Note(x, width, rows);
             }
@@ -865,6 +878,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
                 let span = message_span(m, actors, &bars);
                 for &room in open.iter().flatten() {
                     rooms[room].insert_message(m, &span, actors);
+                    rooms[room].empty = false;
                 }
                 if m.activate {
                     bars.start(m.to, actors);
@@ -879,7 +893,13 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<Arranged> {
         arranged.push(out);
     }
     for (i, room, title) in titles {
-        let wrap_at = rooms[room].width - 2.0 * WRAP_PADDING;
+        let room = &rooms[room];
+        let width = if room.empty {
+            fallback.1 - fallback.0
+        } else {
+            room.width
+        };
+        let wrap_at = width - 2.0 * WRAP_PADDING;
         arranged[i] = Arranged::Title(Rows::new(&format!("[{title}]"), Some(wrap_at)));
     }
     arranged
@@ -1025,13 +1045,14 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         bounds.insert((a.x, a.x + a.width), (0.0, a.height));
     }
     bounds.bump(max_actor_h);
-    // Without participants there is no width.
+    // Blocks with nothing in them go around the participants, or where the
+    // first one would be.
     let actors_span = if actors.is_empty() {
-        (0.0, 0.0)
+        (0.0, ACTOR_WIDTH)
     } else {
         (bounds.startx, bounds.stopx)
     };
-    let arranged = arrange(d, &actors);
+    let arranged = arrange(d, &actors, actors_span);
 
     // 5. Walk the event stream in order, stepping the shared vertical cursor.
     //    `sid` is the event-stream index used for `data-id`. mermaid inserts a
@@ -1333,7 +1354,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let (box_startx, box_stopx) = if bounds.startx <= bounds.stopx {
         (bounds.startx, bounds.stopx)
     } else {
-        actors_span
+        (0.0, 0.0)
     };
 
     // 8. Overall size & viewBox.
@@ -1375,16 +1396,33 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
 mod tests {
     use super::*;
 
+    fn laid_out(source: &str) -> LaidOutSequence {
+        layout(&crate::parser::sequence::parse(source).unwrap())
+    }
+
     #[test]
-    fn empty_blocks_have_a_size() {
+    fn empty_blocks_have_a_size_and_unbroken_titles() {
         for source in [
-            "sequenceDiagram\nloop x\nend\n",
-            "sequenceDiagram\nparticipant A\nloop a\nrect red\nend\nend\n",
+            "sequenceDiagram\nloop Not yet\nend\n",
+            "sequenceDiagram\nparticipant A\nloop Not yet\nrect red\nend\nend\n",
+            "sequenceDiagram\nA->>B: x\nopt Not yet\nend\nB->>A: y\n",
+            "sequenceDiagram\nA->>B: x\nopt Not yet\nactivate A\nend\n",
         ] {
-            let out = layout(&crate::parser::sequence::parse(source).unwrap());
+            let out = laid_out(source);
             let b = &out.blocks[0];
             assert!(b.startx < b.stopx && b.starty < b.stopy, "{b:?}");
             assert!(out.width.is_finite() && out.height > b.stopy, "{source}");
+            assert_eq!(b.title, ["[Not yet]"], "{source}");
         }
+    }
+
+    #[test]
+    fn section_titles_of_empty_blocks_stay_on_one_line() {
+        let out =
+            laid_out("sequenceDiagram\nA->>B: x\nalt first\nelse second thing\nend\nB->>A: y\n");
+        let b = &out.blocks[0];
+        assert_eq!(b.title, ["[first]"]);
+        assert_eq!(b.sections[0].1, ["[second thing]"]);
+        assert!(b.sections[0].0 < b.stopy);
     }
 }

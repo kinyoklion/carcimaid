@@ -1038,6 +1038,7 @@ sequence/activation-self-create	0
 sequence/block-create-destroy	0
 sequence/block-create-destroy-mirrored	0
 sequence/block-nesting	0
+sequence/block-only-activation	0
 sequence/block-titles	0
 sequence/central-connections-activation	0
 sequence/central-connections-create	0

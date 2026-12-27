@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant A
+    participant B
+    A->>B: Hello
+    activate B
+    opt Not yet
+        deactivate B
+    end
+    B->>A: Bye
