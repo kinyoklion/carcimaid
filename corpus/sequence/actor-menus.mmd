@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant A as Alice
+  participant B@{ "type": "database" }
+  participant C@{ "type": "queue" }
+  participant D@{ "type": "collections" }
+  participant E
+  link A: Dashboard with quite a long label @ https://Dashboard.example.com
+  link A: Wiki @ https://example.com/a?b=c&d=e # a comment
+  links A: {"Wiki": "https://example.com/wiki", "2": "/two", "1": "one.html"}
+  links A: {'Broken': 'https://example.com'}
+  link B: Mail @ mailto:bob@example.com
+  link B: Script @ javascript:alert(1)
+  link C: Two<br/>lines @ https://example.com/a%20b
+  link D: No space@https://example.com:8080
+  properties B: {"class": "service"}
+  properties C: {"class": "service"}
+  properties D: {"class": "service", "size": 3, "tags": ["x, }", "y"], "owner": {"class": "team"}}
+  properties E: {"class": "service"}
+  link F: Wide menu on the last participant @ https://example.com
+  A->>B: Hello
+  D->>E: Hello

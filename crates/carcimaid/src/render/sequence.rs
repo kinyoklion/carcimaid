@@ -10,21 +10,30 @@ use super::seq_defs;
 use super::ID;
 use crate::ir::{ParticipantKind, SeqArrow};
 use crate::layout::sequence::{
-    LaidOutSequence, PlacedActor, PlacedMessage, PARTICIPANT_CIRCLE_RADIUS,
+    LaidOutSequence, PlacedActor, PlacedMenu, PlacedMessage, MENU_ENTRY_HEIGHT, MENU_PADDING,
+    PARTICIPANT_CIRCLE_RADIUS,
 };
 use std::fmt::Write;
 
 /// Render a laid-out sequence diagram to an SVG document string.
 pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     let mut out = String::new();
+    let mut aria = String::new();
+    if s.acc_title.is_some() {
+        let _ = write!(aria, r#" aria-labelledby="chart-title-{ID}""#);
+    }
+    if s.acc_descr.is_some() {
+        let _ = write!(aria, r#" aria-describedby="chart-desc-{ID}""#);
+    }
     let _ = write!(
         out,
         concat!(
             r#"<svg aria-roledescription="sequence" role="graphics-document document""#,
-            r#"{bg} xmlns="http://www.w3.org/2000/svg" "#,
+            r#"{aria}{bg} xmlns="http://www.w3.org/2000/svg" "#,
             r#"xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" "#,
             r#"viewBox="{vx} {vy} {vw} {vh}" id="{id}">"#,
         ),
+        aria = aria,
         bg = super::background_attr(background),
         w = n(s.width),
         h = n(s.height),
@@ -34,6 +43,13 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         vh = n(s.vb_h),
         id = ID,
     );
+
+    if let Some(t) = &s.acc_title {
+        let _ = write!(out, r#"<title id="chart-title-{ID}">{}</title>"#, esc(t));
+    }
+    if let Some(d) = &s.acc_descr {
+        let _ = write!(out, r#"<desc id="chart-desc-{ID}">{}</desc>"#, esc(d));
+    }
 
     // 0a. Participant `box` groupings (drawn behind everything). mermaid
     //     lowers each in turn, reversing the order.
@@ -103,7 +119,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     };
     let feet: &[PlacedActor] = if s.mirror_actors { &s.actors } else { &[] };
     for a in feet.iter().rev() {
-        if is_figure(a.kind) {
+        if a.kind.is_figure() {
             out.push_str("<g></g>");
         } else {
             footer(a).draw_box(&mut out);
@@ -113,10 +129,23 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     //    the forward index, matching mermaid's `actor{N}`/`root-{N}`). For
     //    figures, only the lifeline `<g>` is lowered here.
     for (i, a) in s.actors.iter().enumerate().rev() {
+        out.push_str("<g");
+        if !s.force_menus && s.menus.iter().any(|m| m.actor == i) {
+            // Toggle the menu, which is drawn last.
+            let _ = write!(
+                out,
+                concat!(
+                    r#" onclick="var pu = document.getElementById('actor{i}_popup'); "#,
+                    r#"if (pu != null) {{ pu.style.display = "#,
+                    r#"pu.style.display == 'block' ? 'none' : 'block'; }}" cursor="pointer""#,
+                ),
+                i = i,
+            );
+        }
         let _ = write!(
             out,
             concat!(
-                r#"<g><line id="actor{i}" x1="{cx}" y1="{y1}" x2="{cx}" y2="{y2}" "#,
+                r#"><line id="actor{i}" x1="{cx}" y1="{y1}" x2="{cx}" y2="{y2}" "#,
                 r##"class="actor-line 200" stroke-width="0.5px" stroke="#999" "##,
                 r#"name="{name}" data-et="life-line" data-id="{name}"/>"#,
             ),
@@ -126,7 +155,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
             y2 = n(a.stopy),
             name = esc(&a.id),
         );
-        if !is_figure(a.kind) {
+        if !a.kind.is_figure() {
             header(i, a).draw_box(&mut out);
         }
         out.push_str("</g>");
@@ -162,7 +191,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     }
     // 7b. Top figures (not lowered, so they land here in participant order).
     for (i, a) in s.actors.iter().enumerate() {
-        if is_figure(a.kind) {
+        if a.kind.is_figure() {
             header(i, a).draw_figure(&mut out);
         }
     }
@@ -171,17 +200,19 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     }
 
     // Bottom (footer) figures are drawn after the messages (footer pass).
-    for a in feet.iter().filter(|a| is_figure(a.kind)) {
+    for a in feet.iter().filter(|a| a.kind.is_figure()) {
         footer(a).draw_figure(&mut out);
     }
 
-    // 8. Title.
+    // 8. Link menus and title.
+    for m in &s.menus {
+        menu(&mut out, s, m);
+    }
     if let Some(t) = &s.title {
-        let box_w = s.width - 100.0; // 2*diagramMarginX
         let _ = write!(
             out,
-            r#"<text x="{x}" y="-25" class="text">{t}</text>"#,
-            x = n(box_w / 2.0 - 100.0),
+            r#"<text x="{x}" y="-25">{t}</text>"#,
+            x = n(s.title_x),
             t = esc(t),
         );
     }
@@ -190,16 +221,80 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     out
 }
 
-/// Whether mermaid draws `kind` as a figure with its label below, on top of the
-/// lifelines. The others are lowered behind everything, with their lifeline.
-fn is_figure(kind: ParticipantKind) -> bool {
-    matches!(
-        kind,
-        ParticipantKind::Actor
-            | ParticipantKind::Boundary
-            | ParticipantKind::Control
-            | ParticipantKind::Entity
-    )
+/// Emit a participant's link menu.
+fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu) {
+    let actor = &s.actors[m.actor];
+    let end = if s.mirror_actors {
+        "actor-bottom"
+    } else {
+        "actor-top"
+    };
+    // Styled like the participant's box. mermaid keeps no class for `queue`.
+    let class = match actor.kind {
+        ParticipantKind::Queue => String::new(),
+        _ => format!(" {} {end}", esc(base_class(actor))),
+    };
+    let radius = match actor.kind {
+        ParticipantKind::Participant => 3,
+        _ => 0,
+    };
+    let _ = write!(
+        out,
+        concat!(
+            r#"<g id="actor{i}_popup" class="actorPopupMenu" display="{display}">"#,
+            r##"<rect class="actorPopupMenuPanel{class}" x="{x}" y="{y}" fill="{fill}" "##,
+            r##"stroke="#666" width="{w}" height="{h}" rx="{r}" ry="{r}"/>"##,
+        ),
+        i = m.actor,
+        display = if s.force_menus {
+            // Not a valid value, so it does show.
+            "block !important"
+        } else {
+            "none"
+        },
+        class = class,
+        x = n(actor.x),
+        y = n(m.y),
+        fill = base_fill(actor),
+        w = n(m.width),
+        h = n(m.height),
+        r = radius,
+    );
+    let x = n(actor.x + 10.0);
+    for (i, (lines, url)) in m.entries.iter().enumerate() {
+        let y = m.y + MENU_PADDING + 10.0 + i as f64 * MENU_ENTRY_HEIGHT;
+        let _ = write!(out, r#"<a xlink:href="{}" target="_blank">"#, esc(url));
+        for (j, line) in lines.iter().enumerate() {
+            let _ = write!(
+                out,
+                concat!(
+                    r#"<text x="{x}" y="{y}" dominant-baseline="central" "#,
+                    r#"alignment-baseline="central" class="actor" "#,
+                    r#"style="text-anchor: start; font-size: 16px; font-weight: 400;">"#,
+                    r#"<tspan x="{x}" dy="{dy}">{t}</tspan></text>"#,
+                ),
+                x = x,
+                y = n(y),
+                dy = n(j as f64 * 16.0 - 16.0 * (lines.len() as f64 - 1.0) / 2.0),
+                t = esc(line),
+            );
+        }
+        out.push_str("</a>");
+    }
+    out.push_str("</g>");
+}
+
+/// The CSS class of a box-like participant: that of its `properties`, if any.
+fn base_class(a: &PlacedActor) -> &str {
+    a.class.as_deref().unwrap_or("actor")
+}
+
+/// The `fill` of a box-like participant, which is another with its own class.
+fn base_fill(a: &PlacedActor) -> &'static str {
+    match a.class {
+        Some(_) => "#EDF2AE",
+        None => "#eaeaea",
+    }
 }
 
 /// How far below the top of a participant its lifeline starts.
@@ -239,6 +334,11 @@ impl Head<'_> {
         }
     }
 
+    /// The classes of a box-like participant.
+    fn box_class(&self) -> String {
+        format!("{} {}", esc(base_class(self.actor)), self.end_class())
+    }
+
     /// The `data-*` attributes, which only the top has.
     fn data(&self) -> String {
         if !self.top {
@@ -269,7 +369,7 @@ impl Head<'_> {
             let _ = write!(out, r#" id="root-{}""#, self.index);
         }
         if self.actor.kind == ParticipantKind::Queue {
-            let _ = write!(out, r#" class="actor {}""#, self.end_class());
+            let _ = write!(out, r#" class="{}""#, self.box_class());
         }
         let _ = write!(out, "{}>", self.data());
         match self.actor.kind {
@@ -277,8 +377,7 @@ impl Head<'_> {
             ParticipantKind::Queue => self.queue(out),
             ParticipantKind::Database => self.database(out),
             _ => {
-                let class = format!("actor {}", self.end_class());
-                self.rect(out, 0.0, r#" rx="3" ry="3""#, &class);
+                self.rect(out, 0.0, r#" rx="3" ry="3""#, &self.box_class());
                 self.label(out, 0.0, 0.0, "actor actor-box");
             }
         }
@@ -290,11 +389,12 @@ impl Head<'_> {
         let _ = write!(
             out,
             concat!(
-                r##"<rect x="{x}" y="{y}" fill="#eaeaea" stroke="#666" width="{w}" "##,
+                r##"<rect x="{x}" y="{y}" fill="{fill}" stroke="#666" width="{w}" "##,
                 r#"height="{h}" name="{name}"{corners} class="{class}"/>"#,
             ),
             x = n(self.actor.x - offset),
             y = n(self.y + offset),
+            fill = base_fill(self.actor),
             w = n(self.actor.width),
             h = n(self.height),
             name = esc(&self.actor.id),
@@ -305,7 +405,7 @@ impl Head<'_> {
 
     fn collections(&self, out: &mut String) {
         const OFFSET: f64 = 6.0;
-        self.rect(out, 0.0, "", &format!("actor {}", self.end_class()));
+        self.rect(out, 0.0, "", &self.box_class());
         self.rect(out, OFFSET, "", "actor");
         self.label(out, -OFFSET, OFFSET, "actor actor-box");
     }
@@ -344,12 +444,12 @@ impl Head<'_> {
         let _ = write!(
             out,
             concat!(
-                r#"<g class="actor {end}" transform="translate({w}, {ry})" style="stroke: {border};">"#,
+                r#"<g class="{class}" transform="translate({w}, {ry})" style="stroke: {border};">"#,
                 r#"<path d="&#10;  M {x},{y}&#10;  a {rx},{ry} 0 0 0 {w},0&#10;"#,
                 r#"  a {rx},{ry} 0 0 0 -{w},0&#10;  l 0,{side}&#10;"#,
                 r#"  a {rx},{ry} 0 0 0 {w},0&#10;  l 0,-{side}&#10;"/></g>"#,
             ),
-            end = self.end_class(),
+            class = self.box_class(),
             border = self.border,
             x = n(self.actor.x),
             y = n(self.y + ry),

@@ -870,6 +870,8 @@ pub struct SequenceConfig {
     pub mirror_actors: bool,
     /// Number the messages even where `autonumber` does not.
     pub show_sequence_numbers: bool,
+    /// Show the participants' link menus at once, instead of on a click.
+    pub force_menus: bool,
 }
 
 impl Default for SequenceConfig {
@@ -878,6 +880,7 @@ impl Default for SequenceConfig {
             wrap: false,
             mirror_actors: true,
             show_sequence_numbers: false,
+            force_menus: false,
         }
     }
 }
@@ -924,6 +927,18 @@ pub enum ParticipantKind {
 }
 
 impl ParticipantKind {
+    /// Whether mermaid draws it as a figure with its label below, on top of the
+    /// lifelines. The others are drawn behind everything, with their lifeline.
+    pub fn is_figure(self) -> bool {
+        matches!(
+            self,
+            ParticipantKind::Actor
+                | ParticipantKind::Boundary
+                | ParticipantKind::Control
+                | ParticipantKind::Entity
+        )
+    }
+
     /// The kind mermaid calls `name`.
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name {
@@ -968,6 +983,11 @@ pub struct Participant {
     /// `wrap:` on the label, or the `wrap` option — wrap it to the actor width (growing the
     /// box height) rather than widening the box to one line.
     pub wrap: bool,
+    /// The entries of the participant's menu (`link`, `links`), as `(label,
+    /// URL)`. The URLs are sanitized.
+    pub links: Vec<(String, String)>,
+    /// The CSS class that `properties` gives it in place of `actor`.
+    pub class: Option<String>,
 }
 
 /// One entry in the sequence's ordered event stream.
