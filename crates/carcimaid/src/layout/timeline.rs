@@ -83,16 +83,16 @@ const TASK_OBJECT_TEXT: &str = "[object Object]";
 /// (`x`, `y`, `width`, `height`), with `UnionEvenIfEmpty` for unions, so a
 /// line's zero-width box still counts. `None` is nothing drawn.
 #[derive(Default, Clone, Copy, Debug)]
-struct BBox(Option<(f32, f32, f32, f32)>);
+pub(super) struct BBox(Option<(f32, f32, f32, f32)>);
 
 impl BBox {
     /// The box from `(x0, y0)` to `(x1, y1)`.
-    fn new(x0: f64, y0: f64, x1: f64, y1: f64) -> BBox {
+    pub(super) fn new(x0: f64, y0: f64, x1: f64, y1: f64) -> BBox {
         let (x0, y0, x1, y1) = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
         BBox(Some((x0, y0, x1 - x0, y1 - y0)))
     }
 
-    fn union(&mut self, other: BBox) {
+    pub(super) fn union(&mut self, other: BBox) {
         let Some((ox, oy, ow, oh)) = other.0 else {
             return;
         };
@@ -101,13 +101,22 @@ impl BBox {
             Some((x, y, w, h)) => {
                 let (rx, ry) = (x.min(ox), y.min(oy));
                 let (rr, rb) = ((x + w).max(ox + ow), (y + h).max(oy + oh));
-                (rx, ry, rr - rx, rb - ry)
+                // Chromium widens the box where rounding leaves it short.
+                let size = |from: f32, to: f32| {
+                    let v = to - from;
+                    if from + v < to {
+                        f32::from_bits(v.to_bits() + 1)
+                    } else {
+                        v
+                    }
+                };
+                (rx, ry, size(rx, rr), size(ry, rb))
             }
         });
     }
 
     /// The box moved by a `translate(dx, dy)`.
-    fn offset(self, dx: f64, dy: f64) -> BBox {
+    pub(super) fn offset(self, dx: f64, dy: f64) -> BBox {
         BBox(
             self.0
                 .map(|(x, y, w, h)| (x + dx as f32, y + dy as f32, w, h)),
@@ -115,7 +124,7 @@ impl BBox {
     }
 
     /// `(x, y, width, height)`, all zero when nothing was drawn.
-    fn rect(&self) -> (f64, f64, f64, f64) {
+    pub(super) fn rect(&self) -> (f64, f64, f64, f64) {
         match self.0 {
             None => (0.0, 0.0, 0.0, 0.0),
             Some((x, y, w, h)) => (x as f64, y as f64, w as f64, h as f64),

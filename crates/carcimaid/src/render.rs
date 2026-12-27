@@ -47,6 +47,7 @@ mod curve;
 mod er;
 mod gantt;
 mod git;
+mod ishikawa;
 mod journey;
 mod kanban;
 mod markers;
@@ -148,6 +149,7 @@ fn render(diagram: &LaidOut, background: &Background, librsvg: bool) -> String {
         LaidOut::C4(c) => c4::to_svg(c, background, librsvg),
         LaidOut::Packet(p) => packet::to_svg(p, background),
         LaidOut::Venn(v) => venn::to_svg(v, background),
+        LaidOut::Ishikawa(i) => ishikawa::to_svg(i, background),
         LaidOut::Zenuml(z) => zenuml::to_svg(z, background),
     }
 }

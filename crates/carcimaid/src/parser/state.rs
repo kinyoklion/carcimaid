@@ -44,19 +44,7 @@ pub fn parse(source: &str) -> Result<StateDiagram> {
 /// `#name;` entity escapes are encoded (`encodeEntities`) so their `;` does
 /// not end a description.
 pub(crate) fn preprocess(source: &str) -> String {
-    // Drop `%%{ … }%%` directives.
-    let mut s = String::with_capacity(source.len());
-    let mut rest = source;
-    while let Some(i) = rest.find("%%{") {
-        s.push_str(&rest[..i]);
-        match rest[i..].find("}%%") {
-            Some(j) => rest = &rest[i + j + 3..],
-            None => {
-                rest = "";
-            }
-        }
-    }
-    s.push_str(rest);
+    let s = remove_directives(source);
     // `cleanupComments`: whole `%%` comment lines go (with their newline).
     let mut out = String::with_capacity(s.len());
     for line in s.split_inclusive('\n') {
@@ -70,10 +58,25 @@ pub(crate) fn preprocess(source: &str) -> String {
     encode_entities(&out)
 }
 
+/// `source` without its `%%{ … }%%` directives.
+pub(super) fn remove_directives(source: &str) -> String {
+    let mut s = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(i) = rest.find("%%{") {
+        s.push_str(&rest[..i]);
+        rest = match rest[i..].find("}%%") {
+            Some(j) => &rest[i + j + 3..],
+            None => "",
+        };
+    }
+    s.push_str(rest);
+    s
+}
+
 /// mermaid `encodeEntities`: a trailing `;` after a `#` colour in `style` /
 /// `classDef` lines is dropped, and `#name;` / `#123;` become placeholders
 /// that survive the parser (decoded again by [`decode_placeholders`]).
-fn encode_entities(text: &str) -> String {
+pub(super) fn encode_entities(text: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     for line in text.split('\n') {
         let mut l = line.to_string();
