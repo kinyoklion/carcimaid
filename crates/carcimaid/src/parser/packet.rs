@@ -51,7 +51,7 @@ fn describe(t: &Tok) -> String {
 }
 
 /// `INT`: `/0|[1-9][0-9]*(?!\.)/`, with the regex's backtracking.
-fn int_len(s: &str) -> usize {
+pub(super) fn int_len(s: &str) -> usize {
     let b = s.as_bytes();
     match b.first() {
         Some(b'0') => 1,

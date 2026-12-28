@@ -5,7 +5,8 @@
 //! more than one colour. This is a port of the five classic theme classes
 //! (`theme-base.js`, `theme-default.js`, `theme-dark.js`, `theme-forest.js`
 //! and `theme-neutral.js`, mermaid 11.15.0) for the variables the flowchart,
-//! sequence, gantt and venn diagrams read, and those they are computed from.
+//! sequence, gantt and venn diagrams and Wardley maps read, and those they are
+//! computed from.
 //!
 //! The classes are written here as tables of assignments, one per line of
 //! mermaid's source and in its order: the constructor's, then those of
@@ -532,6 +533,23 @@ static NEUTRAL: ThemeClass = ThemeClass {
     ],
 };
 
+/// The `wardley` object, which every theme's `updateColors()` fills in the same
+/// way, but for the dark one's fills and evolution colour.
+const WARDLEY: [Assign; 12] = [
+    ("backgroundColor", Var("background")),
+    ("axisColor", Var("lineColor")),
+    ("axisTextColor", Var("primaryTextColor")),
+    ("gridColor", Var("gridColor")),
+    ("componentFill", Var("background")),
+    ("componentStroke", Var("lineColor")),
+    ("componentLabelColor", Var("primaryTextColor")),
+    ("linkStroke", Var("lineColor")),
+    ("evolutionStroke", Var("wardleyEvolutionColor")),
+    ("annotationStroke", Var("lineColor")),
+    ("annotationTextColor", Var("primaryTextColor")),
+    ("annotationFill", Var("background")),
+];
+
 /// Whether JavaScript would take a configuration value as true.
 fn truthy(v: &str) -> bool {
     !matches!(v, "" | "false" | "0" | "null")
@@ -571,8 +589,40 @@ impl ThemeVariables {
                 t.assign(name, *value);
             }
         }
+        t.fill_in_wardley(theme);
+        // Overrides replace the computed `wardley` object where the theme was
+        // computed from them, and are merged into it otherwise.
+        let is_wardley = |name: &str| name.starts_with("wardley.");
+        if named && overrides.iter().any(|(name, _)| is_wardley(name)) {
+            t.vars.retain(|name, _| !is_wardley(name));
+        }
         t.vars.extend(overrides.iter().cloned());
         t
+    }
+
+    /// Compute the variables of the `wardley` object that are not set, as
+    /// `wardley.axisColor`, …
+    fn fill_in_wardley(&mut self, theme: Theme) {
+        let dark = theme == Theme::Dark;
+        let evolution = Lit(if dark { "#ff6b6b" } else { "#dc3545" });
+        if !truthy(self.get("wardleyEvolutionColor")) {
+            self.assign("wardleyEvolutionColor", evolution);
+        }
+        for (name, value) in WARDLEY {
+            let value = match name {
+                "componentFill" | "annotationFill" if dark => Var("mainBkg"),
+                _ => value,
+            };
+            let name = format!("wardley.{name}");
+            if !truthy(self.get(&name)) {
+                self.assign(&name, value);
+            }
+        }
+    }
+
+    /// A variable's value, unless nothing sets it.
+    pub(crate) fn find(&self, name: &str) -> Option<&str> {
+        self.vars.get(name).map(String::as_str)
     }
 
     /// A variable's value, empty when the theme does not set it.

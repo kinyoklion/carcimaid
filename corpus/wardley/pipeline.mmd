@@ -1,0 +1,13 @@
+wardley-beta
+component Database [0.40, 0.60]
+component App [0.8, 0.5]
+pipeline Database {
+  component "File System" [0.25]
+  component "SQL DB" [0.50]
+
+  component "NoSQL" [0.70]
+  component "Cloud DB" [0.85]
+}
+App -> Database
+App -> SQL DB
+evolve Database 0.8

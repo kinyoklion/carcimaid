@@ -1,0 +1,19 @@
+---
+config:
+  theme: neutral
+---
+wardley-beta
+title Tea Shop
+anchor Business [0.95, 0.63]
+component Cup of Tea [0.79, 0.61]
+component Kettle [0.43, 0.35] (buy)
+component Power [0.1, 0.7] (market) (inertia)
+Business -> Cup of Tea
+Cup of Tea +'boil'> Kettle
+Kettle -.-> Power; plug in
+evolve Kettle 0.62
+annotations [0.3, 0.05]
+annotation 1,[0.5, 0.5] "Standardise power"
+note "A note" [0.3, 0.5]
+accelerator Demand [0.7, 0.2]
+deaccelerator Inertia [0.2, 0.2]

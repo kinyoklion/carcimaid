@@ -1,0 +1,18 @@
+wardley-beta
+component P [0.40, 0.60]
+component Q [0.70, 0.40]
+anchor R [0.2, 0.5]
+pipeline P {
+  component a [0.3]
+  component b [0.5]
+}
+pipeline Q {
+  component a [0.2]
+  component b [0.9]
+}
+pipeline R {
+  component z [0.9]
+}
+P -> Q
+b -> a
+Q_b -> P_a
