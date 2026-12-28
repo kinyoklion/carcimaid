@@ -132,9 +132,9 @@ any count inside matches.
 
 ## Status
 
-Early but real: all 27 diagram types render.
+Early but real: all 28 diagram types render.
 
-- **Corpus**: ~1,100 diagrams covering all 27 mermaid diagram types, harvested
+- **Corpus**: ~1,100 diagrams covering all 28 mermaid diagram types, harvested
   from mermaid 11.15.0's own cypress specs and demos (MIT, per-file provenance
   in each `corpus/<type>/mermaid/SOURCES.tsv`), plus a few hand-written seeds.
 - **Flowchart** (most mature): parser covers directions, the v11 shape catalog
@@ -256,6 +256,14 @@ Early but real: all 27 diagram types render.
   map the oracle renders matches it. As in mermaid, the map has no stylesheet
   (its text is in the viewer's default font) and a diagram's own
   `config.wardley-beta` is ignored.
+- **Event modeling**: `eventmodeling` with time and reset frames (`tf`, `rf`
+  and their long forms), all entity types, inline data and `data` blocks,
+  explicit (`->>`) and inferred relations, namespaces, and the `padding` and
+  `useMaxWidth` options, in all five themes with the `em…` `themeVariables`.
+  Every event model in the corpus that the oracle renders matches it, but for
+  one with a long label in a serif font, whose bold face we do not have. As in
+  mermaid, `entity`, `note` and `gwt` statements are read but not drawn, and
+  each frame with a namespace gets a swimlane of its own.
 - **Mindmap**: `mindmap` with nesting by indentation, all seven node shapes
   (default, `[square]`, `(rounded)`, `((circle))`, `)cloud(`, `))bang((` and
   `{{hexagon}}`), quoted and markdown labels wrapped at `maxNodeWidth`,

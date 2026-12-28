@@ -346,8 +346,19 @@ pub(crate) fn sanitize(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut open: Vec<String> = Vec::new();
     let mut rest = s;
+    // DOMPurify puts the blanks at the start back, but the HTML parser drops any
+    // after them until there is something to show.
+    let text_at = |out: &str, first: bool, text: &str| -> usize {
+        if first || !out.trim().is_empty() {
+            return 0;
+        }
+        text.len() - text.trim_start_matches([' ', '\t', '\n', '\r']).len()
+    };
+    let mut first = true;
     while let Some(at) = rest.find('<') {
-        push_text(&mut out, &rest[..at]);
+        let from = text_at(&out, first, &rest[..at]);
+        push_text(&mut out, &rest[from..at]);
+        first = false;
         rest = &rest[at..];
         if rest.starts_with("<!") || rest.starts_with("<?") {
             // A comment.
@@ -396,7 +407,8 @@ pub(crate) fn sanitize(s: &str) -> String {
             }
         }
     }
-    push_text(&mut out, rest);
+    let from = text_at(&out, first, rest);
+    push_text(&mut out, &rest[from..]);
     for o in open.iter().rev() {
         out.push_str(&format!("</{o}>"));
     }

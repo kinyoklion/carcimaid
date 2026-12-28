@@ -82,6 +82,7 @@ pub fn to_svg(w: &LaidOutWardley, background: &Background) -> String {
         &SvgHead {
             role: "wardley-beta",
             view_x: 0.0,
+            view_y: 0.0,
             width: w.width,
             height: w.height,
             use_max_width: true,

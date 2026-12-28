@@ -5,8 +5,8 @@
 //! more than one colour. This is a port of the five classic theme classes
 //! (`theme-base.js`, `theme-default.js`, `theme-dark.js`, `theme-forest.js`
 //! and `theme-neutral.js`, mermaid 11.15.0) for the variables the flowchart,
-//! sequence, gantt and venn diagrams and Wardley maps read, and those they are
-//! computed from.
+//! sequence, gantt and venn diagrams, Wardley maps and event models read, and
+//! those they are computed from.
 //!
 //! The classes are written here as tables of assignments, one per line of
 //! mermaid's source and in its order: the constructor's, then those of
@@ -550,6 +550,21 @@ const WARDLEY: [Assign; 12] = [
     ("annotationFill", Var("background")),
 ];
 
+/// The colours of an event model's boxes: in the dark theme they are the second
+/// value, lightened by the number after it.
+const EVENT_MODELING: [(&str, &str, &str, f64); 10] = [
+    ("emUiFill", "white", "#2d2d2d", 0.0),
+    ("emUiStroke", "#dbdada", "#555", 0.0),
+    ("emProcessorFill", "#edb3f6", "#5a3d5c", 10.0),
+    ("emProcessorStroke", "#b88cbf", "#8a6d8c", 0.0),
+    ("emReadModelFill", "#d3f1a2", "#3d5a2d", 10.0),
+    ("emReadModelStroke", "#a3b732", "#6d8c5c", 0.0),
+    ("emCommandFill", "#bcd6fe", "#2d3d5a", 10.0),
+    ("emCommandStroke", "#679ac3", "#5c6d8c", 0.0),
+    ("emEventFill", "#ffb778", "#5a452d", 10.0),
+    ("emEventStroke", "#c19a0f", "#8c755c", 0.0),
+];
+
 /// Whether JavaScript would take a configuration value as true.
 fn truthy(v: &str) -> bool {
     !matches!(v, "" | "false" | "0" | "null")
@@ -581,15 +596,15 @@ impl ThemeVariables {
         for (name, value) in class.init {
             t.assign(name, *value);
         }
+        if theme == Theme::Default {
+            // This one's constructor ends with an `updateColors()` of its own,
+            // so what that only fills in is there before the overrides are.
+            t.update_colors(theme, class);
+        }
         if named {
             t.vars.extend(overrides.iter().cloned());
         }
-        for (name, value) in class.update {
-            if !(class.keep_set && truthy(t.get(name))) {
-                t.assign(name, *value);
-            }
-        }
-        t.fill_in_wardley(theme);
+        t.update_colors(theme, class);
         // Overrides replace the computed `wardley` object where the theme was
         // computed from them, and are merged into it otherwise.
         let is_wardley = |name: &str| name.starts_with("wardley.");
@@ -598,6 +613,16 @@ impl ThemeVariables {
         }
         t.vars.extend(overrides.iter().cloned());
         t
+    }
+
+    fn update_colors(&mut self, theme: Theme, class: &ThemeClass) {
+        for (name, value) in class.update {
+            if !(class.keep_set && truthy(self.get(name))) {
+                self.assign(name, *value);
+            }
+        }
+        self.fill_in_wardley(theme);
+        self.fill_in_event_modeling(theme);
     }
 
     /// Compute the variables of the `wardley` object that are not set, as
@@ -616,6 +641,41 @@ impl ThemeVariables {
             let name = format!("wardley.{name}");
             if !truthy(self.get(&name)) {
                 self.assign(&name, value);
+            }
+        }
+    }
+
+    /// Compute the `em…` variables that are not set, which every theme's
+    /// `updateColors()` fills in the same way but for the dark one.
+    fn fill_in_event_modeling(&mut self, theme: Theme) {
+        let dark = theme == Theme::Dark;
+        for (name, light, dark_value, lighter) in EVENT_MODELING {
+            if truthy(self.get(name)) {
+                continue;
+            }
+            let value = match (dark, lighter) {
+                (true, 0.0) => dark_value.to_string(),
+                (true, by) => lighten(dark_value, by),
+                (false, _) => light.to_string(),
+            };
+            self.vars.insert(name.to_string(), value);
+        }
+        for (name, light, lighter) in [
+            ("emSwimlaneBackgroundOdd", "rgb(250,250,250)", 5.0),
+            ("emSwimlaneBackgroundStroke", "rgb(240,240,240)", 12.0),
+        ] {
+            if !truthy(self.get(name)) {
+                let value = if dark {
+                    Lighten("background", lighter)
+                } else {
+                    Lit(light)
+                };
+                self.assign(name, value);
+            }
+        }
+        for name in ["emArrowhead", "emRelationStroke"] {
+            if !truthy(self.get(name)) {
+                self.assign(name, Var("lineColor"));
             }
         }
     }

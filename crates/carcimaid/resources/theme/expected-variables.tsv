@@ -21,6 +21,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	rgba(232,232,232, 0.8)
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -79,6 +93,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	rgba(232,232,232, 0.8)
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -137,6 +165,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	rgba(232,232,232, 0.8)
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -195,6 +237,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	rgba(232,232,232, 0.8)
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -253,6 +309,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	rgba(232,232,232, 0.8)
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -311,6 +381,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))
 edgeLabelBackground	#123456
+emArrowhead	#333333
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#333333
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -368,6 +452,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(-79.4117647059, 100%, 93.3333333333%)
+emArrowhead	#0b0b0b
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0b0b0b
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
 errorTextColor	rgb(8.5000000002, 5.7500000001, 0)
 excludeBkgColor	#eeeeee
@@ -426,6 +524,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(-120, 100%, 90%)
+emArrowhead	#0055aa
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0055aa
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsl(180, 100%, 95%)
 errorTextColor	rgb(25.5, 0, 0)
 excludeBkgColor	#eeeeee
@@ -484,6 +596,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(90, 50%, 0%)
+emArrowhead	#dddddd
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#dddddd
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsl(30, 50%, 31.6666666667%)
 errorTextColor	rgb(133.8749999999, 174.2499999999, 214.625)
 excludeBkgColor	#eeeeee
@@ -542,6 +668,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(21.8181818182, 7.3825503356%, 0%)
+emArrowhead	#e2dfde
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#e2dfde
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsl(20, 6%, 15%)
 errorTextColor	rgb(214.455, 217.515, 219.045)
 excludeBkgColor	#eeeeee
@@ -601,6 +741,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	#80ff0080
+emArrowhead	#0b0b0b
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0b0b0b
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsla(306.3157894737, 90.4761904762%, 46.1764705882%, 0.5)
 errorTextColor	rgba(30.7142857144, 243.7857142857, 53.1428571431, 0.5)
 excludeBkgColor	#eeeeee
@@ -660,6 +814,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(-79.4117647059, 100%, 93.3333333333%)
+emArrowhead	#0b0b0b
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0b0b0b
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	hsl(220.5882352941, 100%, 98.3333333333%)
 errorTextColor	rgb(8.5000000002, 5.7500000001, 0)
 excludeBkgColor	#eeeeee
@@ -719,6 +887,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+emArrowhead	lightgrey
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	lightgrey
+emSwimlaneBackgroundOdd	hsl(0, 0%, 25%)
+emSwimlaneBackgroundStroke	hsl(0, 0%, 32%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -777,6 +959,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+emArrowhead	lightgrey
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	lightgrey
+emSwimlaneBackgroundOdd	hsl(0, 0%, 25%)
+emSwimlaneBackgroundStroke	hsl(0, 0%, 32%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -835,6 +1031,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+emArrowhead	lightgrey
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	lightgrey
+emSwimlaneBackgroundOdd	hsl(0, 0%, 18.3333333333%)
+emSwimlaneBackgroundStroke	hsl(0, 0%, 25.3333333333%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -893,6 +1103,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+emArrowhead	lightgrey
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	lightgrey
+emSwimlaneBackgroundOdd	hsl(195, 6.4516129032%, 17.1568627451%)
+emSwimlaneBackgroundStroke	hsl(195, 6.4516129032%, 24.1568627451%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -951,6 +1175,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(0, 0%, 34.4117647059%)
+emArrowhead	lightgrey
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	lightgrey
+emSwimlaneBackgroundOdd	hsl(0, 0%, 25%)
+emSwimlaneBackgroundStroke	hsl(0, 0%, 32%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -1009,6 +1247,20 @@ doneTaskBkgColor	#00ff88
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	hsl(210, 65.3846153846%, 45.3921568627%)
+emArrowhead	#00ff88
+emCommandFill	hsl(218.6666666667, 33.3333333333%, 36.4705882353%)
+emCommandStroke	#5c6d8c
+emEventFill	hsl(32, 33.3333333333%, 36.4705882353%)
+emEventStroke	#8c755c
+emProcessorFill	hsl(296.1290322581, 20.2614379085%, 40%)
+emProcessorStroke	#8a6d8c
+emReadModelFill	hsl(98.6666666667, 33.3333333333%, 36.4705882353%)
+emReadModelStroke	#6d8c5c
+emRelationStroke	#00ff88
+emSwimlaneBackgroundOdd	hsl(0, 0%, 25%)
+emSwimlaneBackgroundStroke	hsl(0, 0%, 32%)
+emUiFill	#2d2d2d
+emUiStroke	#555
 errorBkgColor	#a44141
 errorTextColor	#ddd
 excludeBkgColor	hsl(52.9411764706, 28.813559322%, 48.431372549%)
@@ -1067,6 +1319,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#000000
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#000000
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1125,6 +1391,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#0055aa
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0055aa
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1183,6 +1463,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#000000
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#000000
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1241,6 +1535,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#000000
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#000000
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1299,6 +1607,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#000000
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#000000
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1357,6 +1679,20 @@ doneTaskBkgColor	lightgrey
 doneTaskBorderColor	grey
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))
 edgeLabelBackground	#e8e8e8
+emArrowhead	#000000
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#000000
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1415,6 +1751,20 @@ doneTaskBkgColor	#bbb
 doneTaskBorderColor	#666
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#666
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#666
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1473,6 +1823,20 @@ doneTaskBkgColor	#bbb
 doneTaskBorderColor	#0055aa
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#0055aa
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#0055aa
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1531,6 +1895,20 @@ doneTaskBkgColor	#bbb
 doneTaskBorderColor	#666
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#666
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#666
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1589,6 +1967,20 @@ doneTaskBkgColor	#bbb
 doneTaskBorderColor	#666
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#666
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#666
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1647,6 +2039,20 @@ doneTaskBkgColor	#bbb
 doneTaskBorderColor	#666
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#666
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#666
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee
@@ -1705,6 +2111,20 @@ doneTaskBkgColor	#0a0
 doneTaskBorderColor	#666
 dropShadow	drop-shadow( 1px 2px 2px rgba(185,185,185,1))
 edgeLabelBackground	white
+emArrowhead	#666
+emCommandFill	#bcd6fe
+emCommandStroke	#679ac3
+emEventFill	#ffb778
+emEventStroke	#c19a0f
+emProcessorFill	#edb3f6
+emProcessorStroke	#b88cbf
+emReadModelFill	#d3f1a2
+emReadModelStroke	#a3b732
+emRelationStroke	#666
+emSwimlaneBackgroundOdd	rgb(250,250,250)
+emSwimlaneBackgroundStroke	rgb(240,240,240)
+emUiFill	white
+emUiStroke	#dbdada
 errorBkgColor	#552222
 errorTextColor	#552222
 excludeBkgColor	#eeeeee

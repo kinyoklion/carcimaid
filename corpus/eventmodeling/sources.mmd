@@ -1,0 +1,8 @@
+eventmodeling
+
+tf 01 ui A
+tf 02 cmd B ->> 01
+tf 03 evt C ->> 02
+tf 04 evt D ->> 02 ->> 02
+tf 05 rmo E ->> 04 ->> 03
+tf 06 ui F ->> 05

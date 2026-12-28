@@ -27,6 +27,7 @@ pub mod class;
 pub mod cose;
 pub mod elk;
 pub mod er;
+pub mod eventmodeling;
 pub mod fcose;
 pub mod gantt;
 pub mod git;
@@ -82,6 +83,7 @@ pub enum LaidOut {
     Ishikawa(Box<ishikawa::LaidOutIshikawa>),
     TreeView(Box<treeview::LaidOutTreeView>),
     Wardley(Box<wardley::LaidOutWardley>),
+    EventModel(Box<eventmodeling::LaidOutEventModel>),
     Zenuml(Box<zenuml::LaidOutZenuml>),
 }
 
@@ -302,6 +304,7 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
         Diagram::Ishikawa(i) => Ok(LaidOut::Ishikawa(Box::new(ishikawa::layout(i)))),
         Diagram::TreeView(t) => Ok(LaidOut::TreeView(Box::new(treeview::layout(t)))),
         Diagram::Wardley(w) => Ok(LaidOut::Wardley(Box::new(wardley::layout(w)))),
+        Diagram::EventModel(e) => Ok(LaidOut::EventModel(Box::new(eventmodeling::layout(e)))),
         Diagram::Zenuml(z) => Ok(LaidOut::Zenuml(Box::new(zenuml::layout(z)))),
     }
 }

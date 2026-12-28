@@ -66,8 +66,9 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     converter, with the bookkeeping of the tree view's `db.ts`), Wardley maps
     (`packages/parser/src/language/wardley/wardley.langium` and its value
     converter, with the bookkeeping of `wardleyParser.ts` and
-    `wardleyBuilder.ts`), and architecture
-    diagrams
+    `wardleyBuilder.ts`), event models
+    (`packages/parser/src/language/eventmodeling/event-modeling.langium`), and
+    architecture diagrams
     (`packages/parser/src/language/architecture/*.langium` and its value
     converter, with the bookkeeping of `architectureDb.ts`).
   - **SVG structure reference / ported layout**: our renderer targets the DOM
@@ -140,9 +141,12 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     `renderer.ts` and `styles.ts`. The Wardley map layout and renderer
     (`crates/carcimaid/src/layout/wardley.rs`,
     `crates/carcimaid/src/render/wardley.rs`) are a port of
-    `wardleyRenderer.ts`.
+    `wardleyRenderer.ts`. The event modeling layout and renderer
+    (`crates/carcimaid/src/layout/eventmodeling.rs`,
+    `crates/carcimaid/src/render/eventmodeling.rs`) are a port of
+    `eventmodeling/db.ts` and its `renderer.ts`.
     The theme variables of flowcharts, sequence diagrams, gantt charts,
-    venn diagrams and Wardley maps (`crates/carcimaid/src/theme.rs`) are a
+    venn diagrams, Wardley maps and event models (`crates/carcimaid/src/theme.rs`) are a
     port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
     `theme-helpers.js`), tested against the values they compute
     (`crates/carcimaid/resources/theme/expected-variables.tsv`).

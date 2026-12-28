@@ -1,0 +1,23 @@
+eventmodeling
+
+tf 01 ui A [[One]]
+tf 02 cmd B [[Two]]
+tf 03 evt C [[Three]]
+tf 04 cmd D [[Missing]]
+tf 05 evt E [[Missing]] { inline }
+tf 06 cmd F [[One]] { ignored }
+
+data One {
+  a: 1
+}
+data Two `jsobj` {
+  {
+    b: { c: 2 }
+  }
+}
+data Three
+{
+}
+data One {
+  second: true
+}

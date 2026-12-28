@@ -445,6 +445,21 @@ pub fn measure_width_bold(text: &str, font_size: f64) -> f64 {
     measure(bold_face(), text, font_size, false)
 }
 
+/// The size of a line of bold text as `utils.calculateTextDimensions` takes it:
+/// rounded to whole pixels. Unlike the regular face's (see
+/// [`measure_width_hinted`]), the bold face's advances stay fractional there.
+pub(crate) fn bold_line_size(text: &str, font_size: f64) -> (f64, f64) {
+    let (lo, hi, _) = extent(bold_face(), text, font_size, false);
+    let (ascent, descent) = ascent_descent(font_size);
+    // Ink has to pass the descent to count, but for `|`, which hinting makes
+    // longer.
+    let below = overflow(bold_face(), text, font_size, 0.0, 0.0);
+    let below = below.max(f64::from(u8::from(text.contains('|'))));
+    // The browser's width is in 1/64ths of a pixel, rounded up.
+    let width = ((hi - lo) * 64.0).ceil() / 64.0;
+    (width.round(), ascent + descent + below)
+}
+
 /// Like [`measure_width`], but with each advance and kern value rounded to a
 /// whole pixel first.
 ///
@@ -1166,6 +1181,19 @@ mod decode_tests {
             super::decode_html_entities("&lt;&lt;interface&gt;&gt; &#35;&#x41; &bogus; a&b"),
             "<<interface>> #A &bogus; a&b"
         );
+    }
+
+    #[test]
+    fn bold_lines_measure_like_the_oracle() {
+        for (text, size) in [
+            ("<b>E0</b>", (104.0, 19.0)),
+            ("<b>CartUI</b>", (139.0, 19.0)),
+            ("n_n", (31.0, 19.0)),
+            ("n|n", (29.0, 20.0)),
+            ("", (0.0, 19.0)),
+        ] {
+            assert_eq!(super::bold_line_size(text, 16.0), size, "{text}");
+        }
     }
 
     #[test]
