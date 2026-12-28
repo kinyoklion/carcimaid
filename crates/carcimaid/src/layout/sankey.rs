@@ -9,8 +9,9 @@
 //! to the last bit. The viewBox is the drawing's `getBBox()`, which mermaid
 //! reads back without padding.
 
-use crate::ir::{Sankey, SankeyAlign, Theme};
+use crate::ir::{Sankey, SankeyAlign};
 use crate::layout::xychart::js_num;
+use crate::theme::ThemeVariables;
 use crate::{Error, Result};
 
 /// The label font size (`font-size="14"` on the labels group).
@@ -25,7 +26,7 @@ const TABLEAU10: [&str; 10] = [
 /// A laid-out sankey diagram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutSankey {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub use_max_width: bool,
     /// `labelStyle: outlined`: each label is drawn twice, a background
     /// outline and the text.
@@ -740,7 +741,7 @@ pub fn layout(d: &Sankey) -> Result<LaidOutSankey> {
     let (vx, vy, vw, vh) = bbox.0.unwrap_or_default();
 
     Ok(LaidOutSankey {
-        theme: d.theme,
+        theme_vars: ThemeVariables::new(&d.theming),
         use_max_width: c.use_max_width,
         outlined_labels: c.outlined_labels,
         show_values: c.show_values,

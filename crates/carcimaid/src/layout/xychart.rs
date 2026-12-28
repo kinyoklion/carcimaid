@@ -12,8 +12,9 @@
 //! `scaleBand`, and line plots use d3's `line()` path formatting (coordinates
 //! rounded to three decimals).
 
-use crate::ir::{Theme, XyAxisConfig, XyAxisData, XyChart, XyChartConfig, XyX};
+use crate::ir::{XyAxisConfig, XyAxisData, XyChart, XyChartConfig, XyX};
 use crate::text::{ascent_descent, measure_width};
+use crate::theme::ThemeVariables;
 
 /// `BAR_WIDTH_TO_TICK_WIDTH_RATIO`
 const BAR_WIDTH_TO_TICK_WIDTH_RATIO: f64 = 0.7;
@@ -28,7 +29,7 @@ pub(crate) const PAGE_WIDTH: f64 = 784.0;
 /// A laid-out xychart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutXyChart {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub width: f64,
     pub height: f64,
     pub background: String,
@@ -122,54 +123,29 @@ struct ThemeConfig {
     palette: Vec<String>,
 }
 
-fn theme_config(theme: Theme, overrides: &[(String, String)]) -> ThemeConfig {
-    let (background, text, palette) = match theme {
-        Theme::Default => (
-            "white",
-            "#131300",
-            "#ECECFF,#8493A6,#FFC3A0,#DCDDE1,#B8E994,#D1A36F,#C3CDE6,#FFB6C1,#496078,#F8F3E3",
-        ),
-        Theme::Base => (
-            "#f4f4f4",
-            "#333",
-            "#FFF4DD,#FFD8B1,#FFA07A,#ECEFF1,#D6DBDF,#C3E0A8,#FFB6A4,#FFD74D,#738FA7,#FFFFF0",
-        ),
-        Theme::Forest => (
-            "white",
-            "#321b67",
-            "#CDE498,#FF6B6B,#A0D2DB,#D7BDE2,#F0F0F0,#FFC3A0,#7FD8BE,#FF9A8B,#FAF3E0,#FFF176",
-        ),
-        Theme::Dark => (
-            "#333",
-            "#e0dfdf",
-            "#3498db,#2ecc71,#e74c3c,#f1c40f,#bdc3c7,#ffffff,#34495e,#9b59b6,#1abc9c,#e67e22",
-        ),
-        Theme::Neutral => (
-            "#ffffff",
-            "#111111",
-            "#EEE,#6BB8E4,#8ACB88,#C7ACD6,#E8DCC2,#FFB2A8,#FFF380,#7E8D91,#FFD8B1,#FAF3E0",
-        ),
-    };
-    let get = |key: &str, default: &str| {
-        overrides
-            .iter()
-            .rev()
-            .find(|(k, _)| k == key)
-            .map_or_else(|| default.to_string(), |(_, v)| v.clone())
+fn theme_config(vars: &ThemeVariables) -> ThemeConfig {
+    // An override of any of these replaces those of the theme, and leaves the
+    // others to the default theme.
+    let default = ThemeVariables::new(&Default::default());
+    let get = |name: &str| {
+        let name = format!("xyChart.{name}");
+        vars.find(&name)
+            .unwrap_or_else(|| default.get(&name))
+            .to_string()
     };
     ThemeConfig {
-        background: get("backgroundColor", background),
-        title: get("titleColor", text),
-        data_label: get("dataLabelColor", text),
-        x_title: get("xAxisTitleColor", text),
-        x_label: get("xAxisLabelColor", text),
-        x_tick: get("xAxisTickColor", text),
-        x_line: get("xAxisLineColor", text),
-        y_title: get("yAxisTitleColor", text),
-        y_label: get("yAxisLabelColor", text),
-        y_tick: get("yAxisTickColor", text),
-        y_line: get("yAxisLineColor", text),
-        palette: get("plotColorPalette", palette)
+        background: get("backgroundColor"),
+        title: get("titleColor"),
+        data_label: get("dataLabelColor"),
+        x_title: get("xAxisTitleColor"),
+        x_label: get("xAxisLabelColor"),
+        x_tick: get("xAxisTickColor"),
+        x_line: get("xAxisLineColor"),
+        y_title: get("yAxisTitleColor"),
+        y_label: get("yAxisLabelColor"),
+        y_tick: get("yAxisTickColor"),
+        y_line: get("yAxisLineColor"),
+        palette: get("plotColorPalette")
             .split(',')
             .map(|c| c.trim().to_string())
             .collect(),
@@ -888,7 +864,8 @@ impl TickValue {
 /// Lay out an xychart.
 pub fn layout(chart: &XyChart) -> LaidOutXyChart {
     let cfg = &chart.config;
-    let theme = theme_config(chart.theme, &chart.theme_overrides);
+    let theme_vars = ThemeVariables::new(&chart.theming);
+    let theme = theme_config(&theme_vars);
     let scale = if cfg.width > PAGE_WIDTH {
         PAGE_WIDTH / cfg.width
     } else {
@@ -1042,7 +1019,7 @@ pub fn layout(chart: &XyChart) -> LaidOutXyChart {
     shapes.extend(y_axis.drawables());
 
     LaidOutXyChart {
-        theme: chart.theme,
+        theme_vars,
         width: cfg.width,
         height: cfg.height,
         background: theme.background,

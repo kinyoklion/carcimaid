@@ -9,6 +9,8 @@
 //! objects (quoted or bare keys, either quote style) are enough for mermaid
 //! configuration.
 
+use crate::ir::{Look, Theme, Theming};
+
 /// The configuration entries of `source`, as `(dotted path, scalar)` pairs:
 /// frontmatter `config:` entries first (without the `config.` prefix), then
 /// init-directive entries, so a later entry for the same path wins.
@@ -49,24 +51,76 @@ pub(crate) fn get<'a>(entries: &'a [(String, String)], path: &str) -> Option<&'a
         .map(|(_, v)| v.as_str())
 }
 
+/// What the configuration says about a diagram's appearance.
+pub(crate) fn theming(entries: &[(String, String)]) -> Theming {
+    let theme = get(entries, "theme").and_then(Theme::from_name);
+    Theming {
+        theme: theme.unwrap_or_default(),
+        explicit: theme.is_some(),
+        variables: theme_variables(entries),
+        look: match get(entries, "look") {
+            Some("handDrawn") => Look::HandDrawn,
+            Some("neo") => Look::Neo,
+            _ => Look::Classic,
+        },
+        css: get(entries, "themeCSS")
+            .filter(|v| is_safe(v))
+            .map(str::to_string),
+    }
+}
+
+/// Whether mermaid's `sanitize` keeps a value.
+fn is_safe(v: &str) -> bool {
+    !v.contains(['<', '>']) && !v.contains("url(data:")
+}
+
 /// The `themeVariables` entries, as mermaid's `sanitizeDirective` leaves
 /// them: a value with a character outside a small set (a `-`, say) becomes
 /// empty, one with `<` or `>` and a name mermaid does not know are dropped. A
 /// top-level `fontFamily` stands in for a missing `themeVariables.fontFamily`,
 /// and is also given as `rootFontFamily`, for the stylesheet's `:root`.
-pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, String)> {
-    // Variables the theme classes use that are missing from mermaid's default
-    // configuration, which is where it takes the names it accepts from.
-    const UNKNOWN: [&str; 8] = [
-        "nodeTextColor",
-        "mainContrastColor",
-        "darkTextColor",
+fn theme_variables(entries: &[(String, String)]) -> Vec<(String, String)> {
+    // Variables the theme classes and stylesheets use that are missing from
+    // mermaid's default configuration, which is where it takes the names it
+    // accepts from.
+    const UNKNOWN: [&str; 37] = [
+        "actor0",
+        "actor1",
+        "actor2",
+        "actor3",
+        "actor4",
+        "actor5",
+        "blockFillColor",
+        "blockStrokeColor",
+        "blockStrokeWidth",
+        "branchLabelColor",
+        "byteFontSize",
+        "commitLineColor",
         "contrast",
-        "text",
-        "done",
         "critical",
-        // Ours (see above).
-        "rootFontFamily",
+        "darkTextColor",
+        "done",
+        "endByteColor",
+        "erEdgeLabelBackground",
+        "faceColor",
+        "filterColor",
+        "gitDarkMode",
+        "leafFillColor",
+        "leafStrokeColor",
+        "leafStrokeWidth",
+        "mainContrastColor",
+        "nodeShadow",
+        "nodeTextColor",
+        "requirementEdgeLabelBackground",
+        "rootLabelColor",
+        "sectionFillColor",
+        "sectionStrokeColor",
+        "sectionStrokeWidth",
+        "startByteColor",
+        "stateBorder",
+        "stateEdgeLabelBackground",
+        "text",
+        "valueColor",
     ];
     let clean = |v: &str| {
         let allowed = |c: char| c.is_ascii_alphanumeric() || " \"#%(),.;".contains(c);
@@ -81,15 +135,30 @@ pub(crate) fn theme_variables(entries: &[(String, String)]) -> Vec<(String, Stri
         let Some(name) = k.strip_prefix("themeVariables.") else {
             continue;
         };
-        if name.contains('.') || UNKNOWN.contains(&name) || v.contains(['<', '>']) {
+        // `rootFontFamily` is ours (see above).
+        let known = |n: &str| !UNKNOWN.contains(&n) && n != "rootFontFamily";
+        if !name.split('.').all(known) || !is_safe(v) {
             continue;
         }
+        // Only the variables themselves are checked, not those in objects.
+        let value = if name.contains('.') {
+            v.trim().to_string()
+        } else {
+            clean(v)
+        };
+        // A number, as JavaScript prints it.
+        let value = match value.parse::<f64>() {
+            Ok(n) if value.starts_with(|c: char| c.is_ascii_digit() || c == '.') => {
+                crate::layout::xychart::js_num(n)
+            }
+            _ => value,
+        };
         out.retain(|(n, _)| n != name);
-        out.push((name.to_string(), clean(v)));
+        out.push((name.to_string(), value));
     }
     // mermaid fills this one in after its checks, so here a `-` is fine.
-    let font =
-        get(entries, "fontFamily").filter(|v| !v.is_empty() && !v.contains(['<', '>', '{', '}']));
+    let font = get(entries, "fontFamily")
+        .filter(|v| !v.is_empty() && is_safe(v) && !v.contains(['{', '}']));
     if let Some(font) = font {
         if !out.iter().any(|(n, v)| n == "fontFamily" && !v.is_empty()) {
             out.retain(|(n, _)| n != "fontFamily");
@@ -137,6 +206,22 @@ fn frontmatter_entries(source: &str) -> Vec<(String, String)> {
         if value.is_empty() {
             stack.push((indent, key));
             continue;
+        }
+        if let Some(style) = value.strip_prefix(['|', '>']) {
+            if style.chars().all(|c| matches!(c, '-' | '+' | '1'..='9')) {
+                // A block scalar: the lines indented further.
+                let mut text = String::new();
+                let inside =
+                    |l: &&str| l.trim().is_empty() || l.len() - l.trim_start().len() > indent;
+                while let Some(l) = lines.next_if(inside) {
+                    text.push_str(l.trim());
+                    text.push(if value.starts_with('|') { '\n' } else { ' ' });
+                }
+                if let Some(p) = path.strip_prefix("config.") {
+                    out.push((p.to_string(), text.trim_end().to_string()));
+                }
+                continue;
+            }
         }
         if value.starts_with('{') {
             // A flow mapping (`themeVariables: {primaryColor: "#fff"}`), which
@@ -446,10 +531,15 @@ mod tests {
             e("themeVariables.lineColor", "red</style>"),
             e("themeVariables.contrast", "red"),
             e("themeVariables.xyChart.titleColor", "red"),
+            e("themeVariables.packet.startByteColor", "red"),
         ]);
         assert_eq!(
             vars,
-            [e("primaryColor", "rgb(1, 2, 3)"), e("fontFamily", "")]
+            [
+                e("primaryColor", "rgb(1, 2, 3)"),
+                e("fontFamily", ""),
+                e("xyChart.titleColor", "red"),
+            ]
         );
         assert_eq!(
             theme_variables(&[e("fontFamily", "Open Sans, sans-serif")]),
@@ -458,5 +548,24 @@ mod tests {
                 e("rootFontFamily", "Open Sans, sans-serif")
             ]
         );
+    }
+
+    #[test]
+    fn reads_the_appearance() {
+        let t = theming(&entries(
+            "---\nconfig:\n  theme: redux-dark\n  look: neo\n  themeCSS: |\n    .a { fill: red }\n    .b { fill: blue }\n---\nx",
+        ));
+        assert_eq!(
+            (t.theme, t.explicit, t.look),
+            (Theme::ReduxDark, true, Look::Neo)
+        );
+        assert_eq!(
+            t.css.as_deref(),
+            Some(".a { fill: red }\n.b { fill: blue }")
+        );
+        let t = theming(&entries(
+            "---\nconfig:\n  theme: nope\n  themeCSS: 'a > b {}'\n---\nx",
+        ));
+        assert_eq!(t, Theming::default());
     }
 }

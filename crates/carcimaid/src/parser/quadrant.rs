@@ -9,7 +9,7 @@
 //! newline, a `;` or the end of the input.
 
 use super::config;
-use crate::ir::{QuadrantChart, QuadrantConfig, QuadrantPoint, QuadrantStyles, Theme};
+use crate::ir::{QuadrantChart, QuadrantConfig, QuadrantPoint, QuadrantStyles};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -571,16 +571,6 @@ pub fn parse(original: &str, source: &str) -> Result<QuadrantChart> {
 
     let entries = config::entries(original);
     q.config = read_config(&entries);
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    q.theme_explicit = theme.is_some();
-    q.theme = theme.unwrap_or(Theme::Default);
-    for (k, v) in &entries {
-        if let Some(key) = k.strip_prefix("themeVariables.") {
-            if key.starts_with("quadrant") {
-                q.theme_overrides.push((key.to_string(), v.clone()));
-            }
-        }
-    }
     Ok(q)
 }
 

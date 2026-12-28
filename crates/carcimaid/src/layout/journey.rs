@@ -7,8 +7,9 @@
 //! Widths are what Chromium's `getBoundingClientRect()` reports for the
 //! 16px legend text.
 
-use crate::ir::{Journey, JourneyConfig, Theme};
-use crate::text;
+use crate::ir::{Journey, JourneyConfig};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 
 /// `journey.actorColours`' default.
 const ACTOR_COLOURS: [&str; 6] = [
@@ -70,7 +71,7 @@ pub enum JourneyItem {
 /// A laid-out user journey.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutJourney {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     pub config: JourneyConfig,
@@ -89,8 +90,8 @@ pub struct LaidOutJourney {
     pub start_x: f64,
 }
 
-/// The `getBoundingClientRect()` width of 16px legend text.
-fn width(s: &str) -> f64 {
+/// The `getBoundingClientRect()` width of legend text.
+fn width(s: &str, font: Font) -> f64 {
     // SVG text drops leading and trailing white space and collapses runs.
     let mut shown = String::with_capacity(s.len());
     for w in s.split([' ', '\t', '\n', '\r']).filter(|w| !w.is_empty()) {
@@ -102,11 +103,12 @@ fn width(s: &str) -> f64 {
     if shown.is_empty() {
         return 0.0;
     }
-    text::measure_width(&shown, 16.0)
+    font.width(&shown)
 }
 
 /// `drawActorLegend`'s wrapping of a name at `max`.
-fn wrap(person: &str, max: f64) -> Vec<String> {
+fn wrap(person: &str, max: f64, font: Font) -> Vec<String> {
+    let width = |s: &str| width(s, font);
     if width(person) <= max {
         return vec![person.to_string()];
     }
@@ -187,6 +189,8 @@ fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 /// Lay out a user journey.
 pub fn layout(j: &Journey) -> LaidOutJourney {
     let conf = &j.config;
+    let theme_vars = ThemeVariables::new(&j.theming);
+    let font = theme_vars.font();
 
     // `getActors`: everyone named, once, sorted.
     let mut names: Vec<&str> = j
@@ -202,11 +206,11 @@ pub fn layout(j: &Journey) -> LaidOutJourney {
     let mut max_width = 0f64;
     let mut y = 60.0;
     for (position, name) in names.iter().enumerate() {
-        let lines = wrap(name, conf.max_label_width);
+        let lines = wrap(name, conf.max_label_width, font);
         let mut rows = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             let shown = split_breaks(line).join(" ");
-            let w = width(&shown);
+            let w = width(&shown, font);
             if w > max_width && w > conf.left_margin - w {
                 max_width = w;
             }
@@ -277,7 +281,7 @@ pub fn layout(j: &Journey) -> LaidOutJourney {
     let height = stop_y - start_y + 2.0 * conf.diagram_margin_y;
     let width = left_margin + stop_x + 2.0 * conf.diagram_margin_x;
     LaidOutJourney {
-        theme: j.theme,
+        theme_vars,
         acc_title: j.acc_title.clone(),
         acc_descr: j.acc_descr.clone(),
         config: conf.clone(),
@@ -305,8 +309,8 @@ mod tests {
 
     #[test]
     fn wraps_and_hyphenates() {
-        assert_eq!(wrap("Short", 100.0), ["Short"]);
-        let lines = wrap("Supercalifragilisticexpialidocious", 100.0);
+        assert_eq!(wrap("Short", 100.0, Font::default()), ["Short"]);
+        let lines = wrap("Supercalifragilisticexpialidocious", 100.0, Font::default());
         assert_eq!(lines, ["Supercalifr-", "agilisticexp-", "ialidocious"]);
     }
 }

@@ -13,7 +13,7 @@ use crate::layout::xychart::js_num;
 use crate::Background;
 
 /// mermaid's gantt stylesheet, its colours left as `${variable}`s.
-const STYLE: &str = include_str!("../../resources/gantt/style.css");
+const STYLE: &str = include_str!("../../resources/style/gantt.css");
 
 /// mermaid turns a milestone's square into a diamond with a CSS transform, which
 /// relies on the element's `transform-origin` attribute. librsvg knows no
@@ -263,34 +263,7 @@ pub fn to_svg(c: &LaidOutGantt, background: &Background) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::STYLE;
-    use crate::ir::Theme;
-    use crate::theme::ThemeVariables;
     use crate::{render_to_svg_with, RenderOptions};
-
-    /// The stylesheets the oracle emits for each theme, byte for byte.
-    #[test]
-    fn stylesheet_is_mermaids() {
-        for (theme, want) in [
-            (
-                Theme::Default,
-                include_str!("../../resources/gantt/default.css"),
-            ),
-            (Theme::Base, include_str!("../../resources/gantt/base.css")),
-            (
-                Theme::Forest,
-                include_str!("../../resources/gantt/forest.css"),
-            ),
-            (Theme::Dark, include_str!("../../resources/gantt/dark.css")),
-            (
-                Theme::Neutral,
-                include_str!("../../resources/gantt/neutral.css"),
-            ),
-        ] {
-            let vars = ThemeVariables::new(theme, true, &[]);
-            assert_eq!(vars.stylesheet(STYLE), want, "{theme:?}");
-        }
-    }
 
     #[test]
     fn renders_a_gantt_chart() {

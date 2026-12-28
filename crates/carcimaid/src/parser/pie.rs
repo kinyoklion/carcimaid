@@ -8,7 +8,7 @@
 
 use super::config;
 use super::treemap::{common, Common};
-use crate::ir::{PieChart, PieSection, Theme};
+use crate::ir::{PieChart, PieSection};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -342,16 +342,6 @@ pub fn parse(original: &str, source: &str) -> Result<PieChart> {
     }
     if let Some(v) = pie("useMaxWidth") {
         d.use_max_width = v == "true";
-    }
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    d.theme_explicit = theme.is_some();
-    d.theme = theme.unwrap_or(Theme::Default);
-    for (k, v) in &entries {
-        if let Some(key) = k.strip_prefix("themeVariables.") {
-            if key.starts_with("pie") || key.starts_with("cScale") {
-                d.theme_overrides.push((key.to_string(), v.clone()));
-            }
-        }
     }
     Ok(d)
 }

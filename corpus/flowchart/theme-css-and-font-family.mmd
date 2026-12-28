@@ -1,0 +1,18 @@
+---
+config: {"fontFamily": "Open Sans, sans-serif", "themeCSS": ".node rect { fill: #ffd; } text.actor > tspan { font-weight: bold }"}
+---
+flowchart TB
+    start([Start]) --> check{Is it ready?}
+    check -->|yes| ship[Ship it]
+    check -.->|not yet| wait(Wait a day)
+    wait ==> check
+    subgraph release [Release]
+        ship --> store[(Archive)]
+        ship --> notes[/Notes/]
+        subgraph people
+            tell((Tell)) --o all{{Everyone}}
+        end
+    end
+    notes --> tell
+    classDef hot fill:#fee,stroke:#a00
+    class wait hot

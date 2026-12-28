@@ -9,13 +9,12 @@
 //! words after it (`Cup of Tea`) up to one that does not start with a letter or
 //! a `(`.
 
-use super::config;
 use super::packet::int_len;
 use super::pie::string;
 use super::treemap::{common, Common};
 use crate::ir::{
-    Theme, WardleyAnnotation, WardleyDiagram, WardleyFlow, WardleyLink, WardleyNode,
-    WardleyNodeKind, WardleyPipeline, WardleyPlaced, WardleyStage, WardleyStrategy, WardleyTrend,
+    WardleyAnnotation, WardleyDiagram, WardleyFlow, WardleyLink, WardleyNode, WardleyNodeKind,
+    WardleyPipeline, WardleyPlaced, WardleyStage, WardleyStrategy, WardleyTrend,
 };
 use crate::{Error, Result};
 use std::collections::HashMap;
@@ -808,25 +807,12 @@ pub fn parse(original: &str, source: &str) -> Result<WardleyDiagram> {
     let toks = lex(&text)?;
     let mut ast = Parser { toks, at: 0 }.document()?;
 
-    let entries = config::entries(original);
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    let mut theme_variables = config::theme_variables(&entries);
-    for (k, v) in &entries {
-        if let Some(name) = k.strip_prefix("themeVariables.") {
-            if name.starts_with("wardley.") && !v.contains(['<', '>']) {
-                theme_variables.push((name.to_string(), v.trim().to_string()));
-            }
-        }
-    }
     let sanitize = super::xychart::sanitize;
     let text = |t: Option<String>| t.filter(|t| !t.is_empty());
     // The frontmatter's title is set before the parse; a `title` statement
     // replaces it unless it is empty.
     let title = text(ast.title.take()).or_else(|| super::frontmatter_title(original));
     let mut d = WardleyDiagram {
-        theme: theme.unwrap_or(Theme::Default),
-        theme_explicit: theme.is_some(),
-        theme_variables,
         title: title.map(|t| sanitize(&t)).unwrap_or_default(),
         acc_title: text(ast.acc_title.take()).map(|t| sanitize(&t).trim_start().to_string()),
         acc_descr: text(ast.acc_descr.take()).map(|t| super::treemap::acc_descr(&t)),
@@ -983,9 +969,9 @@ mod tests {
         assert_eq!(d.title, "Front");
         assert_eq!(d.acc_title.as_deref(), Some("T"));
         assert_eq!(d.acc_descr.as_deref(), Some("D"));
-        assert!(d.theme_explicit);
+        assert!(d.theming.explicit);
         assert_eq!(
-            d.theme_variables,
+            d.theming.variables,
             [("wardley.axisColor".to_string(), "red".to_string())]
         );
         assert_eq!(p("title  A   b ").unwrap().title, "A b");

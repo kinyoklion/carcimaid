@@ -8,8 +8,9 @@
 //! This sizes the nodes the way the shapes and `createText` do, measured as
 //! Chromium measures them (in single precision), and reproduces the rest.
 
-use crate::ir::{Mindmap, MindmapShape, Theme};
+use crate::ir::{Look, Mindmap, MindmapShape};
 use crate::layout::er::{self, Label};
+use crate::theme::ThemeVariables;
 
 /// A node as drawn, relative to its centre.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +43,8 @@ pub enum ShapeGeom {
     Default {
         w: f64,
         h: f64,
+        /// Square at the bottom (the `neo` look).
+        tab: bool,
     },
     /// `drawRect`, with corner radius `rx` (`0` for none).
     Rect {
@@ -80,7 +83,7 @@ pub struct MindmapEdge {
 /// A laid-out mindmap.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutMindmap {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     /// The nodes in drawing order (depth first).
     pub nodes: Vec<MindmapBox>,
     pub edges: Vec<MindmapEdge>,
@@ -98,11 +101,8 @@ fn f32r(v: f64) -> f64 {
     v as f32 as f64
 }
 
-/// The line of text the label's first row sits on (`y="-0.1em"` and
-/// `dy="1.1em"` at 16px).
-const FIRST_BASELINE: f64 = 16.0;
-
 pub fn layout(d: &Mindmap) -> LaidOutMindmap {
+    let theme_vars = ThemeVariables::new(&d.theming);
     let mut sections = vec![None; d.nodes.len()];
     for (i, n) in d.nodes.iter().enumerate() {
         if n.level == 0 {
@@ -129,7 +129,10 @@ pub fn layout(d: &Mindmap) -> LaidOutMindmap {
         walk(d, 0, &mut order, &mut edge_pairs);
     }
 
-    let mut boxes: Vec<MindmapBox> = order.iter().map(|&i| node_box(d, i, sections[i])).collect();
+    let mut boxes: Vec<MindmapBox> = order
+        .iter()
+        .map(|&i| node_box(d, i, sections[i], &theme_vars))
+        .collect();
     let classes = order
         .iter()
         .map(|&i| {
@@ -176,7 +179,7 @@ pub fn layout(d: &Mindmap) -> LaidOutMindmap {
 
     let view_box = view_box(&boxes, &edges, d.config.padding);
     LaidOutMindmap {
-        theme: d.theme,
+        theme_vars,
         nodes: boxes,
         edges,
         classes,
@@ -194,13 +197,19 @@ fn walk(d: &Mindmap, i: usize, order: &mut Vec<usize>, edges: &mut Vec<(usize, u
 }
 
 /// Measure and shape a node.
-fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
+fn node_box(d: &Mindmap, i: usize, section: Option<usize>, vars: &ThemeVariables) -> MindmapBox {
     let n = &d.nodes[i];
+    let neo = d.theming.look == Look::Neo;
+    let font = vars.font();
+    let node_shape = match n.shape {
+        MindmapShape::Default if vars.theme().is_redux() => MindmapShape::RoundedRect,
+        s => s,
+    };
     let cfg_padding = d.config.padding;
     // `MindmapDB.addNode` doubles the padding of boxes; the renderer then
     // overrides it for some shapes and zeroes their width, which makes
     // `labelHelper` wrap them at the default `wrappingWidth`.
-    let (padding, wrap) = match n.shape {
+    let (padding, wrap) = match node_shape {
         MindmapShape::RoundedRect => (15.0, 200.0),
         MindmapShape::Rect => (10.0, 200.0),
         MindmapShape::Hexagon => (cfg_padding * 2.0, 200.0),
@@ -217,12 +226,16 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
         .replace("<br>", "<br/>")
         .replace("<br />", "<br/>")
         .replace("<br/ >", "<br/>");
-    let label = er::label_decoded(&text, wrap, er::Font::default(), |w| {
+    let label = er::label_decoded(&text, wrap, font.into(), |w| {
         crate::parser::state::decode_placeholders(&unescape_markup(w))
     });
-    let (asc, _) = crate::text::ascent_descent(16.0);
+    let rows_height = if label.height == 0.0 {
+        0.0
+    } else {
+        super::kanban::rows_height(&label, font)
+    };
     let background = n.icon.is_some() && !n.descr.is_empty();
-    let text_box = (label.left, FIRST_BASELINE - asc, label.width, label.height);
+    let text_box = (label.left, font.box_top(), label.width, rows_height);
     let label_box = if background {
         (
             text_box.0 - 2.0,
@@ -239,21 +252,23 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
     let centered = (-bw / 2.0, -bh / 2.0);
     let left = (0.0, -bh / 2.0);
     // (geometry, label translation, shape bbox)
-    let (geom, label_at, shape_box) = match n.shape {
+    let (geom, label_at, shape_box) = match node_shape {
         MindmapShape::Default => {
             let w = bw + 8.0 * half_padding;
             let h = bh + 2.0 * half_padding;
             (
-                ShapeGeom::Default { w, h },
+                ShapeGeom::Default { w, h, tab: neo },
                 centered,
                 (-w / 2.0, -h / 2.0, w, h),
             )
         }
         MindmapShape::Rect | MindmapShape::RoundedRect => {
-            let (px, py, rx) = if n.shape == MindmapShape::Rect {
-                (padding * 2.0, padding, 0.0)
+            let (px, py, rx) = if node_shape != MindmapShape::Rect {
+                (padding, padding, vars.radius())
+            } else if neo {
+                (16.0, 12.0, 0.0)
             } else {
-                (padding, padding, 5.0)
+                (padding * 2.0, padding, 0.0)
             };
             let w = (bw + px * 2.0).max(0.0);
             let h = (bh + py * 2.0).max(0.0);
@@ -264,7 +279,7 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
             )
         }
         MindmapShape::Circle => {
-            let r = bw / 2.0 + padding;
+            let r = bw / 2.0 + if neo { 32.0 } else { padding };
             (ShapeGeom::Circle { r }, left, (-r, -r, 2.0 * r, 2.0 * r))
         }
         MindmapShape::Cloud => {
@@ -286,9 +301,14 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
             (ShapeGeom::Path { d, at }, centered, b)
         }
         MindmapShape::Hexagon => {
-            let h = bh + padding;
-            let m = h / 4.0;
-            let w = bw + 2.0 * m + padding;
+            let (px, py, slope) = if neo {
+                (32.0, 70.0, 3.5)
+            } else {
+                (padding, padding, 4.0)
+            };
+            let h = bh + py;
+            let m = h / slope;
+            let w = bw + 2.0 * m + px;
             let points = vec![
                 (m, 0.0),
                 (w - m, 0.0),
@@ -324,7 +344,7 @@ fn node_box(d: &Mindmap, i: usize, section: Option<usize>) -> MindmapBox {
     };
     MindmapBox {
         index: i,
-        shape: n.shape,
+        shape: node_shape,
         section,
         label,
         label_box: (label_box.0, label_box.1, bw, bh),

@@ -408,7 +408,7 @@ fn diff_attrs(r: &El, c: &El, path: &str, opts: &Options, out: &mut Vec<Differen
         // an absent one are equal and property order / duplicates don't matter.
         if name == "style" {
             let cv = c.attrs.get(name).map(String::as_str).unwrap_or("");
-            if !style_eq(rv, cv) {
+            if !style_eq(rv, cv, opts.numeric_tolerance) {
                 out.push(Difference {
                     path: path.to_string(),
                     kind: DiffKind::AttrValueMismatch {
@@ -445,7 +445,7 @@ fn diff_attrs(r: &El, c: &El, path: &str, opts: &Options, out: &mut Vec<Differen
         }
         // A candidate-only `style` matters only if it carries real properties.
         if name == "style" {
-            if !style_eq("", cv) {
+            if !style_eq("", cv, opts.numeric_tolerance) {
                 out.push(Difference {
                     path: path.to_string(),
                     kind: DiffKind::AttrExtra {
@@ -469,9 +469,18 @@ fn diff_attrs(r: &El, c: &El, path: &str, opts: &Options, out: &mut Vec<Differen
 /// Compare two `style` attribute values as property sets: split into `k:v`
 /// declarations, drop `!important`/whitespace/duplicates, and compare
 /// order-independently. Handles mermaid's duplicated (`;;;`) declarations and
-/// our `!important` formatting uniformly.
-fn style_eq(a: &str, b: &str) -> bool {
-    normalize_style(a) == normalize_style(b)
+/// our `!important` formatting uniformly. The dash pattern of a `neo` edge
+/// spells out the length of its path, so it is compared as numbers within
+/// `tol`, like the path itself.
+fn style_eq(a: &str, b: &str, tol: f64) -> bool {
+    let (a, b) = (normalize_style(a), normalize_style(b));
+    a.len() == b.len()
+        && a.iter().zip(&b).all(|(a, b)| {
+            a == b
+                || a.starts_with("stroke-dasharray:")
+                    && b.starts_with("stroke-dasharray:")
+                    && attr_eq(a, b, tol)
+        })
 }
 
 fn normalize_style(s: &str) -> Vec<String> {

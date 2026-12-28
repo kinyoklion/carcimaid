@@ -1,0 +1,165 @@
+# mermaid 11.15.0, src/themes/theme-neutral.js
+
+[init]
+primaryColor = '#eee'
+contrast = '#707070'
+secondaryColor = lighten(contrast, 55)
+background = '#ffffff'
+tertiaryColor = adjust(primaryColor, -160, 0, 0)
+primaryBorderColor = border(primaryColor)
+secondaryBorderColor = border(secondaryColor)
+tertiaryBorderColor = border(tertiaryColor)
+primaryTextColor = invert(primaryColor)
+secondaryTextColor = invert(secondaryColor)
+tertiaryTextColor = invert(tertiaryColor)
+lineColor = invert(background)
+textColor = invert(background)
+mainBkg = '#eee'
+lineColor = '#666'
+border1 = '#999'
+note = '#ffa'
+text = '#333'
+critical = '#d42'
+done = '#bbb'
+arrowheadColor = '#333333'
+fontFamily = '"trebuchet ms", verdana, arial, sans-serif'
+fontSize = '16px'
+radius = 5
+strokeWidth = 1
+edgeLabelBackground = 'white'
+actorLineColor = actorBorder
+activationBorderColor = '#666'
+activationBkgColor = '#f4f4f4'
+sequenceNumberColor = 'white'
+altSectionBkgColor = 'white'
+excludeBkgColor = '#eeeeee'
+taskTextLightColor = 'white'
+taskTextClickableColor = '#003163'
+personBorder = primaryBorderColor
+personBkg = mainBkg
+archEdgeWidth = '3'
+archGroupBorderColor = primaryBorderColor
+archGroupBorderWidth = '2px'
+noteFontWeight = 'normal'
+fontWeight = 'normal'
+rowOdd ||= lighten(mainBkg, 75) || '#ffffff'
+rowEven ||= '#f4f4f4'
+labelColor = 'black'
+errorBkgColor = '#552222'
+errorTextColor = '#552222'
+useGradient = true
+gradientStart = primaryBorderColor
+gradientStop = secondaryBorderColor
+dropShadow = 'drop-shadow( 1px 2px 2px rgba(185,185,185,1))'
+
+[update]
+secondBkg = lighten(contrast, 55)
+border2 = contrast
+actorBorder = lighten(border1, 23)
+actorBkg = mainBkg
+actorTextColor = text
+actorLineColor = actorBorder
+signalColor = text
+signalTextColor = text
+labelBoxBkgColor = actorBkg
+labelBoxBorderColor = actorBorder
+labelTextColor = text
+loopTextColor = text
+noteBorderColor = '#999'
+noteBkgColor = '#666'
+noteTextColor = '#fff'
+cScale0 ||= '#555'
+cScale1 ||= '#F4F4F4'
+cScale2 ||= '#555'
+cScale3 ||= '#BBB'
+cScale4 ||= '#777'
+cScale5 ||= '#999'
+cScale6 ||= '#DDD'
+cScale7 ||= '#FFF'
+cScale8 ||= '#DDD'
+cScale9 ||= '#BBB'
+cScale10 ||= '#999'
+cScale11 ||= '#777'
+12x cScaleInv# ||= invert(cScale#)
+12x cScalePeer# ||= darkMode ? lighten(cScale#, 10) : darken(cScale#, 10)
+scaleLabelColor ||= darkMode ? 'black' : labelTextColor
+cScaleLabel0 ||= cScale1
+cScaleLabel2 ||= cScale1
+12x cScaleLabel# ||= scaleLabelColor
+nodeBkg = mainBkg
+nodeBorder = border1
+clusterBkg = secondBkg
+clusterBorder = border2
+defaultLinkColor = lineColor
+titleColor = text
+sectionBkgColor = lighten(contrast, 30)
+sectionBkgColor2 = lighten(contrast, 30)
+taskBorderColor = darken(contrast, 10)
+taskBkgColor = contrast
+taskTextColor = taskTextLightColor
+taskTextDarkColor = text
+taskTextOutsideColor = taskTextDarkColor
+activeTaskBorderColor = taskBorderColor
+activeTaskBkgColor = mainBkg
+gridColor = lighten(border1, 30)
+doneTaskBkgColor = done
+doneTaskBorderColor = lineColor
+critBkgColor = critical
+critBorderColor = darken(critBkgColor, 10)
+todayLineColor = critBkgColor
+vertLineColor = critBkgColor
+archEdgeColor = lineColor
+archEdgeArrowColor = lineColor
+transitionColor ||= '#000'
+transitionLabelColor ||= textColor
+stateLabelColor ||= stateBkg || primaryTextColor
+stateBkg ||= mainBkg
+labelBackgroundColor ||= stateBkg
+compositeBackground ||= background || tertiaryColor
+altBackground ||= '#f4f4f4'
+compositeTitleBackground ||= mainBkg
+stateBorder ||= '#000'
+innerEndBackground = primaryBorderColor
+specialStateColor = '#222'
+errorBkgColor ||= tertiaryColor
+errorTextColor ||= tertiaryTextColor
+classText = primaryTextColor
+use journey
+12x pie# = cScale#
+pie12 = pie0
+use pie-text
+8x venn#+1 ??= cScale#
+use venn-text
+use quadrant
+use xychart
+xyChart.plotColorPalette ||= '#EEE,#6BB8E4,#8ACB88,#C7ACD6,#E8DCC2,#FFB2A8,#FFF380,#7E8D91,#FFD8B1,#FAF3E0'
+use radar
+use wardley
+use requirement-2
+git0 = darken(pie1, 25) || primaryColor
+git1 = pie2 || secondaryColor
+git2 = pie3 || tertiaryColor
+git3 = pie4 || adjust(primaryColor, -30, 0, 0)
+git4 = pie5 || adjust(primaryColor, -60, 0, 0)
+git5 = pie6 || adjust(primaryColor, -90, 0, 0)
+git6 = pie7 || adjust(primaryColor, 60, 0, 0)
+git7 = pie8 || adjust(primaryColor, 120, 0, 0)
+8x gitInv# ||= invert(git#)
+branchLabelColor ||= labelTextColor
+gitBranchLabel0 = branchLabelColor
+gitBranchLabel1 = 'white'
+gitBranchLabel2 = branchLabelColor
+gitBranchLabel3 = 'white'
+gitBranchLabel4 = branchLabelColor
+gitBranchLabel5 = branchLabelColor
+gitBranchLabel6 = branchLabelColor
+gitBranchLabel7 = branchLabelColor
+tagLabelColor ||= primaryTextColor
+tagLabelBackground ||= primaryColor
+tagLabelBorder = tagBorder || primaryBorderColor
+tagLabelFontSize ||= '10px'
+commitLabelColor ||= secondaryTextColor
+commitLabelBackground ||= secondaryColor
+commitLabelFontSize ||= '10px'
+use event-modeling
+use er

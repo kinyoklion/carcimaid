@@ -17,7 +17,7 @@ use crate::layout::xychart::js_num;
 use crate::Background;
 
 /// mermaid's Ishikawa stylesheet, its colours left as `${variable}`s.
-const STYLE: &str = include_str!("../../resources/ishikawa/style.css");
+const STYLE: &str = include_str!("../../resources/style/ishikawa.css");
 
 /// Render a laid-out Ishikawa diagram.
 pub fn to_svg(d: &LaidOutIshikawa, background: &Background) -> String {

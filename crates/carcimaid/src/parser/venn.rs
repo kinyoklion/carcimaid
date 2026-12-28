@@ -7,7 +7,7 @@
 //! that set; any other statement ends that (see [`Lexer::next`]).
 
 use super::config;
-use crate::ir::{Look, Theme, VennDiagram, VennStyle, VennSubset, VennText};
+use crate::ir::{VennDiagram, VennStyle, VennSubset, VennText};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -470,8 +470,6 @@ pub fn parse(original: &str, source: &str) -> Result<VennDiagram> {
             .filter(|v| v.is_finite())
             .unwrap_or(default)
     };
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    let look = config::get(&entries, "look").and_then(super::look_from_str);
     let seed = config::get(&entries, "handDrawnSeed").and_then(|v| v.trim().parse().ok());
     let mut p = Parser {
         lexer: Lexer {
@@ -485,10 +483,6 @@ pub fn parse(original: &str, source: &str) -> Result<VennDiagram> {
         title: None,
         current: Vec::new(),
         d: VennDiagram {
-            theme: theme.unwrap_or(Theme::Default),
-            theme_explicit: theme.is_some(),
-            theme_variables: config::theme_variables(&entries),
-            look: look.unwrap_or(Look::Classic),
             // rough.js draws a random sketch for the seed 0.
             hand_drawn_seed: seed.filter(|&s| s != 0).unwrap_or(1),
             width: num("width", 800.0),
@@ -608,13 +602,12 @@ mod tests {
 
     #[test]
     fn reads_the_title_and_configuration() {
-        let s = "---\ntitle: Front\nconfig:\n  look: handDrawn\n  venn:\n    width: 300\n---\n";
+        let s = "---\ntitle: Front\nconfig:\n  venn:\n    width: 300\n---\n";
         let d = parse(&format!("{s}venn-beta\nset A"), "venn-beta\nset A").unwrap();
         assert_eq!(
             (d.title.as_str(), d.width, d.height),
             ("Front", 300.0, 450.0)
         );
-        assert_eq!(d.look, Look::HandDrawn);
         assert_eq!(p("venn-beta\ntitle My sets\nset A").title, "My sets");
     }
 

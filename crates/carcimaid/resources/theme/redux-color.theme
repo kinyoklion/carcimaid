@@ -1,0 +1,98 @@
+# mermaid 11.15.0, src/themes/theme-redux-color.js
+
+[init]
+background = '#ffffff'
+primaryColor = '#cccccc'
+mainBkg = '#ffffff'
+noteBkgColor = '#fff5ad'
+noteTextColor = '#28253D'
+radius = 12
+strokeWidth = 2
+primaryBorderColor = border(primaryColor)
+fontFamily = '"Recursive Variable", arial, sans-serif'
+fontSize = '14px'
+nodeBorder = '#28253D'
+stateBorder = '#28253D'
+useGradient = false
+gradientStart = '#0042eb'
+gradientStop = '#eb0042'
+dropShadow = 'url(#drop-shadow)'
+nodeShadow = true
+tertiaryColor = '#ffffff'
+archEdgeWidth = '3'
+archGroupBorderColor = primaryBorderColor
+archGroupBorderWidth = '2px'
+actorBorder = '#28253D'
+noteBorderColor = '#FACC15'
+noteFontWeight = 600
+borderColorArray.0 = '#E879F9'
+borderColorArray.1 = '#2DD4BF'
+borderColorArray.2 = '#FB923C'
+borderColorArray.3 = '#22D3EE'
+borderColorArray.4 = '#4ADE80'
+borderColorArray.5 = '#A78BFA'
+borderColorArray.6 = '#F87171'
+borderColorArray.7 = '#FACC15'
+borderColorArray.8 = '#818CF8'
+borderColorArray.9 = '#A3E635 '
+borderColorArray.10 = '#38BDF8'
+borderColorArray.11 = '#FB7185'
+bkgColorArray.0 = '#FDF4FF'
+bkgColorArray.1 = '#F0FDFA'
+bkgColorArray.2 = '#FFF7ED'
+bkgColorArray.3 = '#ECFEFF'
+bkgColorArray.4 = '#F0FDF4'
+bkgColorArray.5 = '#F5F3FF'
+bkgColorArray.6 = '#FEF2F2'
+bkgColorArray.7 = '#FEFCE8'
+bkgColorArray.8 = '#EEF2FF'
+bkgColorArray.9 = '#F7FEE7'
+bkgColorArray.10 = '#F0F9FF'
+bkgColorArray.11 = '#FFF1F2'
+filterColor = '#000000'
+
+[update]
+primaryTextColor ||= darkMode ? '#eee' : '#28253D'
+secondaryColor ||= adjust(primaryColor, -120, 0, 0)
+tertiaryColor ||= adjust(primaryColor, 180, 0, 5)
+primaryBorderColor ||= border(primaryColor)
+secondaryBorderColor ||= border(secondaryColor)
+tertiaryBorderColor ||= border(tertiaryColor)
+noteBorderColor ||= border(noteBkgColor)
+noteBkgColor ||= '#fff5ad'
+noteTextColor ||= '#28253D'
+use text
+use flowchart
+use sequence
+use gantt
+archEdgeColor = lineColor
+archEdgeArrowColor = lineColor
+use person
+use state
+altBackground ||= '#f0f0f0'
+use state-2
+use scale-3
+use scale-derived
+classText ||= textColor
+use journey-3
+use pie-2
+use pie-text
+use venn-text
+use quadrant-2
+use xychart-2
+xyChart.plotColorPalette ||= '#FFF4DD,#FFD8B1,#FFA07A,#ECEFF1,#D6DBDF,#C3E0A8,#FFB6A4,#FFD74D,#738FA7,#FFFFF0'
+use requirement-3
+use git-colors-2
+branchLabelColor ||= darkMode ? 'black' : labelTextColor
+8x gitBranchLabel# ||= branchLabelColor
+tagLabelColor ||= primaryTextColor
+tagLabelBackground ||= primaryColor
+tagLabelBorder = tagBorder || primaryBorderColor
+tagLabelFontSize ||= '10px'
+commitLabelColor ||= secondaryTextColor
+commitLabelBackground ||= secondaryColor
+commitLineColor ??= '#BDBCCC'
+commitLabelFontSize ||= '10px'
+fontWeight = 600
+erEdgeLabelBackground = '#FFFFFF'
+use er

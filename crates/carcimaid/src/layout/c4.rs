@@ -12,8 +12,9 @@
 //! the font the configuration names (Open Sans, which the oracle's image
 //! installs), and wrapped as its `wrapLabel` wraps it.
 
-use crate::ir::{C4Boundary, C4Config, C4Diagram, C4Font, C4Shape, Theme};
+use crate::ir::{C4Boundary, C4Config, C4Diagram, C4Font, C4Shape};
 use crate::text::{self, split_breaks};
+use crate::theme::ThemeVariables;
 
 /// `screen.availWidth` in the oracle's headless Chromium: the width the
 /// outermost boundaries share.
@@ -93,7 +94,7 @@ pub struct PlacedC4Rel {
 /// A laid-out C4 diagram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutC4 {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub title: Option<String>,
     pub acc_descr: Option<String>,
     pub config: C4Config,
@@ -667,7 +668,7 @@ pub fn layout(d: &C4Diagram) -> crate::Result<LaidOutC4> {
     let (start_x, start_y) = (screen.start_x, screen.start_y);
     let (stop_x, stop_y) = (l.global_max_x, l.global_max_y);
     Ok(LaidOutC4 {
-        theme: d.theme,
+        theme_vars: ThemeVariables::new(&d.theming),
         title: d.title.clone().filter(|t| !t.is_empty()),
         acc_descr: d.acc_descr.clone(),
         config: conf.clone(),

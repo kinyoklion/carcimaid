@@ -10,7 +10,7 @@
 use super::config;
 use super::pie::keyword;
 use super::treemap::{common, Common};
-use crate::ir::{Theme, TreeViewDiagram, TreeViewNode};
+use crate::ir::{TreeViewDiagram, TreeViewNode};
 use crate::{Error, Result};
 
 const HEADER: &str = "treeView-beta";
@@ -157,11 +157,7 @@ pub fn parse(original: &str, source: &str) -> Result<TreeViewDiagram> {
             .unwrap_or(default)
             .to_string()
     };
-    let theme = get("theme").and_then(super::theme_from_str);
     let mut d = TreeViewDiagram {
-        theme: theme.unwrap_or(Theme::Default),
-        theme_explicit: theme.is_some(),
-        theme_variables: config::theme_variables(&entries),
         label_font_size: css("labelFontSize", "16px"),
         label_color: css("labelColor", "black"),
         line_color: css("lineColor", "black"),

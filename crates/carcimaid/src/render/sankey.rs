@@ -8,38 +8,12 @@
 use std::fmt::Write;
 
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::sankey::{LaidOutSankey, SankeyStroke};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// The sankey rules of mermaid's stylesheet for `theme`: its `styles.js`
-/// with the theme's `fontFamily`, `mainBkg` and `textColor`.
-fn sankey_css(theme: Theme) -> String {
-    let (main_bkg, text_color) = match theme {
-        Theme::Default => ("#ECECFF", "#333"),
-        Theme::Base => ("#fff4dd", "#333"),
-        Theme::Dark => ("#1f2020", "#ccc"),
-        Theme::Forest => ("#cde498", "#000000"),
-        Theme::Neutral => ("#eee", "#000000"),
-    };
-    let font = r#""trebuchet ms",verdana,arial,sans-serif"#;
-    format!(
-        concat!(
-            "#{id} .label{{font-family:{font};}}",
-            "#{id} .node-labels{{font-family:{font};}}",
-            "#{id} .sankey-label-bg{{stroke:{bkg};stroke-width:4px;stroke-linejoin:round;",
-            "paint-order:stroke;}}",
-            "#{id} .sankey-label-fg{{fill:{text};}}",
-            "#{id} .node rect{{shape-rendering:crispEdges;}}",
-            "#{id} .link{{fill:none;stroke-opacity:0.5;mix-blend-mode:multiply;}}",
-        ),
-        id = ID,
-        font = font,
-        bkg = main_bkg,
-        text = text_color,
-    )
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/sankey.css");
 
 /// Text content as the browser serialises it.
 fn text(s: &str) -> String {
@@ -105,16 +79,8 @@ pub fn to_svg(d: &LaidOutSankey, background: &Background, librsvg: bool) -> Stri
         );
     }
 
-    // The stylesheet the other charts share, with the sankey rules where
-    // mermaid puts a diagram's own.
-    let common = super::radar::stylesheet(d.theme);
-    let split = common
-        .find(&format!("#{ID} .node .neo-node"))
-        .unwrap_or(common.len());
     s.push_str("<style>");
-    s.push_str(&common[..split]);
-    s.push_str(&sankey_css(d.theme));
-    s.push_str(&common[split..]);
+    s.push_str(&d.theme_vars.stylesheet(STYLE));
     s.push_str("</style><g/>");
 
     s.push_str(r#"<g class="nodes">"#);

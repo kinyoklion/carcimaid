@@ -1,0 +1,75 @@
+# mermaid 11.15.0, src/themes/theme-base.js
+
+[init]
+background = '#f4f4f4'
+primaryColor = '#fff4dd'
+noteBkgColor = '#fff5ad'
+noteTextColor = '#333'
+radius = 5
+strokeWidth = 1
+fontFamily = '"trebuchet ms", verdana, arial, sans-serif'
+fontSize = '16px'
+useGradient = true
+dropShadow = 'drop-shadow( 1px 2px 2px rgba(185,185,185,1))'
+
+[update]
+use main-2
+use text
+use flowchart
+use sequence
+sectionBkgColor ||= tertiaryColor
+altSectionBkgColor ||= 'white'
+sectionBkgColor ||= secondaryColor
+sectionBkgColor2 ||= primaryColor
+excludeBkgColor ||= '#eeeeee'
+taskBorderColor ||= primaryBorderColor
+taskBkgColor ||= primaryColor
+activeTaskBorderColor ||= primaryColor
+activeTaskBkgColor ||= lighten(primaryColor, 23)
+gridColor ||= 'lightgrey'
+doneTaskBkgColor ||= 'lightgrey'
+doneTaskBorderColor ||= 'grey'
+critBorderColor ||= '#ff8888'
+critBkgColor ||= 'red'
+todayLineColor ||= 'red'
+vertLineColor ||= 'navy'
+taskTextColor ||= textColor
+taskTextOutsideColor ||= textColor
+taskTextLightColor ||= textColor
+taskTextColor ||= primaryTextColor
+taskTextDarkColor ||= textColor
+taskTextClickableColor ||= '#003163'
+noteFontWeight ||= 'normal'
+fontWeight ||= 'normal'
+use person
+rowOdd ||= darkMode ? darken(mainBkg, 5) || '#ffffff' : lighten(mainBkg, 75) || '#ffffff'
+rowEven ||= darkMode ? darken(mainBkg, 10) : lighten(mainBkg, 5)
+use state
+altBackground ||= tertiaryColor
+use state-2
+use scale-2
+use scale-derived
+classText ||= textColor
+use journey-2
+use pie
+use pie-text
+use venn
+use venn-text
+use radar
+use wardley
+archEdgeColor ||= '#777'
+archEdgeArrowColor ||= '#777'
+archEdgeWidth ||= '3'
+archGroupBorderColor ||= '#000'
+archGroupBorderWidth ||= '2px'
+use quadrant
+use xychart
+xyChart.plotColorPalette ||= '#FFF4DD,#FFD8B1,#FFA07A,#ECEFF1,#D6DBDF,#C3E0A8,#FFB6A4,#FFD74D,#738FA7,#FFFFF0'
+use requirement
+use git-colors
+branchLabelColor ||= darkMode ? 'black' : labelTextColor
+use git-labels-2
+use event-modeling
+use er
+gradientStart = primaryBorderColor
+gradientStop = secondaryBorderColor

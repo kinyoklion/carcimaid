@@ -11,7 +11,7 @@
 use super::config;
 use super::pie::{keyword, string};
 use super::treemap::{common, Common};
-use crate::ir::{PacketBlock, PacketDiagram, Theme};
+use crate::ir::{PacketBlock, PacketDiagram};
 use crate::layout::xychart::js_num;
 use crate::{Error, Result};
 
@@ -383,18 +383,6 @@ pub fn parse(original: &str, source: &str) -> Result<PacketDiagram> {
         .filter(|t| !t.is_empty())
         .map(|t| super::treemap::acc_descr(&t));
 
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    d.theme_explicit = theme.is_some();
-    d.theme = theme.unwrap_or(Theme::Default);
-    for (k, v) in &entries {
-        if let Some(key) = k.strip_prefix("themeVariables.") {
-            if key.starts_with("packet.")
-                || matches!(key, "primaryTextColor" | "background" | "mainBkg")
-            {
-                d.theme_overrides.push((key.to_string(), v.clone()));
-            }
-        }
-    }
     Ok(d)
 }
 

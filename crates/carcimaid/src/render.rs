@@ -49,10 +49,11 @@ mod eventmodeling;
 mod gantt;
 mod git;
 mod ishikawa;
-mod journey;
+pub(crate) mod journey;
 mod kanban;
 mod markers;
 pub(crate) mod mindmap;
+mod neo;
 mod packet;
 mod pie;
 mod quadrant;
@@ -71,9 +72,11 @@ mod wardley;
 mod xychart;
 mod zenuml;
 
-use crate::ir::{ArrowType, NodeShape, Palette};
+use crate::ir::{ArrowType, Look, NodeShape, Palette};
 use crate::layout::er::{Label, Word, WordType};
-use crate::layout::{LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode};
+use crate::layout::{
+    LaidOut, LaidOutFlowchart, PlacedCluster, PlacedEdge, PlacedNode, NEO_HEXAGON_SLOPE,
+};
 use crate::text::Font;
 use crate::Background;
 use std::fmt::Write;
@@ -273,59 +276,25 @@ fn flowchart_svg(chart: &LaidOutFlowchart, background: &Background) -> String {
             continue;
         };
         let c = match chart.look {
-            crate::ir::Look::Classic => c.to_string(),
+            crate::ir::Look::Classic | crate::ir::Look::Neo => c.to_string(),
             crate::ir::Look::HandDrawn => sketched_marker_color(c),
         };
         for (side, kind) in [("Start", e.arrow_start), ("End", e.arrow_end)] {
             let Some(name) = marker_name(kind) else {
                 continue;
             };
-            let marker = format!("{name}{side}_{}", markers::color_slug(&c));
+            let margin = marker_margin(e, chart.look);
+            let marker = format!("{name}{side}{margin}_{}", markers::color_slug(&c));
             if !seen.contains(&marker) {
-                s.push_str(&markers::colored(ID, name, side, &c));
+                s.push_str(&markers::colored(ID, name, side, margin, &c));
                 seen.push(marker);
             }
         }
     }
     s.push_str("</g>"); // close wrapper g
 
-    // 3. drop-shadow filter defs (verbatim mermaid).
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r##"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"##,
-            r#"</filter></defs>"#,
-            r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r##"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"##,
-            r#"</filter></defs>"#,
-        ),
-        id = ID,
-        flood = if chart.theme == crate::ir::Theme::Dark {
-            "#FFFFFF"
-        } else {
-            "#000000"
-        },
-    );
-
-    // 3b. Non-default themes append a `<linearGradient>` (the neo-look gradient
-    //     stroke) after the defs and before the title — mermaid emits it for
-    //     every theme except default, so matching it keeps themed diagrams from
-    //     showing a spurious "missing element" diff.
-    if let Some((stop0, stop1)) = pal.gradient_stops {
-        let _ = write!(
-            s,
-            concat!(
-                r#"<linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
-                r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
-                r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
-                r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
-            ),
-            id = ID,
-            s0 = escape(stop0),
-            s1 = escape(stop1),
-        );
-    }
+    // 3. drop shadow filters and, in most themes, a gradient.
+    push_theme_defs(&mut s, &chart.theme_vars);
 
     // 3c. ELK: the diagram groups follow the defs as direct svg children.
     if elk {
@@ -407,13 +376,58 @@ pub(crate) fn scope_relative(
     (rel_nodes, rel_edges, rel_clusters)
 }
 
-/// mermaid's flowchart stylesheet, its colours left as `${variable}`s. Scoped
-/// to the diagram id so it doesn't leak. Node/edge/label styling lives here, as
-/// in mermaid (which is why label centering is not a `text-anchor` attribute).
-/// Presentation attributes lose to its rules; inline `style=` (classDef
-/// colours) still wins, so styled nodes keep their fill. The comparator ignores
-/// <style> text, so it affects visual fidelity but not the structural diff.
-const STYLE: &str = include_str!("../resources/flowchart/style.css");
+/// What mermaid's shared renderer (`rendering-util/render.ts`) defines for the
+/// `neo` look, whatever the look: two drop shadows and, in the themes that use
+/// one, a gradient.
+pub(crate) fn push_theme_defs(s: &mut String, vars: &crate::theme::ThemeVariables) {
+    let flood = vars.flood();
+    for (name, size, offset) in [("", "130%", 4), ("-small", "150%", 2)] {
+        push_drop_shadow(s, name, size, offset, flood);
+    }
+    push_gradient(s, vars);
+}
+
+/// One drop shadow filter, in its own `<defs>`.
+pub(crate) fn push_drop_shadow(s: &mut String, name: &str, size: &str, offset: u8, flood: &str) {
+    let _ = write!(
+        s,
+        concat!(
+            r#"<defs><filter id="{ID}-drop-shadow{name}" height="{size}" width="{size}">"#,
+            r#"<feDropShadow dx="{offset}" dy="{offset}" stdDeviation="0" flood-opacity="0.06" "#,
+            r#"flood-color="{flood}"/></filter></defs>"#,
+        ),
+        ID = ID,
+        name = name,
+        size = size,
+        offset = offset,
+        flood = escape(flood),
+    );
+}
+
+/// The gradient of [`push_theme_defs`].
+pub(crate) fn push_gradient(s: &mut String, vars: &crate::theme::ThemeVariables) {
+    let Some((start, stop)) = vars.gradient() else {
+        return;
+    };
+    let _ = write!(
+        s,
+        concat!(
+            r#"<linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
+            r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
+            r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
+            r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
+        ),
+        id = ID,
+        s0 = escape(start),
+        s1 = escape(stop),
+    );
+}
+
+/// mermaid's flowchart rules (see [`crate::theme`]). Node, edge and label
+/// styling lives here, as in mermaid (which is why label centering is not a
+/// `text-anchor` attribute). Presentation attributes lose to its rules; inline
+/// `style=` (classDef colours) still wins, so styled nodes keep their fill.
+const STYLE: &str = include_str!("../resources/style/flowchart.css");
 
 /// How a diagram type draws the members of a layout scope. Flowcharts and
 /// class diagrams share mermaid's dagre-wrapper DOM (`g.root` > clusters,
@@ -457,10 +471,10 @@ struct FlowDraw<'a> {
 impl ScopeDraw for FlowDraw<'_> {
     fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
         let title = cluster.title_label();
-        render_cluster(s, cluster, dom_id, self.roughness, self.pal, &title);
+        render_cluster(s, cluster, dom_id, self.pal, &title);
     }
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
-        render_edge_path(s, edge, nodes, self.roughness);
+        render_edge_path(s, edge, nodes, self.pal.look);
     }
     fn edge_labels(&self, s: &mut String, edges: &[&PlacedEdge], _nodes: &[PlacedNode]) {
         for edge in edges {
@@ -590,7 +604,7 @@ fn render_elk_groups(
         s.push_str(r#"<g class="subgraph">"#);
         // mermaid's ELK renderer passes the whole cluster *object* as the id,
         // so every ELK cluster group is literally `id="[object Object]"`.
-        render_cluster(s, c, "[object Object]", roughness, pal, &c.title_label());
+        render_cluster(s, c, "[object Object]", pal, &c.title_label());
         s.push_str("</g>");
     }
     s.push_str("</g>");
@@ -601,7 +615,7 @@ fn render_elk_groups(
     s.push_str("</g>");
     s.push_str(r#"<g class="edges edgePaths">"#);
     for edge in &chart.edges {
-        render_elk_edge_path(s, edge, roughness);
+        render_elk_edge_path(s, edge, pal.look);
     }
     s.push_str("</g>");
     s.push_str(r#"<g class="edgeLabels">"#);
@@ -616,25 +630,27 @@ fn render_elk_groups(
 
 /// An ELK edge: the (already clipped) orthogonal route, pulled back at the
 /// arrowheads and drawn with mermaid's `rounded` corners.
-fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, roughness: f64) {
+fn render_elk_edge_path(s: &mut String, edge: &PlacedEdge, look: Look) {
     let pts = crate::layout::elk::marker_offsets(&edge.points, edge.arrow_start, edge.arrow_end);
     let d = crate::layout::elk::rounded_path(&pts, false);
-    if is_hand_drawn(roughness) {
+    if look == Look::HandDrawn {
         emit_sketched_edge(s, edge, &sketch::line(&d));
         return;
     }
-    let marker = edge_markers(edge, edge.stroke.as_deref());
+    let marker = edge_markers(edge, look, edge.stroke.as_deref());
     let style = if edge.style.is_empty() {
         ";".to_string()
     } else {
         edge.style.clone()
     };
+    let style = neo_dashes(edge, look, &d) + &style;
     let _ = write!(
         s,
         concat!(
             r#"<path d="{d}" id="{id}-{eid}" class="{cls}{anim}" style="{st}" "#,
-            r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
+            r#"data-edge="true" data-et="edge" data-id="{eid}" data-look="{look}"{marker}/>"#,
         ),
+        look = neo::flat_name(look),
         d = d,
         id = ID,
         eid = edge_id(edge),
@@ -650,10 +666,10 @@ fn render_cluster(
     s: &mut String,
     cluster: &PlacedCluster,
     dom_id: &str,
-    roughness: f64,
     pal: &Palette,
     title: &Label,
 ) {
+    let roughness = pal.look.roughness();
     let x = cluster.cx - cluster.width / 2.0;
     let y = cluster.cy - cluster.height / 2.0;
     let label_cls = if is_hand_drawn(roughness) {
@@ -694,9 +710,10 @@ fn render_cluster(
     } else {
         let _ = write!(
             s,
-            r#"<g class="cluster{}" id="{}" data-look="classic"><rect{} x="{}" y="{}" width="{}" height="{}"/>"#,
+            r#"<g class="cluster{}" id="{}" data-look="{}"><rect{} x="{}" y="{}" width="{}" height="{}"/>"#,
             class_suffix(&cluster.classes),
             dom_id,
+            neo::flat_name(pal.look),
             style_attr(&cluster.shape_style),
             round(x),
             round(y),
@@ -765,7 +782,7 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
         // These groups do not name the node's classes, in either look.
         let look = match is_hand_drawn(roughness) {
             true => "handDrawn",
-            false => "classic",
+            false => neo::flat_name(pal.look),
         };
         (asset::group_classes(asset).to_string(), look)
     } else if is_hand_drawn(roughness) && state {
@@ -778,7 +795,7 @@ fn render_node(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette)
     } else {
         (
             format!("node default{}", class_suffix(&node.classes)),
-            "classic",
+            neo::flat_name(pal.look),
         )
     };
     let place = format!(
@@ -896,6 +913,10 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
     let trace = |s: &mut String| {
         emit(s, &gen.path(&path_from_points(&outline(node)), &o), false);
     };
+    let shadow = match pal.node_shadow {
+        true => format!("filter:url(#{ID}-drop-shadow-small)"),
+        false => String::new(),
+    };
     match node.shape {
         // Drawn by `render_loop_point`.
         NodeShape::LoopPoint => {}
@@ -956,7 +977,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             s.push_str("</g>");
         }
         NodeShape::RoundedRectangle if hd => {
-            let d = rounded_rect_path(-hw, -hh, node.width, node.height, 5.0);
+            let d = rounded_rect_path(-hw, -hh, node.width, node.height, pal.radius);
             let _ = write!(s, r#"<g class="basic label-container"{}>"#, own_style(node));
             emit(s, &gen.path(&d, &o), false);
             s.push_str("</g>");
@@ -964,11 +985,12 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         NodeShape::RoundedRectangle => {
             let _ = write!(
                 s,
-                r#"<rect class="basic label-container"{st} x="{}" y="{}" rx="5" ry="5" width="{}" height="{}"/>"#,
+                r#"<rect class="basic label-container"{st} x="{}" y="{}" rx="{r}" ry="{r}" width="{}" height="{}"/>"#,
                 round(-hw),
                 round(-hh),
                 round(node.width),
                 round(node.height),
+                r = round(pal.radius),
             );
         }
         NodeShape::Circle if hd => {
@@ -1121,7 +1143,8 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         NodeShape::SmallCircle => {
             let _ = write!(
                 s,
-                r#"<circle class="state-start"{st} r="7" width="14" height="14"/>"#,
+                r#"<circle class="state-start"{} r="7" width="14" height="14"/>"#,
+                style_attr(&(node.shape_style.clone() + &shadow)),
             );
         }
         // Two concentric rough circles, less rough than the other shapes.
@@ -1163,7 +1186,7 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 ),
                 st = st,
                 outer = round(outer),
-                inner = round(outer - 5.0),
+                inner = round(outer - if node.neo { 12.0 } else { 5.0 }),
             );
         }
         // Divided rectangle: mermaid renders it via rough.js `rc.polygon` — a
@@ -1260,10 +1283,10 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
         }
         // Stacked rectangle / multi-process: mermaid draws an outer and an inner
         // `rc.path`, each collapsed to one element via `mergePaths` for the
-        // classic look. The dagre bbox overflows the body by `rectOffset` (5) on
-        // each side, so recover `w = node.width - 10`, `h = node.height - 10`.
+        // classic look. The dagre bbox overflows the body by `rectOffset` on each
+        // side.
         NodeShape::StackedRect => {
-            let ro = 5.0;
+            let ro = stack_offset(node);
             let (x, y) = (-hw + ro, -hh + ro);
             let inner = [
                 [x, y + ro],
@@ -1311,11 +1334,11 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
             let outer = gen.circle(0.0, 0.0, node.width, &o);
             // The inner disc is solid in both looks.
             let inner = gen.circle(0.0, 0.0, node.width * 5.0 / 14.0, &solid);
-            s.push_str(if hd {
-                "<g>"
+            if hd {
+                s.push_str("<g>");
             } else {
-                r#"<g class="outer-path">"#
-            });
+                let _ = write!(s, r#"<g class="outer-path"{}>"#, style_attr(&shadow));
+            }
             emit_drawable(
                 s,
                 &outer,
@@ -1332,8 +1355,8 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
                 &inner,
                 false,
                 &st,
-                Some(pal.node_border),
-                pal.node_border,
+                Some(pal.state_border),
+                pal.state_border,
                 "2",
                 &hd_dash,
             );
@@ -1611,16 +1634,42 @@ fn render_shape(s: &mut String, node: &PlacedNode, roughness: f64, pal: &Palette
     }
 }
 
+/// How far a stack's sheets are apart.
+fn stack_offset(node: &PlacedNode) -> f64 {
+    if node.neo {
+        10.0
+    } else {
+        5.0
+    }
+}
+
+/// The height of a document's body and the amplitude of the wave under it, from
+/// the node's box: both, and another amplitude (half of one in a stack, which
+/// overflows by 20 besides).
+fn document_body(node: &PlacedNode) -> (f64, f64) {
+    let part = match node.shape {
+        NodeShape::Document | NodeShape::LinedDocument | NodeShape::Documents if node.neo => 0.25,
+        _ => 0.125,
+    };
+    let h = match node.shape {
+        NodeShape::Documents => (node.height - 20.0) / (1.0 + 1.5 * part),
+        _ => node.height / (1.0 + 2.0 * part),
+    };
+    (h, h * part)
+}
+
 /// The body size and corner radius of a curly-brace shape. The dagre bbox adds
-/// the brace arcs' extent to the body: 10 for one brace, 12.5 for both.
+/// the brace arcs' extent to the body: a diameter for one brace, a quarter more
+/// for both.
 fn brace_body(node: &PlacedNode) -> (f64, f64, f64) {
     let arcs = if node.shape == NodeShape::Braces {
-        12.5
+        2.5
     } else {
-        10.0
+        2.0
     };
-    let h = node.height - 10.0;
-    (node.width - arcs, h, (h * 0.1).max(5.0))
+    // The radius is 5 up to a body of 50, and a tenth of the body from there.
+    let r = (node.height / 12.0).max(5.0);
+    (node.width - arcs * r, node.height - 2.0 * r, r)
 }
 
 /// `curlyBraceLeft`'s brace.
@@ -1669,7 +1718,7 @@ fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
         // `question`: a square diamond of side `node.width`.
         NodeShape::Rhombus => vec![[hw, 0.0], [nw, -hw], [hw, -nw], [0.0, -hw]],
         NodeShape::Hexagon => {
-            let m = nh / 4.0;
+            let m = nh / if node.neo { NEO_HEXAGON_SLOPE } else { 4.0 };
             vec![
                 [m, 0.0],
                 [nw - m, 0.0],
@@ -1775,6 +1824,7 @@ fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
         // per point rather than two arcs.
         NodeShape::Stadium => {
             let r = hh;
+            let hw = hw + crate::layout::stadium_inset(node.height);
             let mut pts = vec![[-hw + r, -hh], [hw - r, -hh]];
             pts.extend(generate_circle_points(-hw + r, 0.0, r, 50, 90.0, 270.0));
             pts.push([hw - r, hh]);
@@ -1782,10 +1832,10 @@ fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
             pts
         }
         // The document family has a sampled sine wave for its bottom edge. It
-        // is `h + h/8` tall, and the wave dips another `h/8` below that.
+        // is its body and one amplitude tall, and the wave dips another below
+        // that.
         NodeShape::Document | NodeShape::LinedDocument | NodeShape::TaggedDocument => {
-            let h = nh / 1.25;
-            let amp = h / 8.0;
+            let (h, amp) = document_body(node);
             let bottom = (h + amp) / 2.0;
             let wave = full_sine_wave_points(-hw, bottom, hw, bottom, amp, 0.8);
             let mut pts = Vec::with_capacity(60);
@@ -1803,13 +1853,13 @@ fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
             }
             pts
         }
-        // The dagre bbox is `w + 20` wide and `19h/16 + 20` tall (the outline
-        // overflows by rectOffset=10 and the wave dips waveAmp below).
+        // The dagre bbox is `w + 20` wide and one and a half amplitudes and 20
+        // taller than the body (the outline overflows by rectOffset=10 and the
+        // wave dips waveAmp below).
         NodeShape::Documents => {
             let ro = 10.0;
             let w = nw - 20.0;
-            let h = (nh - 20.0) * 16.0 / 19.0;
-            let amp = h / 8.0;
+            let (h, amp) = document_body(node);
             let final_h = h + amp / 2.0;
             let (x, y) = (-w / 2.0, -final_h / 2.0);
             let bottom = y + final_h + ro;
@@ -1833,7 +1883,7 @@ fn outline(node: &PlacedNode) -> Vec<[f64; 2]> {
         NodeShape::TaggedRect => vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]],
         // The outer outline of the stack, offset by 5 per sheet.
         NodeShape::StackedRect => {
-            let ro = 5.0;
+            let ro = stack_offset(node);
             let (x, y) = (-hw + ro, -hh + ro);
             vec![
                 [x - ro, y + ro],
@@ -1961,9 +2011,9 @@ fn outline_group(node: &PlacedNode) -> String {
         NodeShape::SlopedRect => (0.0, ", ", h / 1.5 / 4.0),
         NodeShape::CurvedTrapezoid | NodeShape::Hourglass => (-w / 2.0, ", ", -h / 2.0),
         NodeShape::Document | NodeShape::LinedDocument | NodeShape::TaggedDocument => {
-            (0.0, ",", -h / 1.25 / 16.0)
+            (0.0, ",", -document_body(node).1 / 2.0)
         }
-        NodeShape::Documents => (0.0, ",", -(h - 20.0) / 19.0),
+        NodeShape::Documents => (0.0, ",", -document_body(node).1 / 2.0),
         NodeShape::Odd => (h / 8.0, ",", 0.0),
         NodeShape::BowTieRect => (crate::layout::cylinder_ry(h) / 2.0, ", ", 0.0),
         NodeShape::LightningBolt => (-w / 2.0, ",", -h / 2.0),
@@ -2043,6 +2093,8 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
     // for the default font).
     let start = drawn_font(node).box_top();
     let at = top - start;
+    // Some place it by the classic padding, whatever they are drawn with.
+    let inset = if node.neo { (-1.0, 3.0) } else { (0.0, 0.0) };
     let sep = match node.shape {
         NodeShape::BraceLeft
         | NodeShape::BraceRight
@@ -2057,23 +2109,32 @@ fn label_shift(node: &PlacedNode) -> (f64, &'static str, f64) {
         NodeShape::Bang | NodeShape::Cloud => (-tw / 2.0, top),
         NodeShape::BraceLeft => {
             let (_, _, r) = brace_body(node);
-            (r - 7.5, at)
+            if node.neo {
+                (r - 9.0, at + 1.5)
+            } else {
+                (r - 7.5, at)
+            }
         }
+        NodeShape::BraceRight | NodeShape::Braces if node.neo => (-10.5, at - 4.5),
         NodeShape::BraceRight | NodeShape::Braces => (0.0, at),
         NodeShape::Cylinder => (0.0, at + 10.0),
         NodeShape::HorizontalCylinder => (-crate::layout::cylinder_ry(h), at),
         NodeShape::LinedCylinder => (0.0, at + crate::layout::cylinder_ry(w)),
+        NodeShape::DividedRect if node.neo => (-0.5, at - 0.5 + h / 1.2 * 0.1),
         NodeShape::DividedRect => (0.0, at + h / 1.2 * 0.1),
-        NodeShape::Document => (0.0, at - h / 1.25 / 8.0),
-        NodeShape::LinedDocument => (w / 1.1 * 0.025, at - h / 1.25 / 16.0),
+        NodeShape::Document => (inset.0, at + inset.1 - document_body(node).1),
+        NodeShape::LinedDocument => (
+            inset.0 + w / 1.1 * 0.025,
+            at + inset.1 - document_body(node).1 / 2.0,
+        ),
         NodeShape::TaggedDocument => (0.0, at - h / 1.25 / 16.0),
-        NodeShape::Documents => (-10.0, at + 10.0 - (h - 20.0) / 19.0),
+        NodeShape::Documents => (-10.0, at + 10.0 - document_body(node).1 / 2.0),
         NodeShape::Triangle => (0.0, h / 2.0 - th - 15.0 + start),
         NodeShape::FlippedTriangle => (0.0, -h / 2.0 + 7.5 + start),
         NodeShape::WindowPane => (5.0, at + 5.0),
-        NodeShape::StackedRect => (-5.0, at + 5.0),
+        NodeShape::StackedRect => (-stack_offset(node), at + stack_offset(node)),
         NodeShape::LinedProcess => (4.0, at),
-        NodeShape::SlopedRect => (0.0, -h / 1.5 / 4.0 + 15.0 - start),
+        NodeShape::SlopedRect => (inset.0, -h / 1.5 / 4.0 + 15.0 - start),
         NodeShape::Odd => (h / 8.0, at),
         _ if tw == 0.0 => (0.0, 0.0),
         _ => (0.0, top),
@@ -2250,7 +2311,7 @@ fn emit_look_drawable(
 /// `Some`, a fill `<path>` is emitted (even if the drawable has no fill area, in
 /// which case its `d` is empty — matching rough.js, which still emits the element
 /// whenever `options.fill` is set); when `None`, no fill element is emitted
-/// (rough.js creates none for `fill: "none"`). `sw` is the stroke-width attribute.
+/// (rough.js creates none for `fill: "none"` or an empty one). `sw` is the stroke-width attribute.
 ///
 /// [`Drawable`]: roughr::Drawable
 #[allow(clippy::too_many_arguments)]
@@ -2264,7 +2325,7 @@ fn emit_drawable(
     sw: &str,
     dash: &str,
 ) {
-    if let Some(fc) = fill {
+    if let Some(fc) = fill.filter(|f| !f.is_empty()) {
         emit_fill(s, drawable, evenodd, st, fc);
     }
     let stroke_d = drawable.stroke_path(None);
@@ -2523,9 +2584,9 @@ pub(crate) fn edge_path_data(edge: &PlacedEdge, mut points: Vec<(f64, f64)>) -> 
     curve::path(edge.curve, &points)
 }
 
-fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], roughness: f64) {
+fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], look: Look) {
     let route = edge_route(edge, nodes);
-    if is_hand_drawn(roughness) {
+    if look == Look::HandDrawn {
         emit_sketched_edge(s, edge, &sketch::edge_path(edge, &route));
         return;
     }
@@ -2535,25 +2596,51 @@ fn render_edge_path(s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode], rou
         concat!(
             r#"<path id="{id}-{eid}" "#,
             r#"class="{cls}{anim}"{st} "#,
-            r#"d="{d}" data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{marker}/>"#,
+            r#"d="{d}" data-edge="true" data-et="edge" data-id="{eid}" data-look="{look}"{marker}/>"#,
         ),
+        look = neo::flat_name(look),
         id = ID,
         eid = edge_id(edge),
         cls = edge_classes(edge.edge_style),
         anim = animation_class(edge),
-        st = style_attr(&edge.style),
+        st = style_attr(&(neo_dashes(edge, look, &d) + &edge.style)),
         d = d,
-        marker = edge_markers(edge, edge.stroke.as_deref()),
+        marker = edge_markers(edge, look, edge.stroke.as_deref()),
     );
 }
 
 /// An edge's ` marker-start` and ` marker-end` attributes.
-fn edge_markers(edge: &PlacedEdge, color: Option<&str>) -> String {
+fn edge_markers(edge: &PlacedEdge, look: Look, color: Option<&str>) -> String {
+    let margin = marker_margin(edge, look);
     format!(
         "{}{}",
-        marker_ref("Start", edge.arrow_start, color),
-        marker_ref("End", edge.arrow_end, color),
+        marker_ref("Start", edge.arrow_start, margin, color),
+        marker_ref("End", edge.arrow_end, margin, color),
     )
+}
+
+/// The variant of the markers an edge uses: [`neo::margin`], unless its dashes
+/// move.
+fn marker_margin(edge: &PlacedEdge, look: Look) -> &'static str {
+    match edge.animation {
+        Some(_) => "",
+        None => neo::margin(look),
+    }
+}
+
+/// The dash pattern that keeps a `neo` edge (along the path `d`) out of its
+/// markers. The dashes of an animated edge are left to its class.
+fn neo_dashes(edge: &PlacedEdge, look: Look, d: &str) -> String {
+    if look != Look::Neo || edge.animation.is_some() {
+        return String::new();
+    }
+    let gap = |kind| match kind {
+        ArrowType::None => 0.0,
+        ArrowType::Point => 4.0,
+        ArrowType::Cross | ArrowType::Circle => 12.5,
+    };
+    let dashed = edge.edge_style == crate::ir::EdgeStyle::Dotted;
+    neo::dash_style(d, dashed, (gap(edge.arrow_start), gap(edge.arrow_end)))
 }
 
 /// The colour a hand-drawn edge's markers are made for: mermaid passes the
@@ -2578,7 +2665,7 @@ fn emit_sketched_edge(s: &mut String, edge: &PlacedEdge, d: &str) {
         cls = edge_classes(edge.edge_style),
         anim = animation_class(edge),
         st = escape(&edge.style),
-        marker = edge_markers(edge, color.as_deref()),
+        marker = edge_markers(edge, Look::HandDrawn, color.as_deref()),
     );
 }
 
@@ -2617,7 +2704,7 @@ fn marker_name(kind: ArrowType) -> Option<&'static str> {
 }
 
 /// The ` marker-start`/` marker-end` attribute for an arrow end, or empty.
-fn marker_ref(side: &str, kind: ArrowType, color: Option<&str>) -> String {
+fn marker_ref(side: &str, kind: ArrowType, margin: &str, color: Option<&str>) -> String {
     let Some(name) = marker_name(kind) else {
         return String::new();
     };
@@ -2627,115 +2714,18 @@ fn marker_ref(side: &str, kind: ArrowType, color: Option<&str>) -> String {
     } else {
         "marker-end"
     };
-    format!(r#" {attr}="url(#{ID}_flowchart-v2-{name}{side}{suffix})""#)
-}
-
-/// Where the ray from a rounded-rect's centre toward `toward` crosses its
-/// outline (radius `r` corners). On the straight edges this is the rect border;
-/// in a corner it is the quarter-circle arc.
-fn clip_rounded_rect(c: (f64, f64), w: f64, h: f64, r: f64, toward: (f64, f64)) -> (f64, f64) {
-    let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
-    if dx == 0.0 && dy == 0.0 {
-        return c;
-    }
-    let (hw, hh) = (w / 2.0, h / 2.0);
-    // Sharp-rect intersection first.
-    let tx = if dx != 0.0 { hw / dx.abs() } else { f64::MAX };
-    let ty = if dy != 0.0 { hh / dy.abs() } else { f64::MAX };
-    let t = tx.min(ty);
-    let (px, py) = (dx * t, dy * t);
-    // Inner rectangle whose corners are the arc centres.
-    let (ix, iy) = (hw - r, hh - r);
-    if px.abs() > ix && py.abs() > iy {
-        // Corner region: intersect the ray with the corner arc's circle.
-        let corner = (ix * px.signum(), iy * py.signum());
-        // |t*d - corner| = r  ->  quadratic in t; take the far (exit) root.
-        let a = dx * dx + dy * dy;
-        let b = -2.0 * (dx * corner.0 + dy * corner.1);
-        let cc = corner.0 * corner.0 + corner.1 * corner.1 - r * r;
-        let disc = b * b - 4.0 * a * cc;
-        if disc >= 0.0 {
-            let t = (-b + disc.sqrt()) / (2.0 * a);
-            return (c.0 + dx * t, c.1 + dy * t);
-        }
-    }
-    (c.0 + px, c.1 + py)
+    format!(r#" {attr}="url(#{ID}_flowchart-v2-{name}{side}{margin}{suffix})""#)
 }
 
 /// The point where the ray from a node's centre toward `toward` crosses the
 /// node's actual shape boundary. `None` for rectangular shapes (dagre already
 /// routes to the rect border, matching mermaid).
 pub(crate) fn clip_to_shape(node: &PlacedNode, toward: (f64, f64)) -> Option<(f64, f64)> {
-    if let Some(asset) = &node.asset {
-        return Some(asset::intersect(node, asset, toward));
+    let rect = node.shape == NodeShape::Rectangle && node.sketch.is_none();
+    if rect && node.asset.is_none() || toward == (node.cx, node.cy) {
+        return None;
     }
-    if node.sketch.is_some() {
-        return Some(sketch::intersect(node, toward));
-    }
-    let c = (node.cx, node.cy);
-    if let NodeShape::Circle | NodeShape::DoubleCircle = node.shape {
-        let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
-        let len = (dx * dx + dy * dy).sqrt();
-        if len == 0.0 {
-            return None;
-        }
-        let r = node.width / 2.0;
-        return Some((c.0 + dx / len * r, c.1 + dy / len * r));
-    }
-    // Stadium (pill) has fully-rounded ends; a diagonal edge would otherwise end
-    // at the bounding-box corner, outside the shape. Clip to the rounded outline.
-    if let NodeShape::Stadium = node.shape {
-        return Some(clip_rounded_rect(
-            c,
-            node.width,
-            node.height,
-            node.height / 2.0,
-            toward,
-        ));
-    }
-    // Vertical cylinders: dagre routes to the (full-height) bounding rect, but the
-    // top/bottom are elliptical caps, so an edge aimed near a cap ends above/below
-    // the drawn outline. Port mermaid's cylinder `intersect`: rect intersection,
-    // then push the endpoint onto the cap ellipse in the cap region.
-    if let NodeShape::Cylinder | NodeShape::LinedCylinder = node.shape {
-        let (hw, hh) = (node.width / 2.0, node.height / 2.0);
-        let ry = crate::layout::cylinder_ry(node.width);
-        let (dx, dy) = (toward.0 - c.0, toward.1 - c.1);
-        if dx == 0.0 && dy == 0.0 {
-            return None;
-        }
-        // intersect.rect: crossing of the ray with the node's bounding rectangle.
-        let (mut sw, mut sh) = (hw, hh);
-        let (sx, sy);
-        if dy.abs() * hw > dx.abs() * hh {
-            if dy < 0.0 {
-                sh = -sh;
-            }
-            sx = if dy == 0.0 { 0.0 } else { sh * dx / dy };
-            sy = sh;
-        } else {
-            if dx < 0.0 {
-                sw = -sw;
-            }
-            sx = sw;
-            sy = if dx == 0.0 { 0.0 } else { sw * dy / dx };
-        }
-        let y = sy + cylinder_cut((sx, sy), (hw, hh), (hw, ry), dy > 0.0);
-        return Some((c.0 + sx, c.1 + y));
-    }
-    let poly = shape_boundary(node)?;
-    // Find where segment centre→toward crosses a polygon edge.
-    for w in poly.windows(2) {
-        if let Some(p) = segment_intersect(c, toward, w[0], w[1]) {
-            return Some(p);
-        }
-    }
-    // (windows misses the closing edge) check last→first too.
-    if let (Some(&a), Some(&b)) = (poly.last(), poly.first()) {
-        segment_intersect(c, toward, a, b)
-    } else {
-        None
-    }
+    Some(sketch::intersect(node, toward))
 }
 
 /// How far mermaid moves an edge's end from a cylinder's bounding box onto the
@@ -2759,49 +2749,6 @@ fn cylinder_cut(at: (f64, f64), half: (f64, f64), radii: (f64, f64), far: bool) 
         -v
     } else {
         v
-    }
-}
-
-/// Absolute polygon vertices of a node's outline (matching render_shape), or
-/// `None` for rectangular shapes.
-fn shape_boundary(node: &PlacedNode) -> Option<Vec<(f64, f64)>> {
-    if !matches!(
-        node.shape,
-        NodeShape::Rhombus
-            | NodeShape::Hexagon
-            | NodeShape::Parallelogram
-            | NodeShape::LeanLeft
-            | NodeShape::Trapezoid
-            | NodeShape::InvTrapezoid
-    ) {
-        return None;
-    }
-    let (tx, ty) = polygon_shift(node);
-    Some(
-        outline(node)
-            .iter()
-            .map(|p| (p[0] + tx + node.cx, p[1] + ty + node.cy))
-            .collect(),
-    )
-}
-
-/// Intersection point of segments p1→p2 and p3→p4, if they cross.
-fn segment_intersect(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    p3: (f64, f64),
-    p4: (f64, f64),
-) -> Option<(f64, f64)> {
-    let d = (p2.0 - p1.0) * (p4.1 - p3.1) - (p2.1 - p1.1) * (p4.0 - p3.0);
-    if d.abs() < 1e-9 {
-        return None;
-    }
-    let t = ((p3.0 - p1.0) * (p4.1 - p3.1) - (p3.1 - p1.1) * (p4.0 - p3.0)) / d;
-    let u = ((p3.0 - p1.0) * (p2.1 - p1.1) - (p3.1 - p1.1) * (p2.0 - p1.0)) / d;
-    if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-        Some((p1.0 + t * (p2.0 - p1.0), p1.1 + t * (p2.1 - p1.1)))
-    } else {
-        None
     }
 }
 

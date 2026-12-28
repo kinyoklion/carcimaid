@@ -8,23 +8,13 @@
 use std::fmt::Write;
 
 use super::mindmap::{css_number, text_rows};
-use super::{escape, ID};
-use crate::ir::Theme;
+use super::{escape, neo, ID};
 use crate::layout::kanban::{KanbanItem, KanbanLabel, KanbanSection, LaidOutKanban};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's kanban stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/kanban/default.css"),
-        Theme::Base => include_str!("../../resources/kanban/base.css"),
-        Theme::Forest => include_str!("../../resources/kanban/forest.css"),
-        Theme::Dark => include_str!("../../resources/kanban/dark.css"),
-        Theme::Neutral => include_str!("../../resources/kanban/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/kanban.css");
 
 /// The style every item label carries (`cssStyles: ['text-align: left']`).
 const ITEM_LABEL_STYLE: &str = "text-align:left !important";
@@ -84,7 +74,7 @@ pub fn to_svg(k: &LaidOutKanban, background: &Background) -> String {
         );
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(k.theme));
+    s.push_str(&k.theme_vars.stylesheet(STYLE));
     s.push_str("</style><g/>");
 
     if k.sections.is_empty() {
@@ -92,7 +82,7 @@ pub fn to_svg(k: &LaidOutKanban, background: &Background) -> String {
     } else {
         s.push_str(r#"<g class="sections">"#);
         for sec in &k.sections {
-            section(&mut s, sec);
+            section(&mut s, sec, neo::flat_name(k.theme_vars.look()));
         }
         s.push_str("</g>");
     }
@@ -110,16 +100,17 @@ pub fn to_svg(k: &LaidOutKanban, background: &Background) -> String {
 }
 
 /// `kanbanSection`: the cluster's rect and its title.
-fn section(s: &mut String, sec: &KanbanSection) {
+fn section(s: &mut String, sec: &KanbanSection, look: &str) {
     let (x, y, w, h) = sec.rect;
     let _ = write!(
         s,
         concat!(
-            r#"<g class="cluster undefined section-{n}" id="{ID}-{id}" data-look="classic">"#,
+            r#"<g class="cluster undefined section-{n}" id="{ID}-{id}" data-look="{look}">"#,
             r#"<rect style="" rx="5" ry="5" x="{x}" y="{y}" width="{w}" height="{h}"/>"#,
             r#"<g class="cluster-label " transform="translate({lx}, {ly})"><g>"#,
             r#"<rect class="background" style="stroke: none"/>"#,
         ),
+        look = look,
         n = sec.number,
         ID = ID,
         id = escape(&sec.id),

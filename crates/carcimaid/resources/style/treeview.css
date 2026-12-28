@@ -1,0 +1,1 @@
+#my-svg .treeView-node-label{font-size:${treeView.labelFontSize ?? '16px'};fill:${treeView.labelColor ?? 'black'};}#my-svg .treeView-node-line{stroke:${treeView.lineColor ?? 'black'};}

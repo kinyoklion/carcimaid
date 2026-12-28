@@ -1,0 +1,14 @@
+---
+config: {"theme": "redux-color"}
+---
+block-beta
+    columns 3
+    a["Input"] b("Filter") c{"Valid?"}
+    block:group:2
+        columns 2
+        d["One"] e(["Two"])
+    end
+    f[("Store")]
+    a --> b
+    b -- "then" --> c
+    c --> f

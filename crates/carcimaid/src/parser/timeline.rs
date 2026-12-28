@@ -6,7 +6,7 @@
 //! comment wherever a token could start, and a period runs up to the next
 //! `:` or `#`. Every rule is case-insensitive.
 
-use crate::ir::{Theme, Timeline, TimelineConfig, TimelineTask};
+use crate::ir::{Timeline, TimelineConfig, TimelineTask};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -269,14 +269,7 @@ pub fn parse(original: &str, source: &str) -> Result<Timeline> {
     if let Some(v) = size("fontSize") {
         config.font_size = v;
     }
-    if let Some(v) = size("themeVariables.fontSize") {
-        config.css_font_size = v;
-    }
-    config.font_family = get("themeVariables.fontFamily").map(str::to_string);
     t.config = config;
-    t.theme = get("theme")
-        .and_then(super::theme_from_str)
-        .unwrap_or(Theme::Default);
     t.neo = get("look") == Some("neo");
     Ok(t)
 }

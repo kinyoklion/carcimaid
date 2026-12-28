@@ -8,23 +8,12 @@
 use std::fmt::Write;
 
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::radar::{LaidOutRadar, RadarShape, Ring};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// The stylesheet every diagram carries, as the oracle emits it (for the
-/// root id `my-svg`): the same as the xychart's. The radar rules go in
-/// before the `neo` look's.
-pub(super) fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/xychart/default.css"),
-        Theme::Base => include_str!("../../resources/xychart/base.css"),
-        Theme::Forest => include_str!("../../resources/xychart/forest.css"),
-        Theme::Dark => include_str!("../../resources/xychart/dark.css"),
-        Theme::Neutral => include_str!("../../resources/xychart/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/radar.css");
 
 /// Text content as the CLI writes it out: d3 sets it, mermaid's
 /// `decodeEntities` turns the `#name;` placeholders into character
@@ -37,29 +26,6 @@ pub(super) fn shown(s: &str) -> String {
     };
     let with_refs = crate::parser::state::decode_placeholders(&escape_text(s));
     escape_text(&crate::text::decode_html_entities(&with_refs))
-}
-
-/// Set `property` in the rule that starts with `selector` (which ends in
-/// `{`), where the rule has it.
-fn set_property(css: &mut String, selector: &str, property: &str, value: &str) {
-    let Some(start) = css.find(selector).map(|i| i + selector.len()) else {
-        return;
-    };
-    let Some(end) = css[start..].find('}').map(|i| start + i) else {
-        return;
-    };
-    let body = &css[start..end];
-    let needle = format!("{property}:");
-    let at = body
-        .match_indices(&needle)
-        .find(|(i, _)| *i == 0 || body.as_bytes()[i - 1] == b';')
-        .map(|(i, _)| i);
-    let Some(at) = at else {
-        return;
-    };
-    let from = start + at + needle.len();
-    let to = css[from..end].find(';').map_or(end, |i| from + i);
-    css.replace_range(from..to, value);
 }
 
 /// Render a laid-out radar chart.
@@ -125,24 +91,8 @@ pub fn to_svg(r: &LaidOutRadar, background: &Background) -> String {
     if let Some(d) = &r.acc_descr {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, shown(d));
     }
-    let mut common = stylesheet(r.theme).to_string();
-    if let Some(fs) = &r.font_size {
-        for selector in [format!("#{ID}{{"), format!("#{ID} svg{{")] {
-            set_property(&mut common, &selector, "font-size", fs);
-        }
-    }
-    if let Some(c) = &r.line_color {
-        set_property(&mut common, &format!("#{ID} .marker{{"), "fill", c);
-        set_property(&mut common, &format!("#{ID} .marker{{"), "stroke", c);
-        set_property(&mut common, &format!("#{ID} .marker.cross{{"), "stroke", c);
-    }
-    let split = common
-        .find(&format!("#{ID} .node .neo-node"))
-        .unwrap_or(common.len());
     s.push_str("<style>");
-    s.push_str(&common[..split]);
-    s.push_str(&r.css);
-    s.push_str(&common[split..]);
+    s.push_str(&r.theme_vars.stylesheet(STYLE));
     s.push_str("</style><g/>");
 
     let _ = write!(

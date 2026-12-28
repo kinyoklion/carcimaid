@@ -1,0 +1,12 @@
+---
+config: {"theme": "base", "themeVariables": {"primaryColor": "#224466", "primaryTextColor": "#ffffff", "background": "#222222", "darkMode": true, "lineColor": "#ff8800", "fontSize": "20px", "fontFamily": "Courier New, monospace"}}
+---
+architecture-beta
+    group api(cloud)[API]
+    service db(database)[Database] in api
+    service disk(disk)[Storage] in api
+    service server(server)[Server] in api
+    service user(internet)[User]
+    db:L -- R:server
+    disk:T -[copies]- B:server
+    user:R --> L:server

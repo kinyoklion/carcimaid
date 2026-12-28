@@ -10,7 +10,8 @@
 use std::fmt::Write;
 
 use super::xychart::js_num;
-use crate::ir::{Radar, Theme};
+use crate::ir::Radar;
+use crate::theme::ThemeVariables;
 
 /// A graticule ring.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,7 +52,7 @@ pub struct RadarLegendItem {
 /// A laid-out radar chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutRadar {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub title: String,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
@@ -68,12 +69,6 @@ pub struct LaidOutRadar {
     pub curves: Vec<(usize, RadarShape)>,
     pub legend: Vec<RadarLegendItem>,
     pub title_y: f64,
-    /// The radar rules of the stylesheet.
-    pub css: String,
-    /// `themeVariables.fontSize` and `lineColor` overrides, which the
-    /// stylesheet every diagram carries reads too.
-    pub font_size: Option<String>,
-    pub line_color: Option<String>,
 }
 
 /// `Math.max(a, b)`: `NaN` if either is.
@@ -227,7 +222,7 @@ pub fn layout(r: &Radar) -> LaidOutRadar {
     }
 
     LaidOutRadar {
-        theme: r.theme,
+        theme_vars: ThemeVariables::new(&r.theming),
         title: r.title.clone(),
         acc_title: r.acc_title.clone(),
         acc_descr: r.acc_descr.clone(),
@@ -240,126 +235,7 @@ pub fn layout(r: &Radar) -> LaidOutRadar {
         curves,
         legend,
         title_y: -c.height / 2.0 - c.margin_top,
-        css: stylesheet(r),
-        font_size: override_of(r, "fontSize").map(css_value),
-        line_color: override_of(r, "lineColor").map(css_value),
     }
-}
-
-// ---------------------------------------------------------------------------
-// Stylesheet
-// ---------------------------------------------------------------------------
-
-/// The theme's `titleColor` and `lineColor` (the radar axis colour).
-fn theme_colors(theme: Theme) -> (&'static str, &'static str) {
-    match theme {
-        Theme::Default => ("#333", "#333333"),
-        Theme::Base => ("rgb(8.5000000002, 5.7500000001, 0)", "#0b0b0b"),
-        Theme::Forest => ("#333", "#000000"),
-        Theme::Dark => ("#F9FFFE", "lightgrey"),
-        Theme::Neutral => ("#333", "#666"),
-    }
-}
-
-fn override_of<'a>(r: &'a Radar, key: &str) -> Option<&'a str> {
-    r.theme_overrides
-        .iter()
-        .rev()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v.as_str())
-}
-
-/// A configuration value as it lands in the stylesheet: numbers the way
-/// JavaScript prints them, anything else verbatim.
-fn css_value(v: &str) -> String {
-    let t = v.trim();
-    match t.parse::<f64>() {
-        Ok(n) if !t.is_empty() && !t.starts_with(['+', 'i', 'I', 'n', 'N']) => js_num(n),
-        _ => t.to_string(),
-    }
-}
-
-/// The radar rules of mermaid's stylesheet (`styles.ts`).
-///
-/// The theme variables are the theme's, with the `themeVariables` overrides
-/// on top. A theme the configuration names derives its radar axis colour
-/// from an overridden `lineColor`. An overriding `themeVariables.radar`
-/// object replaces the theme's: the keys it leaves out fall back to the
-/// default theme's.
-fn stylesheet(r: &Radar) -> String {
-    let ov = |k: &str| override_of(r, k);
-    let (title_color, line_color) = theme_colors(r.theme);
-    let title_color = ov("titleColor").unwrap_or(title_color);
-    let font_size = ov("fontSize").unwrap_or("16px");
-    let radar_object = r
-        .theme_overrides
-        .iter()
-        .any(|(k, _)| k.starts_with("radar."));
-    let axis_color = if radar_object {
-        "#333333"
-    } else if r.theme_explicit {
-        ov("lineColor").unwrap_or(line_color)
-    } else {
-        line_color
-    };
-    let opt = |k: &str, default: &str| {
-        ov(&format!("radar.{k}"))
-            .map(css_value)
-            .unwrap_or_else(|| default.to_string())
-    };
-    let axis_color = opt("axisColor", axis_color);
-    let axis_stroke_width = opt("axisStrokeWidth", "2");
-    let axis_label_font_size = opt("axisLabelFontSize", "12");
-    let curve_opacity = opt("curveOpacity", "0.5");
-    let curve_stroke_width = opt("curveStrokeWidth", "2");
-    let graticule_color = opt("graticuleColor", "#DEDEDE");
-    let graticule_stroke_width = opt("graticuleStrokeWidth", "1");
-    let graticule_opacity = opt("graticuleOpacity", "0.3");
-    let legend_font_size = opt("legendFontSize", "12");
-
-    let id = crate::render::ID;
-    let mut s = String::new();
-    let _ = write!(
-        s,
-        concat!(
-            "#{id} .radarTitle{{font-size:{fs};color:{tc};dominant-baseline:hanging;",
-            "text-anchor:middle;}}",
-            "#{id} .radarAxisLine{{stroke:{ac};stroke-width:{asw};}}",
-            "#{id} .radarAxisLabel{{dominant-baseline:middle;text-anchor:middle;",
-            "font-size:{alfs}px;color:{ac};}}",
-            "#{id} .radarGraticule{{fill:{gc};fill-opacity:{go};stroke:{gc};stroke-width:{gsw};}}",
-            "#{id} .radarLegendText{{text-anchor:start;font-size:{lfs}px;",
-            "dominant-baseline:hanging;}}",
-        ),
-        id = id,
-        fs = css_value(font_size),
-        tc = css_value(title_color),
-        ac = axis_color,
-        asw = axis_stroke_width,
-        alfs = axis_label_font_size,
-        gc = graticule_color,
-        go = graticule_opacity,
-        gsw = graticule_stroke_width,
-        lfs = legend_font_size,
-    );
-    let scales = super::treemap::scales(r.theme);
-    for (i, fill) in scales.fill.iter().enumerate() {
-        let color = ov(&format!("cScale{i}")).map_or_else(|| fill.to_string(), css_value);
-        let _ = write!(
-            s,
-            concat!(
-                "#{id} .radarCurve-{i}{{color:{c};fill:{c};fill-opacity:{o};stroke:{c};",
-                "stroke-width:{w};}}",
-                "#{id} .radarLegendBox-{i}{{fill:{c};fill-opacity:{o};stroke:{c};}}",
-            ),
-            id = id,
-            i = i,
-            c = color,
-            o = curve_opacity,
-            w = curve_stroke_width,
-        );
-    }
-    s
 }
 
 #[cfg(test)]

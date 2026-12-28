@@ -9,7 +9,7 @@
 
 use super::timeline::{boundary, is_space, keyword_line, keyword_then, run, starts_with_ci};
 use super::{config, xychart::sanitize};
-use crate::ir::{Journey, JourneyConfig, JourneyTask, JourneyTextPlacement, Theme};
+use crate::ir::{Journey, JourneyConfig, JourneyTask, JourneyTextPlacement};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -260,9 +260,6 @@ pub fn parse(original: &str, source: &str) -> Result<Journey> {
         c.use_max_width = v == "true";
     }
     j.config = c;
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    j.theme_explicit = theme.is_some();
-    j.theme = theme.unwrap_or(Theme::Default);
     Ok(j)
 }
 
@@ -354,6 +351,5 @@ mod tests {
         assert_eq!(j.config.left_margin, 100.0);
         assert_eq!(j.config.text_placement, JourneyTextPlacement::Tspan);
         assert_eq!(j.config.title_color, "#2900A5");
-        assert_eq!(j.theme, Theme::Dark);
     }
 }

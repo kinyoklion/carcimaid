@@ -1,0 +1,22 @@
+---
+config: {"look": "neo", "theme": "redux-color"}
+---
+classDiagram
+    class Shape {
+        <<interface>>
+        +int sides
+        +area() float
+    }
+    class Circle {
+        -float radius
+    }
+    namespace Drawing {
+        class Canvas {
+            +draw(Shape s)
+        }
+        class Pen
+    }
+    Shape <|.. Circle : is a
+    Canvas "1" *-- "many" Shape : holds
+    Canvas --> Pen
+    note for Circle "Has no sides"

@@ -15,23 +15,14 @@ use std::fmt::Write;
 use super::mindmap::css_number;
 use super::timeline::shown;
 use super::{escape, ID};
-use crate::ir::{JourneyTextPlacement, Theme};
+use crate::ir::JourneyTextPlacement;
 use crate::layout::journey::{split_breaks, JourneyItem, LaidOutJourney, MAX_HEIGHT};
 use crate::layout::xychart::js_num;
 use crate::text::{line_height, wrap_label_advance};
 use crate::Background;
 
-/// mermaid's journey stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/journey/default.css"),
-        Theme::Base => include_str!("../../resources/journey/base.css"),
-        Theme::Forest => include_str!("../../resources/journey/forest.css"),
-        Theme::Dark => include_str!("../../resources/journey/dark.css"),
-        Theme::Neutral => include_str!("../../resources/journey/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/journey.css");
 
 /// The face's mouth for a score above 3: d3's `arc()` from π/2 to 3π/2,
 /// radii 7.5 and 15/2.2.
@@ -42,7 +33,7 @@ const FROWN: &str = "M-7.5,0A7.5,7.5,0,1,1,7.5,0L6.818,0A6.818,6.818,0,1,0,-6.81
 /// A CSS `font-family` list as Chromium serialises it: a family that is
 /// one identifier is written bare, any other quoted (a generic family keeps
 /// the quotes it was written with).
-pub(super) fn font_family(list: &str) -> String {
+pub(crate) fn font_family(list: &str) -> String {
     let identifier = |w: &str| {
         let mut cs = w.chars();
         cs.next()
@@ -177,12 +168,7 @@ fn html_label_as_text(
     class: &str,
 ) {
     const SIZE: f64 = 16.0;
-    const RULE: &str = "#my-svg .label{color:";
-    let css = stylesheet(j.theme);
-    let colour = css
-        .rfind(RULE)
-        .and_then(|i| css[i + RULE.len()..].split([';', '}']).next())
-        .unwrap_or("#333");
+    let colour = escape(j.theme_vars.get("textColor"));
     let cx = js_num(x + w / 2.0);
     let rows: Vec<String> = split_breaks(text)
         .iter()
@@ -282,7 +268,7 @@ pub fn to_svg(j: &LaidOutJourney, background: &Background, librsvg: bool) -> Str
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(j.theme));
+    s.push_str(&j.theme_vars.stylesheet(STYLE));
     let _ = write!(
         s,
         concat!(

@@ -19,62 +19,77 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1880 cases across 28 diagram types** (harvested from mermaid's
+The corpus is **1963 cases across 28 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
 ones). All 28 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
-| flowchart | 232 | 207 |
-| sequence  | 185 | 153 |
-| class     | 113 | 96 |
-| state     | 81  | 81 |
-| git       | 133 | 113 |
-| er        | 62  | 55  |
-| xychart   | 56  | 56  |
-| gantt     | 52  | 52  |
-| block     | 54  | 54  |
-| requirement | 41 | 39 |
-| treemap   | 38  | 38  |
-| mindmap   | 40  | 35  |
-| architecture | 40 | 40 |
-| timeline  | 41  | 41  |
-| quadrant  | 33  | 32  |
-| radar     | 27  | 27  |
-| pie       | 27  | 26  |
-| kanban    | 34  | 34  |
-| sankey    | 46  | 41  |
-| journey   | 37  | 37  |
-| c4        | 32  | 32  |
-| packet    | 28  | 25  |
-| zenuml    | 41  | 40  |
-| venn      | 58  | 54  |
-| ishikawa  | 50  | 45  |
-| treeview  | 62  | 54  |
-| wardley   | 93  | 79  |
-| eventmodeling | 110 | 89 |
-| **total compared** | 1826 | **1675** |
+| flowchart | 263 | 251 |
+| sequence  | 193 | 168 |
+| class     | 118 | 101 |
+| state     | 85 | 85 |
+| git       | 137 | 117 |
+| er        | 67 | 60 |
+| xychart   | 59 | 59 |
+| gantt     | 57 | 57 |
+| block     | 58 | 58 |
+| requirement | 45 | 43 |
+| treemap   | 40 | 40 |
+| mindmap   | 44 | 39 |
+| architecture | 44 | 44 |
+| timeline  | 45 | 45 |
+| quadrant  | 35 | 34 |
+| radar     | 29 | 29 |
+| pie       | 29 | 28 |
+| kanban    | 38 | 38 |
+| sankey    | 48 | 43 |
+| journey   | 41 | 41 |
+| c4        | 34 | 34 |
+| packet    | 30 | 27 |
+| zenuml    | 41 | 40 |
+| venn      | 60 | 56 |
+| ishikawa  | 52 | 47 |
+| treeview  | 64 | 56 |
+| wardley   | 95 | 81 |
+| eventmodeling | 112 | 91 |
+| **total compared** | 1911 | **1812** |
 
-(17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
+(17 of the class cases are inputs the mermaid CLI itself rejects, so all 101
 comparable class cases pass. Likewise 20 git cases open with an indented
-`---` frontmatter block, which mermaid rejects; all 113 others pass. Three er
-cases are inputs mermaid rejects too, so 55 of the 59 comparable ones pass.
+`---` frontmatter block, which mermaid rejects; all 117 others pass. Three er
+cases are inputs mermaid rejects too, so 60 of the 64 comparable ones pass.
 One requirement case closes its frontmatter with an indented `---`, which
-mermaid rejects, so 39 of the 40 comparable ones pass. The five
-`mindmap-tidy-tree` cases indent their frontmatter too, so all 35 comparable
-mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
-comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 45
-of the 47 comparable ones pass. Eight tree view cases are inputs mermaid
-rejects, so all 54 comparable ones pass. 14 Wardley cases are inputs mermaid
-rejects, so all 79 comparable ones pass. 20 event modeling cases are inputs
-mermaid rejects, so 89 of the 90 comparable ones pass. The `pie/negative` case gives a slice a negative value,
-which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
+mermaid rejects, so 43 of the 44 comparable ones pass. The five
+`mindmap-tidy-tree` cases indent their frontmatter too, so all 39 comparable
+mindmaps pass. Four venn cases are inputs mermaid rejects, so all 56
+comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 47
+of the 49 comparable ones pass. Eight tree view cases are inputs mermaid
+rejects, so all 56 comparable ones pass. 14 Wardley cases are inputs mermaid
+rejects, so all 81 comparable ones pass. 20 event modeling cases are inputs
+mermaid rejects, so 91 of the 92 comparable ones pass. The `pie/negative` case gives a slice a negative value,
+which mermaid rejects, so all 28 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
-label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
+label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 43
 comparable ones pass. Three packet cases are inputs mermaid rejects (blocks
-that skip a bit, run backwards or have no bits), so all 25 comparable packet
+that skip a bit, run backwards or have no bits), so all 27 comparable packet
 diagrams pass. The zenuml case that does not pass draws emoji in message
 text, which Chromium measures from its emoji font.)
+
+## Themes and looks
+
+Every type but ZenUML gets its stylesheet, and the colours written onto its
+elements, from `theme.rs`: a port of mermaid's eleven theme classes (`default`,
+`base`, `dark`, `forest`, `neutral`, `neo`, `neo-dark`, `redux`, `redux-dark`,
+`redux-color` and `redux-dark-color`) and of the `styles` functions, so
+`themeVariables`, the colours derived from them, `fontFamily` and `themeCSS` are
+honoured. The theme's `fontFamily` and `fontSize` also size the labels, in the
+faces `text::Family` lists (other families measure as DejaVu Sans).
+
+`look: neo` draws the shapes, paddings, markers, gradients and shadows of
+mermaid's neo look, for the types that have one. The structural comparison
+ignores `<style>`, so `crates/carcimaid/tests/stylesheets.rs` compares the
+stylesheets: each type in each theme and look, and with overrides.
 
 ## Flowchart
 
@@ -89,10 +104,6 @@ tooltip becomes the node's `title`. `look: handDrawn` nodes, clusters and edges
 are drawn by the `roughr` crate (rough.js port): with the oracle's
 `handDrawnSeed: 1` the sketches match mermaid's, and nodes are laid out at their
 sketched size.
-The stylesheet and the colours written onto elements come from `theme.rs`, a
-port of mermaid's theme classes, so `themeVariables` and the colours derived
-from them are honoured; `fontFamily` and `fontSize` also size the labels, in
-the faces `text::Family` lists (other families measure as DejaVu Sans).
 
 Edges can have ids (`A id@--> B`), by which `class` and `@{ curve, animate,
 animation }` apply to them, and `~~~` edges only take part in the layout. The
@@ -158,10 +169,10 @@ Remaining:
   from an element of the surrounding page, so it only declares the participant.
 - **Link menus on figures** (`actor`, `boundary`, `control`, `entity`) — mermaid
   fails to render these diagrams; carcimaid draws them without the menu.
-- **Top-level `fontFamily`/`fontSize`** (and `config.sequence`'s) — mermaid
-  measures actor and message labels with these; carcimaid always uses the
-  default font. `themeVariables` fonts, which only restyle the text and resize
-  notes, are honoured.
+- **Top-level `fontSize`** and `config.sequence`'s fonts — mermaid measures
+  actor and message labels with these; carcimaid reads only the top-level
+  `fontFamily`. Labels that wrap with a hyphen in a monospace font may break at
+  another letter.
 
 ## Class
 
@@ -188,8 +199,8 @@ self-loops · `style`/`cssClass`/`classDef` · `link`/`click`
 Remaining:
 
 - **Markdown in members** (`**bold**`, `*italic*`, `_x_`) and **HTML in notes**.
-- **ELK / neo look** for class diagrams (the corpus's `elk-v3` and `handDrawn`
-  cases don't actually select them).
+- **ELK / `handDrawn`** for class diagrams (the corpus's `elk-v3` and
+  `handDrawn` cases don't actually select them).
 
 ## State
 
@@ -213,7 +224,7 @@ clipping · edge labels at dagre's point or the cut path's midpoint · themes.
 
 Remaining:
 
-- **`look: handDrawn`** and the **neo** look draw states like the classic look.
+- **`look: handDrawn`** draws states like the classic look.
 - **`click` links** on states are parsed but not drawn.
 - **Markdown** in labels is limited to dropping escape tokens (`\\`).
 
@@ -237,15 +248,11 @@ symbols (normal, merge, reverse, highlight, cherry-pick) · commit labels
 (rotated or not) and tags in all three directions · arrows with mermaid's lane
 search for rerouted ones · `parallelCommits` · `showBranches`,
 `showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder` ·
-the git stylesheet and gradient `<defs>` for the five themes (the corpus
-adds hand-written `dark` and `forest` cases).
+the git stylesheet and gradient `<defs>` for every theme, and the neo look (the
+corpus adds hand-written cases for the themes and overrides).
 
 Remaining:
 
-- **`look: neo`** and the `redux*`/`neo*` themes (their geometry and
-  drop-shadow filters) are not modelled; the corpus has none.
-- **`themeVariables`** overrides (`git0`…, `commitLabelColor`, …) are ignored:
-  the stylesheet is the theme's stock one.
 - Commit ids and tags are not passed through mermaid's `sanitizeText`.
 
 ## Entity relationship
@@ -269,16 +276,16 @@ HTML tags kept as words, `<br>` breaks, wrapping at 200px for edge labels and
 plain entities) · label styles (their font size is measured; a bold
 `font-weight` never reaches the words) · self-relationships split through two
 waypoints · edge labels at dagre's point, measured at 16px and centred at
-14px · titles, accessibility text, the stylesheet and gradient for the five
-themes (the corpus adds hand-written `base`, `dark` and `neutral` cases).
+14px · titles, accessibility text, the stylesheet and gradient for every
+theme (the corpus adds hand-written `base`, `dark` and `neutral` cases).
 
 Remaining:
 
 - **Fallback-font glyphs** — emoji, CJK and some symbols are measured as one
   em; Chromium draws them from fallback fonts with their own widths, which
   leaves the four non-passing cases a few pixels off.
-- **`look: handDrawn`** and the **neo** look (and its markers) draw like the
-  classic look; `layout: elk` is not used for ER diagrams.
+- **`look: handDrawn`** draws like the classic look; `layout: elk` is not used
+  for ER diagrams.
 - **Markdown** beyond emphasis, inline HTML and line breaks (headings, lists,
   code spans, `~~strikethrough~~`) is treated as plain text.
 - `config.er` options (`nodeSpacing`, `entityPadding`, `minEntityWidth`, …)
@@ -303,7 +310,7 @@ rounded to three decimals) in both orientations · `showDataLabel` /
 `showDataLabelOutsideBar` labels with mermaid's uniform font-size search ·
 the `config.xyChart` options from frontmatter or `%%{init}%%` (a small nested
 config reader, `parser/config.rs`) · `themeVariables.xyChart` colours and the
-five themes' palettes and stylesheets · titles and accessibility text.
+themes' palettes and stylesheets · titles and accessibility text.
 
 Text is measured as `getBoundingClientRect` reports it, in screen pixels: the
 root `<svg>` is `width: 100%` with the chart width as `max-width`, and the
@@ -315,8 +322,6 @@ Remaining:
 - **HTML in labels**: mermaid passes titles and categories through DOMPurify;
   carcimaid decodes and re-escapes character references but keeps tags as
   written (DOMPurify would close an unclosed `<b>`).
-- `themeVariables` other than `xyChart` (e.g. `primaryTextColor`) and
-  `fontFamily` overrides do not change the colours or stylesheet.
 
 ## Gantt
 
@@ -339,7 +344,7 @@ reports, with SVG's whitespace collapsing), section titles in JavaScript
 object-key order, excluded-day ranges, d3's time scale, ticks (automatic or
 `tickInterval`, with `weekday`) and `timeFormat` labels on a bottom (and
 `config.gantt.topAxis`) axis, the today marker and its style · the
-`config.gantt` options, the five themes' stylesheets and `themeVariables`
+`config.gantt` options, every theme's stylesheet and `themeVariables`
 (`theme.rs`).
 
 mermaid reads the clock: the today marker, dates whose format has no day
@@ -379,7 +384,7 @@ old dagre-wrapper shapes (`nodes.js`), their `intersect` functions and
 labels drawn as `createText`'s tspans, measured as Chromium's `getBBox`
 reports them (each word shaped on its own with its advance rounded up to
 1/64px, row heights in single precision, stray `<`/`>` kept as text) · the
-edge, class and style CSS and the five themes' stylesheets.
+edge, class and style CSS and every theme's stylesheet.
 
 Remaining:
 
@@ -387,7 +392,6 @@ Remaining:
   accepts them but mangles the chain (it draws a block named `undefined`).
 - Markdown strings (`"`…`"`) fail in mermaid 11.15 (its lexer returns a
   token the grammar does not expect), and in carcimaid too.
-- `themeVariables` overrides do not change the stylesheet.
 
 ## Requirement
 
@@ -412,7 +416,7 @@ line is present, as mermaid does) · markdown in names and fields · node
 styles on the box, divider and labels · the two requirement markers, dashed
 and `contains` edges, `<<kind>>` labels at dagre's point or the route's
 midpoint (rounded to five decimals as mermaid does) · titles, accessibility
-text and the five themes' stylesheets (the corpus adds hand-written `base`,
+text and every theme's stylesheet (the corpus adds hand-written `base`,
 `dark`, `forest` and `neutral` cases).
 
 Remaining:
@@ -420,10 +424,8 @@ Remaining:
 - **Italic and kerned bold text**: an italic name is measured upright, and
   Chromium kerns some bold pairs (a user style making body text bold) that
   carcimaid does not, leaving such boxes up to a pixel off.
-- **`look: handDrawn`** and the **neo** look (and its markers) draw like the
-  classic look; `layout: elk` is not used.
+- **`look: handDrawn`** draws like the classic look; `layout: elk` is not used.
 - A relationship naming neither a requirement nor an element is an error.
-- `themeVariables` overrides do not change the stylesheet.
 
 ## Treemap
 
@@ -432,7 +434,7 @@ Langium grammar's lexer and parser (indentation nesting, values with commas,
 `classDef` and `:::class`, `title`/`accTitle`/`accDescr`, and the errors
 mermaid throws for anything its lexer or parser rejects) · d3-hierarchy's
 sum, sort and squarified tiling with mermaid's paddings, rounded · the
-ordinal colour scales in mermaid's call order, for all five themes · section
+ordinal colour scales in mermaid's call order, for every theme · section
 labels cut short with `...` and leaf labels shrunk to fit, measured as
 Chromium measures them in an SVG scaled into the CLI's 800px page (the screen
 font size floored to 1/100px and to FreeType's 1/64, advances rounded up) ·
@@ -445,8 +447,6 @@ sections).
 
 Remaining:
 
-- `themeVariables` overrides (`cScale*`, `cScalePeer*`, `cScaleLabel*`) do
-  not change the colours or the stylesheet.
 - Glyphs DejaVu Sans lacks (emoji, some symbols) are measured without the
   fallback font, so such labels may be sized differently.
 - By design, a `valueFormat` width over 1024 fails the render (d3 pads to
@@ -463,7 +463,7 @@ layouts, refined with fmin's Nelder–Mead, and its label placement, with
 `Math.random` replayed and `Math.acos`/`atan2` ported from fdlibm so the
 minimizers stop where V8's do · the grid of `text` nodes and its debug
 outlines · inline styles reserialized as Chromium writes them back out ·
-`look: handDrawn`, with rough.js's cross-hatch fill · the five themes with
+`look: handDrawn`, with rough.js's cross-hatch fill · every theme with
 `themeVariables` overrides · the `config.venn` options (the corpus adds
 hand-written cases for all of these).
 
@@ -474,14 +474,14 @@ Remaining:
 
 ## Ishikawa
 
-Done (47 cases compared, 45 without structural differences and nearly all of
+Done (49 cases compared, 47 without structural differences and nearly all of
 those byte for byte): the jison grammar, with its rules on blank lines (one
 right after the header is an error, as in mermaid) and on the header keyword,
 and `ishikawaDb`'s nesting · the renderer's bones, whose place depends on the
 measured labels · labels wrapped by characters, `<br>` breaks and entity
 escapes · `fontSize`, which only spaces the lines, and
 `themeVariables.fontSize`, which sizes the causes' labels ·
-`look: handDrawn` · the five themes with `themeVariables` overrides ·
+`look: handDrawn` · every theme with `themeVariables` overrides ·
 `diagramPadding` and `useMaxWidth`.
 
 Remaining:
@@ -492,7 +492,7 @@ Remaining:
 
 ## Tree view
 
-Done (54 cases compared, all without structural differences and nearly all of
+Done (56 cases compared, all without structural differences and nearly all of
 them byte for byte): the Langium grammar, where blanks at the end of a line
 indent the next name (or are an error, as in mermaid) and statements come
 before the names · rows as high as their label's `getBBox`, down to nothing
@@ -504,13 +504,13 @@ otherwise.
 
 ## Wardley maps
 
-Done (79 cases compared, all of them the same element for element and
+Done (81 cases compared, all of them the same element for element and
 attribute for attribute): the Langium grammar and its lexer, whose keywords have
 no word boundary (`buyer` cannot start a bare name) and whose bare names run on
 over spaces; checked against mermaid's own parser on 2,500 random inputs as well
 · the builder's bookkeeping (repeated components move, links find pipeline
 components by name, `evolve` does not) · every element the renderer draws ·
-the `wardley` theme variables in all five themes, and the fallbacks they give
+the `wardley` theme variables in every theme, and the fallbacks they give
 way to when a diagram names a theme and sets some of them · the box of
 annotations, measured at the size the page shrinks a wide map to.
 
@@ -527,7 +527,7 @@ counterpart of.
 Done, but for the width of labels in a bold serif font (we have no such face to
 measure with): the Langium grammar and its lexer, the sizes of the boxes, which
 mermaid takes from their HTML measured as text, the swimlanes and arrows, and
-the `em…` theme variables in all five themes. Checked against mermaid's own
+the `em…` theme variables in every theme. Checked against mermaid's own
 output on 2,400 random inputs, valid and invalid, as well: the differences left
 are entity escapes that mermaid cuts in half at the end of data, a tag that never
 ends, and an unclosed `%%{`.
@@ -558,15 +558,16 @@ with `findCenterOfTree`, the spring embedder with its FR grid, and V8's
 `Math.pow` values for the cooling schedule) · edges between the points where
 cytoscape clips them at its default 30px round nodes · sections, classes,
 the viewBox and `config.mindmap` (`padding`, `maxNodeWidth`, `useMaxWidth`),
-the stylesheets and the drop-shadow and gradient definitions of all five
-themes (the corpus adds hand-written cases for the shapes, icons and classes,
+the stylesheets and the drop-shadow and gradient definitions of every
+theme (the corpus adds hand-written cases for the shapes, icons and classes,
 markdown, HTML entities, `#…;` placeholders and escaped text, wrapping, config, the dark and
 forest themes, a deep tree and an empty mindmap).
 
 Remaining:
 
-- The `tidy-tree` layout, the neo and `handDrawn` looks and `themeVariables`
-  overrides are not used.
+- The `tidy-tree` layout and the `handDrawn` look are not used.
+- A cloud's box can differ from Chromium's in the last bit, which the layout of
+  a large neo mindmap amplifies to a visible shift.
 - A graph of a thousand nodes or more has a different cooling schedule,
   which uses the platform's `pow` rather than V8's values, so it may settle
   differently.
@@ -586,7 +587,7 @@ embedder and its V8 `Math.pow` cooling schedule), run twice as mermaid does,
 with the edges bent between the runs · cytoscape's bounding boxes, edge
 endpoints and segment points · edge labels along X, Y and XY edges, the
 built-in icons with Iconify's id renaming, the viewBox, the
-`config.architecture` options and the stylesheets of all five themes (the
+`config.architecture` options and the stylesheets of every theme (the
 corpus adds hand-written cases for the themes, icons, edge and group-edge
 labels, markdown titles, numeric ids, disconnected services, groups only,
 an untitled diagram, accessibility and config sizes).
@@ -628,17 +629,13 @@ escapes measured as their placeholders and shown as the characters they
 name · `config.timeline` (`leftMargin`, `padding`, `disableMulticolor`,
 `useMaxWidth`), the top-level `fontSize`, `themeVariables.fontSize` and
 `fontFamily`, the neo look's title placement and `data-look`, and the
-stylesheets of all five themes (the corpus adds hand-written cases for
+stylesheets of every theme (the corpus adds hand-written cases for
 both directions, wrapping, long words and titles, comments, colons,
 entities, whitespace, repeated and empty sections, the colour cycle, config
 options and an empty timeline).
 
 Remaining:
 
-- `themeVariables` colour overrides (`cScale0`…) do not change the
-  stylesheet; only the font size and family are applied.
-- The `redux` themes and the neo look's gradient (`useGradient`) are not
-  drawn.
 - One vertical case's height differs from the oracle's in the last bit of
   its single-precision `getBBox`.
 
@@ -658,14 +655,12 @@ overrides, with mermaid's point colour of `hsl(…, NaN%)` (its themes'
 `lighten`/`darken` without an amount), taken from the overridden
 `quadrant1Fill` only when the configuration names the theme, and border
 colours serialised as the browser writes them in a `style` · the
-stylesheets of all five themes (the corpus adds hand-written cases for the
+stylesheets of every theme (the corpus adds hand-written cases for the
 themes, overrides, classes, strings, separators, special characters,
 accessibility and config options).
 
 Remaining:
 
-- `themeVariables` overrides other than the `quadrant*` ones
-  (`primaryColor`, …) do not recompute the quadrant colours.
 - DOMPurify closes tags a title leaves open (`<big>` gains a `</big>`);
   the sanitizer does not.
 
@@ -682,17 +677,12 @@ operation for operation (graticule circles or polygons, fractional `ticks`,
 values clipped to `min`/`max`, the closed round curve and its
 `curveTension`, curves whose entry count differs from the axis count left
 out but kept in the legend) · the `config.radar` options (size, margins,
-`axisScaleFactor`, `axisLabelFactor`, `useMaxWidth`) · the stylesheet of all
-five themes with the `themeVariables` overrides it reads: `cScale0..11`,
+`axisScaleFactor`, `axisLabelFactor`, `useMaxWidth`) · the stylesheet of every
+theme with the `themeVariables` overrides it reads: `cScale0..11`,
 `titleColor`, `fontSize`, `lineColor` (which recolours the axes only when
 the configuration names the theme) and a `radar` object (whose missing keys
 fall back to the default theme's). The corpus adds hand-written cases for
 these; every radar case matches the oracle byte for byte.
-
-Remaining:
-
-- `themeVariables` overrides that only feed derived colours (`primaryColor`,
-  `background`, …) do not recompute the curve colours.
 
 ## Pie chart
 
@@ -707,19 +697,13 @@ legend keeping every section, the viewBox grown to the longest legend
 label and to the title (measured as `getBoundingClientRect` does: the
 advance rounded up to 1/64px, the ink as it is, DejaVu's `ff`/`fi`/`fl`
 ligatures formed) · `config.pie` (`textPosition`, `useMaxWidth`) · the
-stylesheet of all five themes with the `themeVariables` it reads: `pie1` …
+stylesheet of every theme with the `themeVariables` it reads: `pie1` …
 `pie12` (dark leaves `pie12` unset, so its twelfth slice has no fill),
 `cScale*` (which the dark and neutral themes copy into the pie colours) and
 the `pie*` sizes, colours, stroke widths and opacity. The legend swatches'
 `hsl()` colours are serialized as Chromium computes them (CSS Color 4 in
 single precision). Every pie chart in the corpus matches the oracle byte
 for byte.
-
-Remaining:
-
-- `themeVariables` overrides that only feed derived colours (`primaryColor`,
-  `textColor`, …) do not recompute the pie colours.
-- `fontFamily` overrides do not reach the stylesheet or the measurements.
 
 ## Kanban
 
@@ -739,15 +723,14 @@ and the viewBox from the drawing's `getBBox` with the `mindmap` padding and
 `kanbanSection` cluster and the `kanbanItem` card: markdown labels wrapped
 10px inside the card, the ticket (linked through `ticketBaseUrl`) and the
 assignee under the title, the priority bar (none for `Medium` and unknown
-priorities), an icon's label background · the stylesheet of all five
-themes. Labels' heights are unioned row by row in single precision, as
+priorities), an icon's label background · the stylesheet of every
+theme. Labels' heights are unioned row by row in single precision, as
 Chromium does. Every kanban case in the corpus matches the oracle
 structurally; most match it byte for byte, the rest differ only in the
 last bit of a float where a height falls halfway between two.
 
 Remaining:
 
-- `themeVariables` overrides are not applied to the stylesheet.
 - `look: handDrawn` draws the sections like the classic look (mermaid
   sketches them with rough.js; its cards stay classic either way).
 - Icons are not drawn (mermaid only gives their label a background).
@@ -773,13 +756,8 @@ source, target or a fixed colour, and the viewBox from the drawing's
 `getBBox()` in single precision (labels included, the `text-anchor: end`
 shift in 26.6 fixed point; empty rects and paths with NaN coordinates left
 out, as Chromium leaves them out, so zero, NaN and infinite values and
-`nodeWidth: 0` size the drawing as mermaid does) · the sankey stylesheet in all five themes.
+`nodeWidth: 0` size the drawing as mermaid does) · the sankey stylesheet in every theme.
 Every sankey case in the corpus matches the oracle byte for byte.
-
-Remaining:
-
-- `themeVariables` overrides (`fontFamily`, `mainBkg`, `textColor`) are
-  not applied to the stylesheet.
 
 ## User journey
 
@@ -799,15 +777,13 @@ faces (smile above 3, frown below, a flat mouth otherwise, `NaN`
 included), boxes, people and labels in the `fo`, `tspan` and `old`
 placements, `<br>` splitting the `tspan` lines · the title, the activity
 line, the bounds and the viewBox, and the `config.journey` options · the
-journey stylesheet in all five themes. Every journey in the corpus matches
+journey stylesheet in every theme. Every journey in the corpus matches
 the oracle byte for byte.
 
 Remaining:
 
 - `actorColours` and other list-valued options are not read (the
   configuration reader takes scalars only).
-- `themeVariables` overrides (`fillType0`…, `actor0`…, `faceColor`) are
-  not applied to the stylesheet.
 
 ## C4
 
@@ -829,7 +805,7 @@ wrapped as `wrapLabel` wraps it, the edge points of each relationship, and
 (solid), relationships (a line, then quadratic curves) with their labels,
 in the `tspan`, `fo` and `old` placements, and the icon symbols and
 markers · the title and the viewBox, the `config.c4` options, and the C4
-stylesheet in all five themes. Every C4 diagram in the corpus matches the
+stylesheet in every theme. Every C4 diagram in the corpus matches the
 oracle structurally, 27 of the 32 byte for byte.
 
 Text is measured in Open Sans (vendored; the oracle's image installs it),
@@ -858,7 +834,7 @@ crosses the end of a row is split there; rows stop at 10000) · titles
 the boxes, labels and bit numbers (one centred number for a one-bit
 block), the title row, and the viewBox · `config.packet` (`rowHeight`,
 `bitWidth`, `bitsPerRow`, `showBits`, which adds 10 to `paddingY`,
-`paddingX`, `paddingY`, `useMaxWidth`) · `styles.ts` in all five themes,
+`paddingX`, `paddingY`, `useMaxWidth`) · `styles.ts` in every theme,
 with the `packet` theme variables as mermaid ends up with them: its
 `sanitizeDirective` drops every key the default configuration does not
 use, which leaves only `labelColor`, `labelFontSize`, `titleColor` and
@@ -866,11 +842,6 @@ use, which leaves only `labelColor`, `labelFontSize`, `titleColor` and
 replaces the colours the theme derives from `primaryTextColor` and
 `background`/`mainBkg`. Every packet diagram in the corpus matches the
 oracle byte for byte.
-
-Remaining:
-
-- `themeVariables` overrides that only feed derived colours (`primaryColor`,
-  …) do not recompute the dark theme's packet colours.
 
 ## ZenUML
 

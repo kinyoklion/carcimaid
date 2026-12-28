@@ -12,7 +12,7 @@ use crate::datetime::{
     self, dayjs_add, dayjs_diff_years, dayjs_format, dayjs_strict, start_of_day, Interval, Unit,
     DAY, HOUR, MINUTE, SECOND, WEEK,
 };
-use crate::ir::{Gantt, Theme};
+use crate::ir::Gantt;
 use crate::layout::xychart::{js_num, js_round};
 use crate::text::Font;
 use crate::theme::ThemeVariables;
@@ -21,7 +21,6 @@ use crate::{Error, Result};
 /// A laid-out gantt chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutGantt {
-    pub theme: Theme,
     /// The theme's variables with the chart's `themeVariables` applied.
     pub theme_vars: ThemeVariables,
     pub title: String,
@@ -490,7 +489,7 @@ fn custom_interval(spec: &str, weekday: &str, d0: f64, d1: f64) -> Option<Interv
 pub fn layout(g: &Gantt) -> Result<LaidOutGantt> {
     let conf = &g.config;
     let now = now(g);
-    let theme_vars = ThemeVariables::new(g.theme, g.theme_explicit, &g.theme_variables);
+    let theme_vars = ThemeVariables::new(&g.theming);
     // The labels' size is an attribute from `gantt.fontSize`; only their
     // family is the theme's.
     let label_font = Font {
@@ -848,7 +847,6 @@ pub fn layout(g: &Gantt) -> Result<LaidOutGantt> {
     });
 
     Ok(LaidOutGantt {
-        theme: g.theme,
         theme_vars,
         title: g.title.clone(),
         acc_title: g.acc_title.clone(),

@@ -681,8 +681,8 @@ impl Canvas {
 
 /// Lay out an Ishikawa diagram.
 pub fn layout(d: &IshikawaDiagram) -> LaidOutIshikawa {
-    let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
-    let hand_drawn = d.look == Look::HandDrawn;
+    let theme_vars = ThemeVariables::new(&d.theming);
+    let hand_drawn = d.theming.look == Look::HandDrawn;
     let canvas = Canvas {
         font: theme_vars.font(),
         line_height: d.font_size * 1.05,

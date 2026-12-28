@@ -1,0 +1,863 @@
+# The FNV-1a hash of the stylesheet mermaid 11.15.0 gives a small diagram of each
+# type, for each theme with a look or overrides (see stylesheets.rs).
+== architecture
+architecture-beta
+ group api(cloud)[API]
+ service db(database)[DB] in api
+ service s(server)[S] in api
+ db:L -- R:s
+-- classic base 9274da1298195271
+-- neo base 9274da1298195271
+-- over base 1b45a11e10777b67
+-- classic dark c046fa4079190daa
+-- css dark 0309a28809c16e02
+-- neo dark c046fa4079190daa
+-- classic default 1236bd6a9174dd1a
+-- neo-unnamed default 1236bd6a9174dd1a
+-- neo default 1236bd6a9174dd1a
+-- over default 8554204872d1e3f6
+-- classic forest eb0ab7c22a38c7af
+-- neo forest eb0ab7c22a38c7af
+-- classic neo c88629caf38cf0c5
+-- neo neo c88629caf38cf0c5
+-- classic neo-dark 86b6e1f5f1597c9b
+-- neo neo-dark 86b6e1f5f1597c9b
+-- classic neutral e332c0e06b93d43a
+-- neo neutral e332c0e06b93d43a
+-- classic redux 6d414106e791dff9
+-- neo redux 6d414106e791dff9
+-- classic redux-color 25330b815aef2cd3
+-- neo redux-color 25330b815aef2cd3
+-- classic redux-dark a9052543a8dc5a1b
+-- neo redux-dark a9052543a8dc5a1b
+-- classic redux-dark-color a9052543a8dc5a1b
+-- neo redux-dark-color a9052543a8dc5a1b
+== block
+block-beta
+ columns 2
+ a["A"] b("B")
+ block:g:2
+  c d
+ end
+ a --> b
+-- classic base bc6e6f4d53ec9d40
+-- neo base bc6e6f4d53ec9d40
+-- over base 6768dba2fa47f59e
+-- classic dark b2735d3387737b3a
+-- css dark 33885dc0810f984e
+-- neo dark b2735d3387737b3a
+-- classic default e3e2fbeff7b102f5
+-- neo-unnamed default e3e2fbeff7b102f5
+-- neo default e3e2fbeff7b102f5
+-- over default aba5b6556fee1914
+-- classic forest 03c56dcd8b2fad09
+-- neo forest 03c56dcd8b2fad09
+-- classic neo df3ac77c10a0f57b
+-- neo neo df3ac77c10a0f57b
+-- classic neo-dark fe9fcb956fffd81c
+-- neo neo-dark fe9fcb956fffd81c
+-- classic neutral 28aa7f7666253c5b
+-- neo neutral 28aa7f7666253c5b
+-- classic redux 1c63684355ef8e14
+-- neo redux 1c63684355ef8e14
+-- classic redux-color b6ae72aabb2ea4f5
+-- neo redux-color b6ae72aabb2ea4f5
+-- classic redux-dark b74df4e1e5d1be9d
+-- neo redux-dark b74df4e1e5d1be9d
+-- classic redux-dark-color b74df4e1e5d1be9d
+-- neo redux-dark-color b74df4e1e5d1be9d
+== c4
+C4Context
+ Person(a, "A", "x")
+ System(b, "B", "y")
+ Rel(a, b, "uses")
+-- classic base cdd4ca73b21a5571
+-- neo base cdd4ca73b21a5571
+-- over base 583cc1f16ce958bb
+-- classic dark 74f33d23bba76d30
+-- css dark 86bca85847cc8270
+-- neo dark 74f33d23bba76d30
+-- classic default b4e2dfc30e03f9cd
+-- neo-unnamed default b4e2dfc30e03f9cd
+-- neo default b4e2dfc30e03f9cd
+-- over default b3485638aba5edc1
+-- classic forest 57a98db2b6db0229
+-- neo forest 57a98db2b6db0229
+-- classic neo c4e48ac3ad79416e
+-- neo neo c4e48ac3ad79416e
+-- classic neo-dark 478cc40cc5d802cb
+-- neo neo-dark 478cc40cc5d802cb
+-- classic neutral f6d6f91e001f2254
+-- neo neutral f6d6f91e001f2254
+-- classic redux 5aa24285e384cb70
+-- neo redux 5aa24285e384cb70
+-- classic redux-color 08aafff945061f76
+-- neo redux-color 08aafff945061f76
+-- classic redux-dark 6d5f509b6a9b8732
+-- neo redux-dark 6d5f509b6a9b8732
+-- classic redux-dark-color 6d5f509b6a9b8732
+-- neo redux-dark-color 6d5f509b6a9b8732
+== class
+classDiagram
+ class A{
+ +int x
+ +f()
+ }
+ A <|-- B
+ A *-- C : has
+ note for A "hi"
+-- classic base f0346a0974e50e05
+-- neo base f0346a0974e50e05
+-- over base 204cc72fb995a207
+-- classic dark 44d256071d6b0d9d
+-- css dark b94329cb829ce3b7
+-- neo dark 44d256071d6b0d9d
+-- classic default 15a6dfbddf56a612
+-- neo-unnamed default 15a6dfbddf56a612
+-- neo default 15a6dfbddf56a612
+-- over default b575ea6f0cbaf781
+-- classic forest 52386f77b722e8f9
+-- neo forest 52386f77b722e8f9
+-- classic neo e3ec673126cad062
+-- neo neo e3ec673126cad062
+-- classic neo-dark 70059eaa7ad7dc35
+-- neo neo-dark 70059eaa7ad7dc35
+-- classic neutral 831a572755ce0c34
+-- neo neutral 831a572755ce0c34
+-- classic redux b40cbdb93c36cead
+-- neo redux b40cbdb93c36cead
+-- classic redux-color 6ed40d6506e001f2
+-- neo redux-color 6ed40d6506e001f2
+-- classic redux-dark 737b4336ab6b4d93
+-- neo redux-dark 737b4336ab6b4d93
+-- classic redux-dark-color 737b4336ab6b4d93
+-- neo redux-dark-color 737b4336ab6b4d93
+== er
+erDiagram
+ A ||--o{ B : has
+ A {
+ int id
+ string name
+ }
+ C
+-- classic base cd37787654cdcec9
+-- neo base b39f5b83fe026681
+-- over base 2226c46e53779900
+-- classic dark 8443093b497ef98c
+-- css dark 1dbbf267ca47bab4
+-- neo dark 4bc9ed94d011fd34
+-- classic default faa21b06b8e49120
+-- neo-unnamed default d91caf9e3c6f2978
+-- neo default d91caf9e3c6f2978
+-- over default 249fe68b1e9b5465
+-- classic forest 3205b7e4849e8f7d
+-- neo forest d1c88bb1dea62f35
+-- classic neo 3d1898ece2869b83
+-- neo neo ba9fcb8437cb3f55
+-- classic neo-dark 01d99b34e389e4b8
+-- neo neo-dark ae65bbec944c8c10
+-- classic neutral a3212c1676c3a3d4
+-- neo neutral ccc2a10e78c2468c
+-- classic redux 27b691e62f8bbffd
+-- neo redux a32512d60fb927ef
+-- classic redux-color 93285ee72dadf174
+-- neo redux-color c3b58fc495b3418a
+-- classic redux-dark 5c9817f0160c31ad
+-- neo redux-dark a1a6cae21862d1e3
+-- classic redux-dark-color b290e06675484c7d
+-- neo redux-dark-color d6cf69cc30ba590f
+== eventmodeling
+eventmodeling
+
+tf 01 ui A
+tf 02 cmd B
+tf 03 evt C
+-- classic base a688e5ced558fe76
+-- neo base a688e5ced558fe76
+-- over base e0134d1a8229c694
+-- classic dark 030f40354b7e8393
+-- css dark e7f28a63bd844e79
+-- neo dark 030f40354b7e8393
+-- classic default 9b22a0816fe01bf5
+-- neo-unnamed default 9b22a0816fe01bf5
+-- neo default 9b22a0816fe01bf5
+-- over default c53701671c4a59a3
+-- classic forest 310b185f94e97e9b
+-- neo forest 310b185f94e97e9b
+-- classic neo 982cac63024fbe8e
+-- neo neo 982cac63024fbe8e
+-- classic neo-dark fd7fa8880bdac39a
+-- neo neo-dark fd7fa8880bdac39a
+-- classic neutral ac4d3f7afa47d2af
+-- neo neutral ac4d3f7afa47d2af
+-- classic redux 337c00e49b0791c0
+-- neo redux 337c00e49b0791c0
+-- classic redux-color 337c00e49b0791c0
+-- neo redux-color 337c00e49b0791c0
+-- classic redux-dark bf26ca97ebdc3342
+-- neo redux-dark bf26ca97ebdc3342
+-- classic redux-dark-color bf26ca97ebdc3342
+-- neo redux-dark-color bf26ca97ebdc3342
+== flowchart
+flowchart TB
+ subgraph S1[Group]
+ A[Rect] -->|label| B(Round)
+ end
+ B --> C{Dia}
+ C -.-> D((Circ))
+ D ==> E([Stad])
+-- classic base 4b467773dc5c2bf4
+-- neo base 4b467773dc5c2bf4
+-- over base 0443053c37073d00
+-- classic dark 56ea9b5c93c66fbb
+-- css dark 31cec7ff7c720cfd
+-- neo dark 56ea9b5c93c66fbb
+-- classic default 5a21c0022b7f3c67
+-- neo-unnamed default 5a21c0022b7f3c67
+-- neo default 5a21c0022b7f3c67
+-- over default 992ceef9669ca28a
+-- classic forest 01355b5da31e3cf0
+-- neo forest 01355b5da31e3cf0
+-- classic neo d45c0c6143c5bf7b
+-- neo neo d45c0c6143c5bf7b
+-- classic neo-dark 26c95a0b36386d16
+-- neo neo-dark 26c95a0b36386d16
+-- classic neutral 6d9313bc60c5651c
+-- neo neutral 6d9313bc60c5651c
+-- classic redux 6ba00c13b1cb2f02
+-- neo redux 6ba00c13b1cb2f02
+-- classic redux-color 9220e2d7c1fec479
+-- neo redux-color 9220e2d7c1fec479
+-- classic redux-dark 8a8fbf3e90b3ba89
+-- neo redux-dark 8a8fbf3e90b3ba89
+-- classic redux-dark-color 8a8fbf3e90b3ba89
+-- neo redux-dark-color 8a8fbf3e90b3ba89
+== gantt
+gantt
+ dateFormat YYYY-MM-DD
+ section S
+ A :a1, 2014-01-01, 30d
+ B :crit, after a1, 20d
+-- classic base bb96f68274527be5
+-- neo base bb96f68274527be5
+-- over base 0539c1bb4a6ef87f
+-- classic dark f90e0d8b01944cc8
+-- css dark e10de82669c4d8f4
+-- neo dark f90e0d8b01944cc8
+-- classic default b6bd0c9de52dfe76
+-- neo-unnamed default b6bd0c9de52dfe76
+-- neo default b6bd0c9de52dfe76
+-- over default f49d6b5c0e37345f
+-- classic forest 82b3c02226bafcae
+-- neo forest 82b3c02226bafcae
+-- classic neo e9a4673d1fade306
+-- neo neo e9a4673d1fade306
+-- classic neo-dark 7b8e243aadee69d9
+-- neo neo-dark 7b8e243aadee69d9
+-- classic neutral a5f1800b141ef271
+-- neo neutral a5f1800b141ef271
+-- classic redux adae21693f897494
+-- neo redux adae21693f897494
+-- classic redux-color cea86aca9b4955b2
+-- neo redux-color cea86aca9b4955b2
+-- classic redux-dark 28fa20f1c575f07f
+-- neo redux-dark 28fa20f1c575f07f
+-- classic redux-dark-color 28fa20f1c575f07f
+-- neo redux-dark-color 28fa20f1c575f07f
+== git
+gitGraph
+ commit id:"a"
+ branch dev
+ commit id:"b" type:HIGHLIGHT
+ checkout main
+ commit id:"c" tag:"v1"
+ merge dev
+ commit id:"d" type:REVERSE
+-- classic base bf45a8dbd4162f06
+-- neo base bf45a8dbd4162f06
+-- over base 165636bf546f3e21
+-- classic dark 0062b3d0f1e052f0
+-- css dark 3396a913985e1860
+-- neo dark 0062b3d0f1e052f0
+-- classic default 22a8cab7606840db
+-- neo-unnamed default 22a8cab7606840db
+-- neo default 22a8cab7606840db
+-- over default ed0cc0a83edcdd9b
+-- classic forest 20f0ff35480d8fda
+-- neo forest 20f0ff35480d8fda
+-- classic neo b40c32e17c6c6b83
+-- neo neo b40c32e17c6c6b83
+-- classic neo-dark 4af21bd35de127b1
+-- neo neo-dark 4af21bd35de127b1
+-- classic neutral 4c710810a5582faf
+-- neo neutral 4c710810a5582faf
+-- classic redux c818f28558b7eac2
+-- neo redux c818f28558b7eac2
+-- classic redux-color a3b565e8370a48ef
+-- neo redux-color a3b565e8370a48ef
+-- classic redux-dark bdd3b28569048e13
+-- neo redux-dark bdd3b28569048e13
+-- classic redux-dark-color 2f54a8ff307ea359
+-- neo redux-dark-color 2f54a8ff307ea359
+== ishikawa
+ishikawa-beta
+ E
+  A
+   B
+  C
+-- classic base 27d12443b4116b0d
+-- neo base 27d12443b4116b0d
+-- over base 65d82dff6903e361
+-- classic dark 773f65c729c69e90
+-- css dark 76390dff45ca7c38
+-- neo dark 773f65c729c69e90
+-- classic default c97ac59aca751bb6
+-- neo-unnamed default c97ac59aca751bb6
+-- neo default c97ac59aca751bb6
+-- over default 4befd7f6d67775c9
+-- classic forest 144e82fab4c917c1
+-- neo forest 144e82fab4c917c1
+-- classic neo 713cfa48070ddf56
+-- neo neo 713cfa48070ddf56
+-- classic neo-dark 60f5a5e954c7f306
+-- neo neo-dark 60f5a5e954c7f306
+-- classic neutral 701a610cee1e4de1
+-- neo neutral 701a610cee1e4de1
+-- classic redux 2c0ea0869592a129
+-- neo redux 2c0ea0869592a129
+-- classic redux-color 2c0ea0869592a129
+-- neo redux-color 2c0ea0869592a129
+-- classic redux-dark 4f11e5e2cc9eb604
+-- neo redux-dark 4f11e5e2cc9eb604
+-- classic redux-dark-color 4f11e5e2cc9eb604
+-- neo redux-dark-color 4f11e5e2cc9eb604
+== journey
+journey
+ title J
+ section S
+  Make tea: 5: Me
+  Go: 3: Me, Cat
+-- classic base 18e377eba6cd21cc
+-- neo base 18e377eba6cd21cc
+-- over base 9d1ab5d6af0b0d99
+-- classic dark 46b65452cb3717e0
+-- css dark 4d5408b533df9bac
+-- neo dark 46b65452cb3717e0
+-- classic default 0f85849bd4469c3d
+-- neo-unnamed default 0f85849bd4469c3d
+-- neo default 0f85849bd4469c3d
+-- over default 7b40eb609faf7018
+-- classic forest f85eacebdebbfce0
+-- neo forest f85eacebdebbfce0
+-- classic neo 9b92b85bf28cc3f2
+-- neo neo 9b92b85bf28cc3f2
+-- classic neo-dark c1999e00ebb35f24
+-- neo neo-dark c1999e00ebb35f24
+-- classic neutral 1b6bf77ffe75a050
+-- neo neutral 1b6bf77ffe75a050
+-- classic redux 18a6249d11d78b8a
+-- neo redux 18a6249d11d78b8a
+-- classic redux-color 18a6249d11d78b8a
+-- neo redux-color 18a6249d11d78b8a
+-- classic redux-dark e444ac949008c5e6
+-- neo redux-dark e444ac949008c5e6
+-- classic redux-dark-color e444ac949008c5e6
+-- neo redux-dark-color e444ac949008c5e6
+== kanban
+kanban
+  Todo
+    [Docs]
+  [Doing]
+    id6[Build]
+-- classic base 502e02cec2220532
+-- neo base 502e02cec2220532
+-- over base b71d2a4791947229
+-- classic dark da71fdc3d0981874
+-- css dark 1655e543a3f0a43c
+-- neo dark da71fdc3d0981874
+-- classic default 13752617ef0e7db7
+-- neo-unnamed default 13752617ef0e7db7
+-- neo default 13752617ef0e7db7
+-- over default 9ae7385f1671337b
+-- classic forest 056a3530c56014b0
+-- neo forest 056a3530c56014b0
+-- classic neo 0eca1eac0f6590a5
+-- neo neo 0eca1eac0f6590a5
+-- classic neo-dark 3ccbfaafae255ea8
+-- neo neo-dark 3ccbfaafae255ea8
+-- classic neutral 6cae0f21d576b3aa
+-- neo neutral 6cae0f21d576b3aa
+-- classic redux 5502a6f1dc66ebe9
+-- neo redux 5502a6f1dc66ebe9
+-- classic redux-color dd79ea9964f1bae6
+-- neo redux-color dd79ea9964f1bae6
+-- classic redux-dark fd0a0b6f042ab2e2
+-- neo redux-dark fd0a0b6f042ab2e2
+-- classic redux-dark-color faef46665a860039
+-- neo redux-dark-color faef46665a860039
+== mindmap
+mindmap
+  root((mind))
+    A[Sq]
+      A1(Round)
+    B))Bang((
+    C)Cloud(
+    D{{Hex}}
+      D1
+        D2
+-- classic base 4d0599a53ce06168
+-- neo base 7bbd671308d461b0
+-- over base b737bfc73c2e70c7
+-- classic dark 539a686a337d55f5
+-- css dark 5578e8950f610803
+-- neo dark 60fb8bc040a83bab
+-- classic default b9d7ece53d7fd749
+-- neo-unnamed default f675a8a471ca9def
+-- neo default f675a8a471ca9def
+-- over default 5e46d002ebe6b1e3
+-- classic forest e55278dc4ec1ff6d
+-- neo forest 6c3ccbdc902d9707
+-- classic neo a31de797eb184e8c
+-- neo neo ee5872800cafedb0
+-- classic neo-dark 4479dc0c505fdd8c
+-- neo neo-dark 8b34328162cb7952
+-- classic neutral 4bff13d664f7ee3e
+-- neo neutral 40569dec2ec67a6c
+-- classic redux 89cb9a4043c84d05
+-- neo redux dba5914c186538bd
+-- classic redux-color 8fc9ab22f9324817
+-- neo redux-color 66e16c66be478275
+-- classic redux-dark 9fff6385d06a44ac
+-- neo redux-dark 04d40bbef1bf97b6
+-- classic redux-dark-color 44758dc14b2701f6
+-- neo redux-dark-color 994f06ae2dcca528
+== packet
+packet-beta
+ title P
+ 0-15: "A"
+ 16-31: "B"
+-- classic base babdeb810d4ca6b0
+-- neo base babdeb810d4ca6b0
+-- over base a4519bf11d08c938
+-- classic dark c996c20b899b1658
+-- css dark 835b55ea76e6ddb8
+-- neo dark c996c20b899b1658
+-- classic default c549b7bd5ba9000b
+-- neo-unnamed default c549b7bd5ba9000b
+-- neo default c549b7bd5ba9000b
+-- over default 451bf0d422b16701
+-- classic forest 63c140c0bcdf4206
+-- neo forest 63c140c0bcdf4206
+-- classic neo c755bbfdf66ab0c2
+-- neo neo c755bbfdf66ab0c2
+-- classic neo-dark 29a3278167995e4e
+-- neo neo-dark 29a3278167995e4e
+-- classic neutral 97c2d94961425b4f
+-- neo neutral 97c2d94961425b4f
+-- classic redux 0efa7e404d080b4e
+-- neo redux 0efa7e404d080b4e
+-- classic redux-color 0efa7e404d080b4e
+-- neo redux-color 0efa7e404d080b4e
+-- classic redux-dark 6fe6a1d48d38d660
+-- neo redux-dark 6fe6a1d48d38d660
+-- classic redux-dark-color 6fe6a1d48d38d660
+-- neo redux-dark-color 6fe6a1d48d38d660
+== pie
+pie title Pets
+ "Dogs" : 386
+ "Cats" : 85
+ "Rats" : 15
+-- classic base aefd9253f53c00cf
+-- neo base aefd9253f53c00cf
+-- over base 245130aeaddc8a3c
+-- classic dark b2bf91b0772341aa
+-- css dark 826cd59d1fdf4a52
+-- neo dark b2bf91b0772341aa
+-- classic default e1898f51ccdeeae0
+-- neo-unnamed default e1898f51ccdeeae0
+-- neo default e1898f51ccdeeae0
+-- over default 6389c304c594067e
+-- classic forest d45fefdd25628e01
+-- neo forest d45fefdd25628e01
+-- classic neo 2bcbc90f932c751c
+-- neo neo 2bcbc90f932c751c
+-- classic neo-dark 808e80a22a660b30
+-- neo neo-dark 808e80a22a660b30
+-- classic neutral fe01edf1305315c1
+-- neo neutral fe01edf1305315c1
+-- classic redux 36fb74749df99495
+-- neo redux 36fb74749df99495
+-- classic redux-color 36fb74749df99495
+-- neo redux-color 36fb74749df99495
+-- classic redux-dark eab983640092706c
+-- neo redux-dark eab983640092706c
+-- classic redux-dark-color eab983640092706c
+-- neo redux-dark-color eab983640092706c
+== quadrant
+quadrantChart
+ title R
+ x-axis L --> H
+ y-axis L --> H
+ quadrant-1 A
+ quadrant-2 B
+ P: [0.3, 0.6]
+-- classic base a688e5ced558fe76
+-- neo base a688e5ced558fe76
+-- over base e0134d1a8229c694
+-- classic dark 030f40354b7e8393
+-- css dark e7f28a63bd844e79
+-- neo dark 030f40354b7e8393
+-- classic default 9b22a0816fe01bf5
+-- neo-unnamed default 9b22a0816fe01bf5
+-- neo default 9b22a0816fe01bf5
+-- over default c53701671c4a59a3
+-- classic forest 310b185f94e97e9b
+-- neo forest 310b185f94e97e9b
+-- classic neo 982cac63024fbe8e
+-- neo neo 982cac63024fbe8e
+-- classic neo-dark fd7fa8880bdac39a
+-- neo neo-dark fd7fa8880bdac39a
+-- classic neutral ac4d3f7afa47d2af
+-- neo neutral ac4d3f7afa47d2af
+-- classic redux 337c00e49b0791c0
+-- neo redux 337c00e49b0791c0
+-- classic redux-color 337c00e49b0791c0
+-- neo redux-color 337c00e49b0791c0
+-- classic redux-dark bf26ca97ebdc3342
+-- neo redux-dark bf26ca97ebdc3342
+-- classic redux-dark-color bf26ca97ebdc3342
+-- neo redux-dark-color bf26ca97ebdc3342
+== radar
+radar-beta
+ title R
+ axis a, b, c
+ curve x{1,2,3}
+ curve y{3,2,1}
+-- classic base 757f6e58e464125a
+-- neo base 757f6e58e464125a
+-- over base 2ef1a43c133e5b7b
+-- classic dark 357466e0fccbd9b4
+-- css dark 43a63566726da63c
+-- neo dark 357466e0fccbd9b4
+-- classic default ef1b7245162b89ac
+-- neo-unnamed default ef1b7245162b89ac
+-- neo default ef1b7245162b89ac
+-- over default 15c40271f3b76a1e
+-- classic forest bc35f3bc108bd1d3
+-- neo forest bc35f3bc108bd1d3
+-- classic neo bb1718480c52ee73
+-- neo neo bb1718480c52ee73
+-- classic neo-dark 98c2212c5c4e8dd7
+-- neo neo-dark 98c2212c5c4e8dd7
+-- classic neutral 3d7463f4fab4390a
+-- neo neutral 3d7463f4fab4390a
+-- classic redux e20ef5bd3f4a929e
+-- neo redux e20ef5bd3f4a929e
+-- classic redux-color 22be2773f15cafb1
+-- neo redux-color 22be2773f15cafb1
+-- classic redux-dark f2a9fd1bef3089d9
+-- neo redux-dark f2a9fd1bef3089d9
+-- classic redux-dark-color d4c43e1d55c5d7f0
+-- neo redux-dark-color d4c43e1d55c5d7f0
+== requirement
+requirementDiagram
+ requirement r {
+ id: 1
+ text: t
+ risk: high
+ verifymethod: test
+ }
+ element e {
+ type: sim
+ }
+ e - satisfies -> r
+-- classic base f74fd3fe10472d38
+-- neo base 532fe27715b10a80
+-- over base 9a94b26361abed43
+-- classic dark 94979a70702785cd
+-- css dark 3f56e4e9ee4b76c3
+-- neo dark a349453c0c0c9635
+-- classic default eda1bc0c20e952f8
+-- neo-unnamed default 31e59fdf2ebd8c78
+-- neo default 31e59fdf2ebd8c78
+-- over default 118bcf43982c5128
+-- classic forest eed68a77343802b6
+-- neo forest ab32b80ebe28dbde
+-- classic neo f11dbfd244d94678
+-- neo neo f7de8d43aef66f57
+-- classic neo-dark 92df70fb3cdc99d5
+-- neo neo-dark 2ac1061646c05335
+-- classic neutral 41d2804df827e0aa
+-- neo neutral 618651cd72588ae2
+-- classic redux 0feeec7e4b6a626b
+-- neo redux f98b1ad13cff8cf4
+-- classic redux-color 568d27a55fabb508
+-- neo redux-color d78a3c08fb3f2e5d
+-- classic redux-dark 5b20c1b2e8fccfd6
+-- neo redux-dark 7407e24d6f881191
+-- classic redux-dark-color a790175f98ca34e6
+-- neo redux-dark-color 969326e2f08b10b9
+== sankey
+sankey-beta
+A,B,10
+A,C,5
+-- classic base bd0fe055265d7aaf
+-- neo base bd0fe055265d7aaf
+-- over base 4f995be9fac0c6c5
+-- classic dark cd3061b11cc79a8b
+-- css dark a1eb0ba4c9d47d2d
+-- neo dark cd3061b11cc79a8b
+-- classic default c47a765879251bb6
+-- neo-unnamed default c47a765879251bb6
+-- neo default c47a765879251bb6
+-- over default a9843abe46eff5d1
+-- classic forest 7d6ae40dd45297e6
+-- neo forest 7d6ae40dd45297e6
+-- classic neo 57e7af38c4a06153
+-- neo neo 57e7af38c4a06153
+-- classic neo-dark 16de12f88f1ca746
+-- neo neo-dark 16de12f88f1ca746
+-- classic neutral 9258ac2f12480a32
+-- neo neutral 9258ac2f12480a32
+-- classic redux 8a06fbf994286d7a
+-- neo redux 8a06fbf994286d7a
+-- classic redux-color 8a06fbf994286d7a
+-- neo redux-color 8a06fbf994286d7a
+-- classic redux-dark 54b12314c12b36c3
+-- neo redux-dark 54b12314c12b36c3
+-- classic redux-dark-color 54b12314c12b36c3
+-- neo redux-dark-color 54b12314c12b36c3
+== sequence
+sequenceDiagram
+ participant A
+ actor B
+ A->>B: hi
+ activate B
+ loop L
+ B-->>A: yo
+ end
+ deactivate B
+ Note over A: note
+-- classic base 14f747f2c0ca084a
+-- neo base 83ce667a5cdd2e10
+-- over base 810b5c8465061d60
+-- classic dark a96945b04632eb39
+-- css dark 87b2ca39a4a473e7
+-- neo dark a8cb3c2537f9b149
+-- classic default 22258ae3c5293f5d
+-- neo-unnamed default 9d7f10271b9badeb
+-- neo default 9d7f10271b9badeb
+-- over default 04c03f4bcf9e02e0
+-- classic forest 222ef538aec53386
+-- neo forest cc77c7c051b143e6
+-- classic neo e9cc32fedb84fbfb
+-- neo neo f2318180e18190b9
+-- classic neo-dark b91d8f47a8915786
+-- neo neo-dark 76135a42dc575e83
+-- classic neutral 190341bcb3ca9a3a
+-- neo neutral fecdaa2f000d7a0a
+-- classic redux 0fa283be6d21aaa2
+-- neo redux eadd3f3ea6f921d1
+-- classic redux-color 0fa283be6d21aaa2
+-- neo redux-color eadd3f3ea6f921d1
+-- classic redux-dark afec461b86f3405a
+-- neo redux-dark ad8abca32c32b2f7
+-- classic redux-dark-color afec461b86f3405a
+-- neo redux-dark-color ad8abca32c32b2f7
+== state
+stateDiagram-v2
+ [*] --> A
+ A --> B: go
+ state B {
+  [*] --> C
+  C --> [*]
+ }
+ B --> [*]
+ note right of A: hi
+-- classic base f5385017bb632097
+-- neo base f5385017bb632097
+-- over base ba534c2aea95d78d
+-- classic dark 9d506b98635c88ec
+-- css dark 59ccc4ebcf4b800c
+-- neo dark 9d506b98635c88ec
+-- classic default 9e6553715103eb83
+-- neo-unnamed default 9e6553715103eb83
+-- neo default 9e6553715103eb83
+-- over default f8afe207e301015b
+-- classic forest 6dc384ca2ac8e3d2
+-- neo forest 6dc384ca2ac8e3d2
+-- classic neo 9e025f1defd9281d
+-- neo neo 9e025f1defd9281d
+-- classic neo-dark c041f9e662d52a97
+-- neo neo-dark c041f9e662d52a97
+-- classic neutral 6ea306a4fa1bbea3
+-- neo neutral 6ea306a4fa1bbea3
+-- classic redux 58bc41c7e722c8f3
+-- neo redux 58bc41c7e722c8f3
+-- classic redux-color 0e1b7905de22decf
+-- neo redux-color 0e1b7905de22decf
+-- classic redux-dark 1ab833027ea21455
+-- neo redux-dark 1ab833027ea21455
+-- classic redux-dark-color 223856b95173d82e
+-- neo redux-dark-color 223856b95173d82e
+== timeline
+timeline
+ title T
+ section S1
+ 2002 : L
+ 2004 : F : G
+ section S2
+ 2005 : Y
+-- classic base 7e603580972adb21
+-- neo base 7e603580972adb21
+-- over base 3eb2e45b164106de
+-- classic dark 9015e7986bf5bd7a
+-- css dark fae0123acb7e383a
+-- neo dark 9015e7986bf5bd7a
+-- classic default 1eb3b3d6dbd27798
+-- neo-unnamed default 1eb3b3d6dbd27798
+-- neo default 1eb3b3d6dbd27798
+-- over default bb1f51433f074966
+-- classic forest ddbbb6fa45c9422a
+-- neo forest ddbbb6fa45c9422a
+-- classic neo 8c51d26027e4fb2f
+-- neo neo 8c51d26027e4fb2f
+-- classic neo-dark 51adb3493c8ddfef
+-- neo neo-dark 51adb3493c8ddfef
+-- classic neutral 2f08a71a8859b4e7
+-- neo neutral 2f08a71a8859b4e7
+-- classic redux 63fa64fcc3e09316
+-- neo redux 63fa64fcc3e09316
+-- classic redux-color ca087385bf314f03
+-- neo redux-color ca087385bf314f03
+-- classic redux-dark e8b6e40aa8065757
+-- neo redux-dark e8b6e40aa8065757
+-- classic redux-dark-color 310a7fdec891d3e3
+-- neo redux-dark-color 310a7fdec891d3e3
+== treemap
+treemap-beta
+"A"
+  "B": 10
+  "C": 20
+"D"
+  "E": 5
+-- classic base 3f97abed2b9c24cc
+-- neo base 3f97abed2b9c24cc
+-- over base 23a0e47da6987fb8
+-- classic dark 067e1857291f8707
+-- css dark e29dae449da5dbed
+-- neo dark 067e1857291f8707
+-- classic default 072a1a07a224133c
+-- neo-unnamed default 072a1a07a224133c
+-- neo default 072a1a07a224133c
+-- over default 28d51740633ae9fb
+-- classic forest a3f15a02c0b9aa12
+-- neo forest a3f15a02c0b9aa12
+-- classic neo 3c9847159251169a
+-- neo neo 3c9847159251169a
+-- classic neo-dark 710db853c6774507
+-- neo neo-dark 710db853c6774507
+-- classic neutral c0b3ac641a5c57c2
+-- neo neutral c0b3ac641a5c57c2
+-- classic redux eee4c90b8406a97a
+-- neo redux eee4c90b8406a97a
+-- classic redux-color eee4c90b8406a97a
+-- neo redux-color eee4c90b8406a97a
+-- classic redux-dark 9c33bdc17d0c3921
+-- neo redux-dark 9c33bdc17d0c3921
+-- classic redux-dark-color 9c33bdc17d0c3921
+-- neo redux-dark-color 9c33bdc17d0c3921
+== treeview
+treeView-beta
+    "a"
+        "b"
+-- classic base 93af1cecc5604a72
+-- neo base 93af1cecc5604a72
+-- over base d4e10f4894eb0b84
+-- classic dark be13417745138ef3
+-- css dark 2ec58173c6164e21
+-- neo dark be13417745138ef3
+-- classic default 5ccd0669262fe11d
+-- neo-unnamed default 5ccd0669262fe11d
+-- neo default 5ccd0669262fe11d
+-- over default aff830942bac865f
+-- classic forest 50458b123b39333b
+-- neo forest 50458b123b39333b
+-- classic neo df9ca0e4ab214922
+-- neo neo df9ca0e4ab214922
+-- classic neo-dark 52edbf2f68c8f8ce
+-- neo neo-dark 52edbf2f68c8f8ce
+-- classic neutral 2efe87e6d3c9deb7
+-- neo neutral 2efe87e6d3c9deb7
+-- classic redux 4aba316ca2118838
+-- neo redux 4aba316ca2118838
+-- classic redux-color 4aba316ca2118838
+-- neo redux-color 4aba316ca2118838
+-- classic redux-dark b0a0ece26c63c0ee
+-- neo redux-dark b0a0ece26c63c0ee
+-- classic redux-dark-color b0a0ece26c63c0ee
+-- neo redux-dark-color b0a0ece26c63c0ee
+== venn
+venn-beta
+ set A
+ set B
+ union A,B["AB"]
+-- classic base c5473453509b3d19
+-- neo base c5473453509b3d19
+-- over base 1cf11353023e152f
+-- classic dark ca8a2fb64b7c9752
+-- css dark cdb557e521562242
+-- neo dark ca8a2fb64b7c9752
+-- classic default fa512cb24dd9a3eb
+-- neo-unnamed default fa512cb24dd9a3eb
+-- neo default fa512cb24dd9a3eb
+-- over default 57fd6920e32ce511
+-- classic forest 9a65167f126e2cc7
+-- neo forest 9a65167f126e2cc7
+-- classic neo c267b21ce4677eff
+-- neo neo c267b21ce4677eff
+-- classic neo-dark e7ded637b9ed7224
+-- neo neo-dark e7ded637b9ed7224
+-- classic neutral b412d431693736ab
+-- neo neutral b412d431693736ab
+-- classic redux 393a8875bc2f4469
+-- neo redux 393a8875bc2f4469
+-- classic redux-color 393a8875bc2f4469
+-- neo redux-color 393a8875bc2f4469
+-- classic redux-dark a4a8a2bdc435a2a8
+-- neo redux-dark a4a8a2bdc435a2a8
+-- classic redux-dark-color a4a8a2bdc435a2a8
+-- neo redux-dark-color a4a8a2bdc435a2a8
+== xychart
+xychart-beta
+ title "T"
+ x-axis [a, b, c]
+ y-axis "Y" 0 --> 10
+ bar [3, 5, 8]
+ line [2, 6, 7]
+-- classic base a688e5ced558fe76
+-- neo base a688e5ced558fe76
+-- over base e0134d1a8229c694
+-- classic dark 030f40354b7e8393
+-- css dark e7f28a63bd844e79
+-- neo dark 030f40354b7e8393
+-- classic default 9b22a0816fe01bf5
+-- neo-unnamed default 9b22a0816fe01bf5
+-- neo default 9b22a0816fe01bf5
+-- over default c53701671c4a59a3
+-- classic forest 310b185f94e97e9b
+-- neo forest 310b185f94e97e9b
+-- classic neo 982cac63024fbe8e
+-- neo neo 982cac63024fbe8e
+-- classic neo-dark fd7fa8880bdac39a
+-- neo neo-dark fd7fa8880bdac39a
+-- classic neutral ac4d3f7afa47d2af
+-- neo neutral ac4d3f7afa47d2af
+-- classic redux 337c00e49b0791c0
+-- neo redux 337c00e49b0791c0
+-- classic redux-color 337c00e49b0791c0
+-- neo redux-color 337c00e49b0791c0
+-- classic redux-dark bf26ca97ebdc3342
+-- neo redux-dark bf26ca97ebdc3342
+-- classic redux-dark-color bf26ca97ebdc3342
+-- neo redux-dark-color bf26ca97ebdc3342

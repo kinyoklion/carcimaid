@@ -72,12 +72,7 @@ pub struct RenderOptions {
     /// wins (matching mermaid's precedence of a diagram's config over the global
     /// `initialize()` theme).
     ///
-    /// Honoured for flowcharts, sequence, class, state, git, ER, block,
-    /// requirement, architecture, sankey, user journey and C4 diagrams,
-    /// xycharts, gantt charts, treemaps, mindmaps, timelines, quadrant
-    /// charts, radar charts, pie charts, kanban boards, packet diagrams,
-    /// venn diagrams, Ishikawa diagrams, tree views, Wardley maps and
-    /// event models.
+    /// Honoured for every type but ZenUML, which has a theme of its own.
     pub theme: Option<Theme>,
     /// The time to render as "now". `None` reads the system clock.
     ///
@@ -121,9 +116,7 @@ pub fn render_to_svg_with(source: &str, options: &RenderOptions) -> Result<Strin
     // didn't select a theme itself, so an explicit `theme` in its configuration
     // still wins (mermaid resolves that over the global initialize theme).
     if let Some(theme) = options.theme {
-        if parser::config_theme(source).is_none() {
-            diagram.set_default_theme(theme);
-        }
+        diagram.set_default_theme(theme);
     }
     if let (Some(now), ir::Diagram::Gantt(g)) = (options.now, &mut diagram) {
         g.now = Some(match now.duration_since(std::time::UNIX_EPOCH) {

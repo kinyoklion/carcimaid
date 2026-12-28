@@ -7,7 +7,8 @@
 //! more row below them.
 
 use super::xychart::js_num;
-use crate::ir::{PacketDiagram, Theme};
+use crate::ir::PacketDiagram;
+use crate::theme::ThemeVariables;
 
 /// A bit number above a block.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,7 +37,7 @@ pub struct PacketBox {
 /// A laid-out packet diagram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutPacket {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub title: String,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
@@ -48,8 +49,6 @@ pub struct LaidOutPacket {
     /// The title's centre.
     pub title_x: f64,
     pub title_y: f64,
-    /// The packet rules of the stylesheet.
-    pub css: String,
 }
 
 /// Lay out a packet diagram.
@@ -108,7 +107,7 @@ pub fn layout(p: &PacketDiagram) -> LaidOutPacket {
         .collect();
 
     LaidOutPacket {
-        theme: p.theme,
+        theme_vars: ThemeVariables::new(&p.theming),
         title: p.title.clone(),
         acc_title: p.acc_title.clone(),
         acc_descr: p.acc_descr.clone(),
@@ -118,110 +117,5 @@ pub fn layout(p: &PacketDiagram) -> LaidOutPacket {
         rows,
         title_x: width / 2.0,
         title_y: height - total_row_height / 2.0,
-        css: stylesheet(p),
     }
-}
-
-fn override_of<'a>(p: &'a PacketDiagram, key: &str) -> Option<&'a str> {
-    p.theme_overrides
-        .iter()
-        .rev()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v.as_str())
-}
-
-/// A configuration value as it lands in the stylesheet: numbers the way
-/// JavaScript prints them, anything else verbatim.
-fn css_value(v: &str) -> String {
-    let t = v.trim();
-    match t.parse::<f64>() {
-        Ok(n) if !t.is_empty() && !t.starts_with(['+', 'i', 'I', 'n', 'N']) => js_num(n),
-        _ => t.to_string(),
-    }
-}
-
-/// The keys of `themeVariables.packet` that survive mermaid's
-/// `sanitizeDirective`, which drops every key its default configuration
-/// does not use somewhere (`blockFillColor`, `byteFontSize`, …).
-const KEPT_KEYS: [&str; 4] = ["labelColor", "labelFontSize", "titleColor", "titleFontSize"];
-
-/// The packet rules of mermaid's stylesheet (`packet/styles.ts`), with the
-/// `packet` theme variables merged over its defaults.
-fn stylesheet(p: &PacketDiagram) -> String {
-    let user: Vec<(&str, String)> = p
-        .theme_overrides
-        .iter()
-        .filter_map(|(k, v)| {
-            let key = k.strip_prefix("packet.")?;
-            KEPT_KEYS.contains(&key).then(|| (key, css_value(v)))
-        })
-        .collect();
-    let has_user = p
-        .theme_overrides
-        .iter()
-        .any(|(k, _)| k.starts_with("packet."));
-    // The dark and forest themes set `packet` from their text and background
-    // colours; a `packet` in the theme variables replaces it whole.
-    let theme: Vec<(&str, String)> = match p.theme {
-        Theme::Dark | Theme::Forest if !has_user => {
-            let text = override_of(p, "primaryTextColor").map_or_else(
-                || {
-                    if p.theme == Theme::Dark {
-                        "#e0dfdf"
-                    } else {
-                        "#321b67"
-                    }
-                    .to_string()
-                },
-                css_value,
-            );
-            let (bg_key, bg_default) = if p.theme == Theme::Dark {
-                ("background", "#333")
-            } else {
-                ("mainBkg", "#cde498")
-            };
-            let fill = override_of(p, bg_key).map_or_else(|| bg_default.to_string(), css_value);
-            [
-                "startByteColor",
-                "endByteColor",
-                "labelColor",
-                "titleColor",
-                "blockStrokeColor",
-            ]
-            .into_iter()
-            .map(|k| (k, text.clone()))
-            .chain([("blockFillColor", fill)])
-            .collect()
-        }
-        _ => user,
-    };
-    let get = |key: &str, default: &str| {
-        theme
-            .iter()
-            .rev()
-            .find(|(k, _)| *k == key)
-            .map_or_else(|| default.to_string(), |(_, v)| v.clone())
-    };
-    let id = crate::render::ID;
-    format!(
-        concat!(
-            "#{id} .packetByte{{font-size:{bfs};}}",
-            "#{id} .packetByte.start{{fill:{sbc};}}",
-            "#{id} .packetByte.end{{fill:{ebc};}}",
-            "#{id} .packetLabel{{fill:{lc};font-size:{lfs};}}",
-            "#{id} .packetTitle{{fill:{tc};font-size:{tfs};}}",
-            "#{id} .packetBlock{{stroke:{bsc};stroke-width:{bsw};fill:{bfc};}}",
-        ),
-        id = id,
-        bfs = get("byteFontSize", "10px"),
-        sbc = get("startByteColor", "black"),
-        ebc = get("endByteColor", "black"),
-        lc = get("labelColor", "black"),
-        lfs = get("labelFontSize", "12px"),
-        tc = get("titleColor", "black"),
-        tfs = get("titleFontSize", "14px"),
-        bsc = get("blockStrokeColor", "black"),
-        bsw = get("blockStrokeWidth", "1"),
-        bfc = get("blockFillColor", "#efefef"),
-    )
 }

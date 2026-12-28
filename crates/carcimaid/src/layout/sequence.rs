@@ -5,7 +5,8 @@
 //! the events with a [`Bounds`].
 
 use crate::ir::{
-    BlockBoundary, NotePlacement, ParticipantKind, SeqArrow, SeqEvent, SeqMessage, SequenceDiagram,
+    BlockBoundary, Look, NotePlacement, ParticipantKind, SeqArrow, SeqEvent, SeqMessage,
+    SequenceDiagram,
 };
 use crate::text::{self, Font};
 use crate::theme::ThemeVariables;
@@ -28,7 +29,9 @@ const ACTIVATION_WIDTH: f64 = 10.0;
 pub(crate) const MENU_PADDING: f64 = 20.0;
 pub(crate) const MENU_ENTRY_HEIGHT: f64 = 30.0;
 /// Height of the stick figure, without its label.
-const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
+pub(crate) const ACTOR_FIGURE_HEIGHT: f64 = 65.0;
+/// How much smaller the `neo` look draws it.
+pub(crate) const NEO_FIGURE_SCALE: f64 = 0.5;
 /// Where mermaid ends the lifelines of a diagram without feet: it draws them
 /// this long, and only shortens them to the foot. The view box cuts them off.
 const LIFELINE_END: f64 = 2000.0;
@@ -43,10 +46,6 @@ const CENTRAL_CONNECTION_CIRCLE_OFFSET: f64 = 16.5;
 /// at 16px (the schema's 14 is overridden at runtime); both are calibrated to
 /// the oracle here.
 const LABEL_FONT: f64 = 16.0;
-/// Per-line message text height (mermaid's rounded bbox height at 16px). The
-/// vertical message stepping is very sensitive to this; calibrated to the
-/// oracle (single-line message line sits at `cursor + 2*19 + boxMargin`).
-const SEQ_LINE_HEIGHT: f64 = 19.0;
 
 /// A laid-out sequence diagram: absolute geometry ready to render.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,8 +87,7 @@ pub struct LaidOutSequence {
     pub menus: Vec<PlacedMenu>,
     /// Whether the menus are always shown, not only on a click.
     pub force_menus: bool,
-    /// Colour theme, carried through to the rendered `<style>` block.
-    pub theme: crate::ir::Theme,
+    pub look: Look,
     /// The theme's variables with the diagram's `themeVariables` applied.
     pub theme_vars: ThemeVariables,
 }
@@ -145,13 +143,13 @@ pub struct PlacedMenu {
 
 /// The menus of the participants with links. mermaid fails on the figures' ones,
 /// which are left out here.
-fn menus(d: &SequenceDiagram, actors: &[PlacedActor]) -> Vec<PlacedMenu> {
+fn menus(d: &SequenceDiagram, actors: &[PlacedActor], ruler: Ruler) -> Vec<PlacedMenu> {
     let mut out = Vec::new();
     for (i, (p, a)) in d.participants.iter().zip(actors).enumerate() {
         if p.links.is_empty() || p.kind.is_figure() {
             continue;
         }
-        let labels: Vec<Rows> = p.links.iter().map(|(l, _)| Rows::new(l, None)).collect();
+        let labels: Vec<Rows> = p.links.iter().map(|(l, _)| ruler.rows(l, None)).collect();
         let widest = labels.iter().map(Rows::width).fold(0.0, f64::max);
         out.push(PlacedMenu {
             actor: i,
@@ -201,6 +199,8 @@ pub struct PlacedActivation {
     pub class_idx: usize,
     /// Stream id of the opening event (for document ordering).
     pub order: usize,
+    /// Whose it is.
+    pub actor: usize,
 }
 
 /// Left edge of an activation bar on top of `stacked` others.
@@ -406,6 +406,7 @@ impl Bounds {
             h: stopy - y,
             class_idx: self.bar_count(actor) % 3,
             order: bar.order,
+            actor,
         };
         self.insert(
             (bar.startx, bar.startx + ACTIVATION_WIDTH),
@@ -463,8 +464,8 @@ pub struct PlacedMessage {
     pub arrow: SeqArrow,
     /// Arrow line y (both endpoints share it — messages are horizontal).
     pub line_y: f64,
-    /// Label baseline y.
-    pub text_y: f64,
+    /// Each label line's y.
+    pub text_y: Vec<f64>,
     pub start_x: f64,
     pub stop_x: f64,
     /// Ends of the drawn line: `start_x`/`stop_x`, moved to make room for the
@@ -531,42 +532,69 @@ fn central_circles(m: &SeqMessage, actors: &[PlacedActor], numbered: bool) -> Ve
 /// A label's display lines as mermaid measures them, before [`Rows::shown`]. Its
 /// `#…;` escapes are still placeholders then, of another width than the
 /// character they end up as.
-struct Rows(Vec<String>);
+struct Rows {
+    lines: Vec<String>,
+    ruler: Ruler,
+}
 
-impl Rows {
+/// What the text of a diagram is measured in before it is drawn: the font the
+/// configuration names. The default font's name comes with a `;` that makes it
+/// invalid there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Ruler(Font);
+
+impl Ruler {
+    fn new(vars: &ThemeVariables) -> Ruler {
+        let family = message_font_family(vars).unwrap_or_default();
+        Ruler(Font::from_css(&family, "16px"))
+    }
+
     /// Split `text` on its `<br>`s or, if it has none and there is a `wrap_at`,
     /// wrap it to that width.
-    fn new(text: &str, wrap_at: Option<f64>) -> Rows {
+    fn rows(self, text: &str, wrap_at: Option<f64>) -> Rows {
         let text = text::encode_placeholders(text);
-        Rows(match wrap_at {
-            Some(max) => text::wrap_label_hyphenated(&text, max, &Rows::line_width),
+        let lines = match wrap_at {
+            Some(max) => text::wrap_label_hyphenated(&text, max, &|l: &str| self.line_width(l)),
             None => text::split_breaks(&text)
                 .into_iter()
                 .map(str::to_string)
                 .collect(),
-        })
+        };
+        Rows { lines, ruler: self }
     }
 
-    fn line_width(line: &str) -> f64 {
+    fn line_width(self, line: &str) -> f64 {
         // SVG text drops white space at the ends and collapses it elsewhere.
         let line = line.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
-        text::measure_width_hinted(&line, LABEL_FONT).round()
+        self.0.width_hinted(&line).round()
     }
+}
 
+/// The `fontFamily` of the configuration (not the theme's), which mermaid also
+/// writes on the text it draws.
+pub(crate) fn message_font_family(vars: &ThemeVariables) -> Option<String> {
+    let family = vars.find("rootFontFamily")?;
+    if family.contains(';') {
+        return None;
+    }
+    Some(crate::render::journey::font_family(family))
+}
+
+impl Rows {
     /// The widest line's width, as mermaid's `calculateTextDimensions` rounds
     /// it.
     fn width(&self) -> f64 {
-        self.0
+        self.lines
             .iter()
-            .map(|l| Rows::line_width(l))
+            .map(|l| self.ruler.line_width(l))
             .fold(0.0, f64::max)
     }
 
     /// The height, which is zero without any text.
     fn height(&self) -> f64 {
-        match self.0.as_slice() {
+        match self.lines.as_slice() {
             [line] if line.is_empty() => 0.0,
-            lines => lines.len() as f64 * SEQ_LINE_HEIGHT,
+            lines => lines.len() as f64 * self.ruler.0.block_height(1).round(),
         }
     }
 
@@ -579,7 +607,7 @@ impl Rows {
                 .replace("\u{b6}\u{df}", ";");
             text::decode_entities(line.trim())
         };
-        self.0.iter().map(shown).collect()
+        self.lines.iter().map(shown).collect()
     }
 }
 
@@ -612,9 +640,15 @@ pub struct PlacedRect {
 
 /// Note box `(startx, width)` and lines from mermaid's `buildNoteModel`, by
 /// placement.
-fn note_geometry(note: &crate::ir::SeqNote, actors: &[PlacedActor]) -> (f64, f64, Rows) {
+fn note_geometry(
+    note: &crate::ir::SeqNote,
+    actors: &[PlacedActor],
+    ruler: Ruler,
+) -> (f64, f64, Rows) {
     // Wrapped, this is only a first guess at the lines.
-    let text_w = Rows::new(&note.text, note.wrap.then_some(ACTOR_WIDTH)).width();
+    let text_w = ruler
+        .rows(&note.text, note.wrap.then_some(ACTOR_WIDTH))
+        .width();
     let padded = text_w + 2.0 * NOTE_MARGIN;
     let a = &actors[note.actors[0]];
     let (x, width) = match note.placement {
@@ -646,7 +680,7 @@ fn note_geometry(note: &crate::ir::SeqNote, actors: &[PlacedActor]) -> (f64, f64
         }
     };
     let wrap_at = note.wrap.then_some(width - 2.0 * WRAP_PADDING);
-    (x, width, Rows::new(&note.text, wrap_at))
+    (x, width, ruler.rows(&note.text, wrap_at))
 }
 
 /// The participants before and after each one, as mermaid links them up.
@@ -677,7 +711,7 @@ impl Neighbours {
 /// The room mermaid keeps after each participant for the widest label there
 /// (`getMaxMessageWidthPerActor`), if there is one. Messages between neighbours,
 /// self-messages and notes count.
-fn label_room(d: &SequenceDiagram, neighbours: &Neighbours) -> Vec<Option<f64>> {
+fn label_room(d: &SequenceDiagram, neighbours: &Neighbours, ruler: Ruler) -> Vec<Option<f64>> {
     let mut room: Vec<Option<f64>> = vec![None; d.participants.len()];
     let mut widen = |after: usize, width: f64| {
         let r = room[after].get_or_insert(0.0);
@@ -685,7 +719,7 @@ fn label_room(d: &SequenceDiagram, neighbours: &Neighbours) -> Vec<Option<f64>> 
     };
     let width = |text: &str, wrap: bool| {
         let wrap_at = wrap.then_some(ACTOR_WIDTH - 2.0 * WRAP_PADDING);
-        Rows::new(text, wrap_at).width() + 2.0 * WRAP_PADDING
+        ruler.rows(text, wrap_at).width() + 2.0 * WRAP_PADDING
     };
     for ev in &d.events {
         match ev {
@@ -755,7 +789,13 @@ struct MessageSpan {
     width: f64,
 }
 
-fn message_span(m: &SeqMessage, actors: &[PlacedActor], bars: &LineBars) -> MessageSpan {
+fn message_span(
+    m: &SeqMessage,
+    actors: &[PlacedActor],
+    bars: &LineBars,
+    look: Look,
+    ruler: Ruler,
+) -> MessageSpan {
     // Endpoints from activation bounds (base = cx ± 1, matching the
     // no-activation case): near edge of source, far edge of target.
     let (fl, fr) = bars.bounds(m.from, actors);
@@ -769,6 +809,16 @@ fn message_span(m: &SeqMessage, actors: &[PlacedActor], bars: &LineBars) -> Mess
     };
     let mut start_x = if l2r { fr } else { fl } + central_offset;
     let mut stop_x = if l2r { tl } else { tr };
+    if look == Look::Neo {
+        // Its arrowheads stop a little shorter, on top of the usual.
+        let gap = if l2r { 3.0 } else { -3.0 };
+        if m.arrow != SeqArrow::SolidOpen {
+            stop_x -= gap;
+        }
+        if m.arrow.is_bidirectional() {
+            start_x += gap;
+        }
+    }
     if m.from == m.to {
         stop_x = start_x;
     } else {
@@ -797,7 +847,7 @@ fn message_span(m: &SeqMessage, actors: &[PlacedActor], bars: &LineBars) -> Mess
 
     // A wrapped message wraps to its line, or to `ACTOR_WIDTH` if that is more.
     let span = ((start_x - stop_x).abs() + 2.0 * WRAP_PADDING).max(ACTOR_WIDTH);
-    let rows = Rows::new(&m.text, m.wrap.then_some(span));
+    let rows = ruler.rows(&m.text, m.wrap.then_some(span));
     let width = if m.wrap {
         span
     } else {
@@ -864,7 +914,12 @@ impl TitleRoom {
 
 /// Arrange each event of `d` horizontally (`calculateLoopBounds`). `fallback` is
 /// the span of blocks with nothing in them.
-fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) -> Vec<Arranged> {
+fn arrange(
+    d: &SequenceDiagram,
+    actors: &[PlacedActor],
+    fallback: (f64, f64),
+    ruler: Ruler,
+) -> Vec<Arranged> {
     let mut bars = LineBars::default();
     let mut rooms: Vec<TitleRoom> = Vec::new();
     // The open blocks' indices in `rooms`; `None` for `rect`, which has no title.
@@ -922,7 +977,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) ->
                 }
             }
             SeqEvent::Note(note) => {
-                let (x, width, rows) = note_geometry(note, actors);
+                let (x, width, rows) = note_geometry(note, actors, ruler);
                 for &room in open.iter().flatten() {
                     rooms[room].insert_note(x, width);
                     rooms[room].empty = false;
@@ -930,7 +985,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) ->
                 out = Arranged::Note(x, width, rows);
             }
             SeqEvent::Message(m) => {
-                let span = message_span(m, actors, &bars);
+                let span = message_span(m, actors, &bars, d.theming.look, ruler);
                 for &room in open.iter().flatten() {
                     rooms[room].insert_message(m, &span, actors);
                     rooms[room].empty = false;
@@ -955,7 +1010,7 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) ->
             room.width
         };
         let wrap_at = width - 2.0 * WRAP_PADDING;
-        arranged[i] = Arranged::Title(Rows::new(&format!("[{title}]"), Some(wrap_at)));
+        arranged[i] = Arranged::Title(ruler.rows(&format!("[{title}]"), Some(wrap_at)));
     }
     arranged
 }
@@ -964,13 +1019,16 @@ fn arrange(d: &SequenceDiagram, actors: &[PlacedActor], fallback: (f64, f64)) ->
 pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     let n = d.participants.len();
     let mirror = d.config.mirror_actors;
+    let theme_vars = ThemeVariables::new(&d.theming);
+    let ruler = Ruler::new(&theme_vars);
+    let neo = d.theming.look == Look::Neo;
     // 1. Actor label lines, widths, and heights. A wrapped label uses the fixed
     //    width and grows the box height; an unwrapped one widens to its widest
     //    `<br>` line and stays one row tall.
     let labels: Vec<Rows> = d
         .participants
         .iter()
-        .map(|p| Rows::new(&p.label, p.wrap.then_some(ACTOR_WIDTH - 2.0 * WRAP_PADDING)))
+        .map(|p| ruler.rows(&p.label, p.wrap.then_some(ACTOR_WIDTH - 2.0 * WRAP_PADDING)))
         .collect();
     let sizes = d.participants.iter().zip(&labels).map(|(p, label)| {
         if p.wrap {
@@ -984,7 +1042,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
 
     // 2. Per-actor margin to its next actor, where a label needs room.
     let neighbours = Neighbours::new(d);
-    let label_margins: Vec<Option<f64>> = label_room(d, &neighbours)
+    let label_margins: Vec<Option<f64>> = label_room(d, &neighbours, ruler)
         .iter()
         .enumerate()
         .map(|(i, room)| {
@@ -1008,7 +1066,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             .sum();
         let total_w = members_w + 8.0 * BOX_MARGIN - 2.0 * BOX_TEXT_MARGIN;
         let wrap_at = total_w - 2.0 * WRAP_PADDING;
-        let name = Rows::new(&d.boxes[b].name, d.boxes[b].wrap.then_some(wrap_at));
+        let name = ruler.rows(&d.boxes[b].name, d.boxes[b].wrap.then_some(wrap_at));
         let min_width = total_w.max(name.width() + 2.0 * WRAP_PADDING);
         box_names.push(name);
         if total_w < min_width {
@@ -1077,7 +1135,10 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
             x: xs[i],
             width: widths[i],
             height: max_actor_h,
-            footer_height: footer_height(p.kind, widths[i], max_actor_h),
+            footer_height: match (p.kind, neo) {
+                (ParticipantKind::Actor, true) => ACTOR_FIGURE_HEIGHT * NEO_FIGURE_SCALE,
+                _ => footer_height(p.kind, widths[i], max_actor_h),
+            },
             label_lines: labels[i].shown(),
             starty: 0.0, // set to top_y below
             stopy: 0.0,  // set to bottom_y after the walk
@@ -1108,7 +1169,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     } else {
         (bounds.startx, bounds.stopx)
     };
-    let arranged = arrange(d, &actors, actors_span);
+    let arranged = arrange(d, &actors, actors_span, ruler);
 
     // 5. Walk the event stream in order, stepping the shared vertical cursor.
     //    `sid` is the event-stream index used for `data-id`. mermaid inserts a
@@ -1118,10 +1179,12 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     // Notes are sized, and the lines of block titles spaced, by their text as
     // drawn, so in the theme's font (at a size its inline style fixes). The rest
     // is measured before mermaid's stylesheet applies.
-    let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
-    let drawn_line_height = Font {
-        size: LABEL_FONT,
-        ..theme_vars.font()
+    let drawn_line_height = match message_font_family(&theme_vars) {
+        Some(_) => ruler.0,
+        None => Font {
+            size: LABEL_FONT,
+            ..theme_vars.font()
+        },
     }
     .block_height(1);
     let mut notes = Vec::new();
@@ -1244,9 +1307,12 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
                 let self_loop = m.from == m.to;
 
                 let text_h = rows.height();
-                let line_height = text_h / rows.0.len().max(1) as f64;
+                let line_height = text_h / rows.lines.len().max(1) as f64;
                 let line_y = c + line_height + text_h + BOX_MARGIN;
-                let text_y = (c + 15.0).round();
+                let step = rows.ruler.0.block_height(1);
+                let text_y = (0..rows.lines.len())
+                    .map(|i| (c + 15.0 + i as f64 * step).round())
+                    .collect();
                 if self_loop {
                     // Room for the loop below the line, and for the label (or
                     // half a participant) to both sides.
@@ -1425,7 +1491,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
     };
 
     // 8. Overall size & viewBox. There is room for the menus, shown or not.
-    let menus = menus(d, &actors);
+    let menus = menus(d, &actors, ruler);
     let box_h = menus
         .iter()
         .map(|m| m.y + m.height)
@@ -1448,7 +1514,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         vb_min_x: box_startx - DIAGRAM_MARGIN_X,
         vb_min_y: -(DIAGRAM_MARGIN_Y + extra_title),
         vb_w: width,
-        vb_h: height + extra_title,
+        vb_h: height + extra_title + if neo && n > 0 { 30.0 } else { 0.0 },
         actors,
         messages,
         notes,
@@ -1467,7 +1533,7 @@ pub fn layout(d: &SequenceDiagram) -> LaidOutSequence {
         acc_descr: d.acc_descr.clone(),
         menus,
         force_menus: d.config.force_menus,
-        theme: d.theme,
+        look: d.theming.look,
         theme_vars,
     }
 }

@@ -13,7 +13,7 @@ use crate::layout::xychart::js_num;
 use crate::Background;
 
 /// mermaid's tree view stylesheet, its colours left as `${variable}`s.
-const STYLE: &str = include_str!("../../resources/treeview/style.css");
+const STYLE: &str = include_str!("../../resources/style/treeview.css");
 
 /// Render a laid-out tree view.
 pub fn to_svg(t: &LaidOutTreeView, background: &Background) -> String {
@@ -33,7 +33,7 @@ pub fn to_svg(t: &LaidOutTreeView, background: &Background) -> String {
         },
         background,
     );
-    let _ = write!(s, "<style>{}</style><g/>", stylesheet(t));
+    let _ = write!(s, "<style>{}</style><g/>", t.theme_vars.stylesheet(STYLE));
     s.push_str(r#"<g class="tree-view">"#);
     let thickness = js_num(t.line_thickness);
     for item in &t.items {
@@ -70,25 +70,6 @@ pub fn to_svg(t: &LaidOutTreeView, background: &Background) -> String {
     }
     s.push_str("</g></svg>");
     s
-}
-
-fn stylesheet(t: &LaidOutTreeView) -> String {
-    let mut template = STYLE.to_string();
-    for (property, name, value) in [
-        ("font-size", "labelFontSize", &t.label_font_size),
-        ("fill", "labelColor", &t.label_color),
-        ("stroke", "lineColor", &t.line_color),
-    ] {
-        // A declaration without a value is left out, as mermaid's CSS
-        // preprocessor does.
-        let declaration = if value.is_empty() {
-            String::new()
-        } else {
-            format!("{property}:{};", value.replace('&', "&amp;"))
-        };
-        template = template.replace(&format!("{property}:${{treeView.{name}}};"), &declaration);
-    }
-    t.theme_vars.stylesheet(&template)
 }
 
 #[cfg(test)]

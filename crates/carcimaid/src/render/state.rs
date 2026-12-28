@@ -11,12 +11,14 @@
 use std::fmt::Write;
 
 use super::{
-    emit_drawable, escape, num, render_scope, round, scope_relative, Member, ScopeDraw, ID,
+    emit_drawable, escape, neo, num, offset_line_by, render_scope, round, scope_relative, Member,
+    ScopeDraw, ID,
 };
-use crate::ir::{Palette, StateNode, StateShape, Theme};
+use crate::ir::{Look, Palette, StateNode, StateShape};
 use crate::layout::class::namespace_key;
 use crate::layout::state::{text_box, title_box, LaidOutState};
 use crate::layout::{PlacedCluster, PlacedEdge, PlacedNode};
+use crate::text::Font;
 use crate::Background;
 
 /// The title's baseline (`-titleTopMargin`).
@@ -74,8 +76,8 @@ pub fn to_svg(ls: &LaidOutState, background: &Background) -> String {
     if let Some(d) = &chart.acc_descr {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
-    let pal = chart.theme.palette();
-    s.push_str(&style_block(ls, &pal));
+    let pal = chart.theme_vars.palette();
+    s.push_str(&style_block(ls));
 
     let (rel_nodes, rel_edges, rel_clusters) = scope_relative(chart);
     // Nodes render in mermaid's per-scope insertion order; edge endpoints are
@@ -117,16 +119,36 @@ pub fn to_svg(ls: &LaidOutState, background: &Background) -> String {
         .collect();
 
     s.push_str("<g>");
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><marker id="{id}_stateDiagram-barbEnd" refX="19" refY="7" markerWidth="20" "#,
-            r#"markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">"#,
-            r#"<path d="M 19,7 L9,13 L14,7 L9,1 Z"/></marker></defs>"#,
-        ),
-        id = ID
-    );
-    let draw = StateDraw { ls, pal: &pal };
+    if chart.look == Look::Neo {
+        let _ = write!(
+            s,
+            concat!(
+                r#"<defs><marker id="{id}_stateDiagram-barbEnd" refX="19" refY="7" markerWidth="20" "#,
+                r#"markerHeight="14" markerUnits="strokeWidth" orient="auto">"#,
+                r#"<path d="M 19,7 L11,14 L13,7 L11,0 Z"/></marker></defs>"#,
+                r#"<defs><marker id="{id}_stateDiagram-barbEnd-margin" refX="17" refY="7" markerWidth="20" "#,
+                r#"markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">"#,
+                r#"<path d="M 19,7 L11,14 L13,7 L11,0 Z" fill="{fill}"/></marker></defs>"#,
+            ),
+            id = ID,
+            fill = escape(chart.theme_vars.get("transitionColor")),
+        );
+    } else {
+        let _ = write!(
+            s,
+            concat!(
+                r#"<defs><marker id="{id}_stateDiagram-barbEnd" refX="19" refY="7" markerWidth="20" "#,
+                r#"markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">"#,
+                r#"<path d="M 19,7 L9,13 L14,7 L9,1 Z"/></marker></defs>"#,
+            ),
+            id = ID
+        );
+    }
+    let draw = StateDraw {
+        ls,
+        pal: &pal,
+        font: chart.theme_vars.font(),
+    };
     render_scope(
         &mut s,
         &draw,
@@ -138,18 +160,7 @@ pub fn to_svg(ls: &LaidOutState, background: &Background) -> String {
         (0.0, 0.0),
     );
     s.push_str("</g>");
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r##"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
-            r#"</filter></defs>"#,
-            r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r##"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
-            r#"</filter></defs>"#,
-        ),
-        id = ID,
-    );
+    super::push_theme_defs(&mut s, &chart.theme_vars);
     if let Some(t) = &chart.title {
         let _ = write!(
             s,
@@ -159,119 +170,22 @@ pub fn to_svg(ls: &LaidOutState, background: &Background) -> String {
         );
     }
     s.push_str("</svg>");
-    match &ls.diagram.look_name {
-        // Every `data-look` echoes the configured look.
-        Some(look) if look != "classic" => s.replace(
+    // Every `data-look` echoes the configured look.
+    match ls.diagram.look_name.as_deref().unwrap_or(chart.look.name()) {
+        "classic" => s,
+        look => s.replace(
             r#"data-look="classic""#,
             &format!(r#"data-look="{}""#, escape(look)),
         ),
-        _ => s,
     }
 }
 
-/// mermaid's `stateLabelColor` / class text colour.
-fn label_color(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => "#131300",
-        Theme::Dark => "#e0dfdf",
-        Theme::Forest => "#321b67",
-        Theme::Neutral => "#111111",
-        Theme::Base => "#333",
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/state.css");
 
-/// The state diagram's stylesheet (mermaid's, coloured from the theme), plus
-/// a rule per `classDef`.
-fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
-    let note = ls.chart.theme.seq_palette();
-    let mut css = format!(
-        concat!(
-            "SVGID{{font-family:\"trebuchet ms\",verdana,arial,sans-serif;font-size:16px;fill:{text};}}",
-            "@keyframes edge-animation-frame{{from{{stroke-dashoffset:0;}}",
-            "}}",
-            "@keyframes dash{{to{{stroke-dashoffset:0;}}",
-            "}}",
-            "SVGID .edge-animation-slow{{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}}",
-            "SVGID .edge-animation-fast{{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}}",
-            "SVGID .error-icon{{fill:{err};}}",
-            "SVGID .error-text{{fill:{err};stroke:{err};}}",
-            "SVGID .edge-thickness-normal{{stroke-width:1px;}}",
-            "SVGID .edge-thickness-thick{{stroke-width:3.5px;}}",
-            "SVGID .edge-pattern-solid{{stroke-dasharray:0;}}",
-            "SVGID .edge-thickness-invisible{{stroke-width:0;fill:none;}}",
-            "SVGID .edge-pattern-dashed{{stroke-dasharray:3;}}",
-            "SVGID .edge-pattern-dotted{{stroke-dasharray:2;}}",
-            "SVGID .marker{{fill:{line};stroke:{line};}}",
-            "SVGID .marker.cross{{stroke:{line};}}",
-            "SVGID svg{{font-family:\"trebuchet ms\",verdana,arial,sans-serif;font-size:16px;}}",
-            "SVGID p{{margin:0;}}",
-            "SVGID defs [id$=\"-barbEnd\"]{{fill:{line};stroke:{line};}}",
-            "SVGID g.stateGroup text{{fill:{border};stroke:none;font-size:10px;}}",
-            "SVGID g.stateGroup text{{fill:{text};stroke:none;font-size:10px;}}",
-            "SVGID g.stateGroup .state-title{{font-weight:bolder;fill:{label};}}",
-            "SVGID g.stateGroup rect{{fill:{bkg};stroke:{border};}}",
-            "SVGID g.stateGroup line{{stroke:{line};stroke-width:1;}}",
-            "SVGID .transition{{stroke:{line};stroke-width:1;fill:none;}}",
-            "SVGID .stateGroup .composit{{fill:white;border-bottom:1px;}}",
-            "SVGID .stateGroup .alt-composit{{fill:#e0e0e0;border-bottom:1px;}}",
-            "SVGID .state-note{{stroke:{note_border};fill:{note_bkg};}}",
-            "SVGID .state-note text{{fill:black;stroke:none;font-size:10px;}}",
-            "SVGID .stateLabel .box{{stroke:none;stroke-width:0;fill:{bkg};opacity:0.5;}}",
-            "SVGID .edgeLabel .label rect{{fill:{bkg};opacity:0.5;}}",
-            "SVGID .edgeLabel{{background-color:{elbg};text-align:center;}}",
-            "SVGID .edgeLabel p{{background-color:{elbg};}}",
-            "SVGID .edgeLabel rect{{opacity:0.5;background-color:{elbg};fill:{elbg};}}",
-            "SVGID .edgeLabel .label text{{fill:{text};}}",
-            "SVGID .label div .edgeLabel{{color:{text};}}",
-            "SVGID .stateLabel text{{fill:{label};font-size:10px;font-weight:bold;}}",
-            "SVGID .node circle.state-start{{fill:{line};stroke:{line};}}",
-            "SVGID .node .fork-join{{fill:{line};stroke:{line};}}",
-            "SVGID .node circle.state-end{{fill:{border};stroke:white;stroke-width:1.5;}}",
-            "SVGID .end-state-inner{{fill:white;stroke-width:1.5;}}",
-            "SVGID .node rect{{fill:{bkg};stroke:{border};stroke-width:1px;}}",
-            "SVGID .node polygon{{fill:{bkg};stroke:{border};stroke-width:1px;}}",
-            "SVGID [id$=\"-barbEnd\"]{{fill:{line};}}",
-            "SVGID .statediagram-cluster rect{{fill:{bkg};stroke:{border};stroke-width:1px;}}",
-            "SVGID .cluster-label,SVGID .nodeLabel{{color:{label};}}",
-            "SVGID .statediagram-cluster rect.outer{{rx:5px;ry:5px;}}",
-            "SVGID .statediagram-state .divider{{stroke:{border};}}",
-            "SVGID .statediagram-state .title-state{{rx:5px;ry:5px;}}",
-            "SVGID .statediagram-cluster.statediagram-cluster .inner{{fill:white;}}",
-            "SVGID .statediagram-cluster.statediagram-cluster-alt .inner{{fill:#f0f0f0;}}",
-            "SVGID .statediagram-cluster .inner{{rx:0;ry:0;}}",
-            "SVGID .statediagram-state rect.basic{{rx:5px;ry:5px;}}",
-            "SVGID .statediagram-state rect.divider{{stroke-dasharray:10,10;fill:#f0f0f0;}}",
-            "SVGID .note-edge{{stroke-dasharray:5;}}",
-            "SVGID .statediagram-note rect{{fill:{note_bkg};stroke:{note_border};stroke-width:1px;rx:0;ry:0;}}",
-            "SVGID .statediagram-note rect{{fill:{note_bkg};stroke:{note_border};stroke-width:1px;rx:0;ry:0;}}",
-            "SVGID .statediagram-note text{{fill:black;}}",
-            "SVGID .statediagram-note .nodeLabel{{color:black;}}",
-            "SVGID .statediagram .edgeLabel{{color:red;}}",
-            "SVGID [id$=\"-dependencyStart\"],SVGID [id$=\"-dependencyEnd\"]{{fill:{line};stroke:{line};stroke-width:1;}}",
-            "SVGID .statediagramTitleText{{text-anchor:middle;font-size:18px;fill:{text};}}",
-            "SVGID [data-look=\"neo\"].statediagram-cluster rect{{fill:{bkg};stroke:{border};stroke-width:1;}}",
-            "SVGID [data-look=\"neo\"].statediagram-cluster rect.outer{{rx:5px;ry:5px;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID .node .neo-node{{stroke:{border};}}",
-            "SVGID [data-look=\"neo\"].node rect,SVGID [data-look=\"neo\"].cluster rect,SVGID [data-look=\"neo\"].node polygon{{stroke:{border};filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID [data-look=\"neo\"].node path{{stroke:{border};stroke-width:1px;}}",
-            "SVGID [data-look=\"neo\"].node .outer-path{{filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID [data-look=\"neo\"].node .neo-line path{{stroke:{border};filter:none;}}",
-            "SVGID [data-look=\"neo\"].node circle{{stroke:{border};filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID [data-look=\"neo\"].node circle .state-start{{fill:#000000;}}",
-            "SVGID [data-look=\"neo\"].icon-shape .icon{{fill:{border};filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID [data-look=\"neo\"].icon-shape .icon-neo path{{stroke:{border};filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}}",
-            "SVGID :root{{--mermaid-font-family:\"trebuchet ms\",verdana,arial,sans-serif;}}",
-        ),
-        text = pal.text_color,
-        line = pal.line_color,
-        border = pal.node_border,
-        bkg = pal.node_bkg,
-        label = label_color(ls.chart.theme),
-        note_bkg = note.note_bkg,
-        note_border = note.note_border,
-        elbg = pal.edge_label_bg,
-        err = "#552222",
-    );
+/// The state diagram's stylesheet, with the rules its `classDef`s add.
+fn style_block(ls: &LaidOutState) -> String {
+    let mut css = String::new();
     for (name, styles) in &ls.diagram.class_defs {
         // Diagram text must not escape its rule (or the `<style>` element):
         // only identifier class names and plain declarations go in.
@@ -284,7 +198,7 @@ fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
         }
         let decls: String = styles.iter().map(|d| format!("{d}!important;")).collect();
         for el in ["rect", "polygon", "ellipse", "circle", "path"] {
-            let _ = write!(css, "SVGID .{name} {el}{{{decls}}}");
+            let _ = write!(css, "#{ID} .{name} {el}{{{decls}}}");
         }
         let text: String = styles
             .iter()
@@ -292,10 +206,11 @@ fn style_block(ls: &LaidOutState, pal: &Palette) -> String {
             .map(|v| format!("fill:{v}!important;"))
             .collect();
         if !text.is_empty() {
-            let _ = write!(css, "SVGID .{name} tspan{{{text}}}");
+            let _ = write!(css, "#{ID} .{name} tspan{{{text}}}");
         }
     }
-    format!("<style>{}</style>", css.replace("SVGID", &format!("#{ID}")))
+    let css = ls.chart.theme_vars.stylesheet_with(STYLE, &css);
+    format!("<style>{css}</style>")
 }
 
 /// Whether `name` is safe as a CSS class selector: letters, digits, `-`
@@ -319,6 +234,7 @@ pub(super) fn is_inert_decl(decl: &str) -> bool {
 struct StateDraw<'a> {
     ls: &'a LaidOutState,
     pal: &'a Palette<'a>,
+    font: Font,
 }
 
 impl ScopeDraw for StateDraw<'_> {
@@ -364,7 +280,7 @@ impl ScopeDraw for StateDraw<'_> {
                 );
             }
             _ => {
-                let (lines, tw, th) = text_box(&n.label);
+                let (lines, tw, th) = text_box(&n.label, self.font);
                 let _ = write!(
                     s,
                     concat!(
@@ -398,15 +314,24 @@ impl ScopeDraw for StateDraw<'_> {
 
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, _nodes: &[PlacedNode]) {
         let e = &self.ls.diagram.edges[self.ls.edge_of[edge.index]];
-        let d = super::curve_basis(&edge.points);
+        let d = self.path(edge);
         let eid = escape(&e.id);
         let class = if e.note {
             "transition note-edge"
         } else {
             "transition"
         };
-        let marker = if self.ls.edge_marker[self.ls.edge_of[edge.index]] {
-            format!(r#" marker-end="url(#{ID}_stateDiagram-barbEnd)""#)
+        let look = self.ls.chart.look;
+        let dashes = if look == Look::Neo {
+            neo::dash_style(&d, false, (0.0, 0.0))
+        } else {
+            String::new()
+        };
+        let marker = if self.has_marker(edge) {
+            format!(
+                r#" marker-end="url(#{ID}_stateDiagram-barbEnd{})""#,
+                neo::margin(look)
+            )
         } else {
             String::new()
         };
@@ -414,13 +339,14 @@ impl ScopeDraw for StateDraw<'_> {
             s,
             concat!(
                 r#"<path d="{d}" id="{id}-{eid}" class=" edge-thickness-normal edge-pattern-solid {class}" "#,
-                r#"style="fill:none;;;fill:none" data-edge="true" data-et="edge" data-id="{eid}" "#,
+                r#"style="{dashes}fill:none;;;fill:none" data-edge="true" data-et="edge" data-id="{eid}" "#,
                 r#"data-look="classic"{marker}/>"#,
             ),
             d = d,
             id = ID,
             eid = eid,
             class = class,
+            dashes = dashes,
             marker = marker,
         );
     }
@@ -443,7 +369,7 @@ impl ScopeDraw for StateDraw<'_> {
             // mermaid keeps dagre's label point unless the route was cut at a
             // cluster or its middle point is not on the drawn path.
             let points = &edge.points;
-            let d = super::curve_basis(points);
+            let d = self.path(edge);
             let mid = points[points.len() / 2];
             let moved = self.ls.cut_at_cluster[edge.index]
                 || !super::class::label_coordinate_in_path(mid, &d);
@@ -451,8 +377,8 @@ impl ScopeDraw for StateDraw<'_> {
                 Some(p) if !moved => p,
                 _ => crate::layout::midpoint_by_length(points),
             };
-            let (lines, _, th) = text_box(&e.label);
-            let tw = crate::layout::state::edge_label_box(&e.label).0;
+            let (lines, _, th) = text_box(&e.label, self.font);
+            let tw = crate::layout::state::edge_label_box(&e.label, self.font).0;
             let _ = write!(
                 s,
                 concat!(
@@ -491,7 +417,8 @@ impl ScopeDraw for StateDraw<'_> {
             StateShape::Start => {
                 let _ = write!(
                     s,
-                    r#"<g class="node default" id="{dom_id}"{place}><circle class="state-start" r="7" width="14" height="14"/></g>"#,
+                    r#"<g class="node default" id="{dom_id}"{place}><circle class="state-start"{} r="7" width="14" height="14"/></g>"#,
+                    self.ls.chart.theme_vars.dot_style(),
                 );
             }
             StateShape::End => {
@@ -502,7 +429,11 @@ impl ScopeDraw for StateDraw<'_> {
                 o.stroke_width = 2.0;
                 let outer = gen.circle(0.0, 0.0, 14.0, &o);
                 let st = r#" style="""#;
-                s.push_str(r#"<g class="outer-path">"#);
+                let _ = write!(
+                    s,
+                    r#"<g class="outer-path"{}>"#,
+                    self.ls.chart.theme_vars.dot_style()
+                );
                 emit_drawable(
                     s,
                     &outer,
@@ -513,7 +444,7 @@ impl ScopeDraw for StateDraw<'_> {
                     "2",
                     "0 0",
                 );
-                let inner_fill = self.pal.node_border;
+                let inner_fill = self.pal.state_border;
                 o.fill = Some(inner_fill.to_string());
                 o.stroke = inner_fill.to_string();
                 let inner = gen.circle(0.0, 0.0, 5.0, &o);
@@ -585,12 +516,14 @@ impl ScopeDraw for StateDraw<'_> {
                     r#"<g class="node {} " id="{dom_id}"{place}>"#,
                     escape(&n.css_classes)
                 );
-                let (lines, tw, th) = text_box(&n.label);
+                let (lines, tw, th) = text_box(&n.label, self.font);
                 let (w, h) = (tw + n.padding * 2.0, th + n.padding * 2.0);
-                let note = self.ls.chart.theme.seq_palette();
+                let vars = &self.ls.chart.theme_vars;
+                let (note_bkg, note_border) =
+                    (vars.get("noteBkgColor"), vars.get("noteBorderColor"));
                 let mut o = self.options();
-                o.fill = Some(note.note_bkg.to_string());
-                o.stroke = note.note_border.to_string();
+                o.fill = Some(note_bkg.to_string());
+                o.stroke = note_border.to_string();
                 let rect = roughr::Generator::new().rectangle(-w / 2.0, -h / 2.0, w, h, &o);
                 s.push_str(r#"<g class="basic label-container outer-path">"#);
                 emit_drawable(
@@ -598,22 +531,22 @@ impl ScopeDraw for StateDraw<'_> {
                     &rect,
                     false,
                     r#" style="""#,
-                    Some(note.note_bkg),
-                    note.note_border,
+                    Some(note_bkg),
+                    note_border,
                     "1.3",
                     "0 0",
                 );
                 let _ = write!(
                     s,
                     r#"</g><g class="label noteLabel" style="" transform="translate({}, {})"><g>"#,
-                    round(-tw / 2.0 - crate::text::rows_extent(&lines, 16.0).0),
+                    round(-tw / 2.0 - self.font.rows_extent(&lines).0),
                     round(-th / 2.0 - 1.0),
                 );
                 text_el(s, &lines, false, "", "");
                 s.push_str("</g></g></g>");
             }
             StateShape::RectWithTitle => {
-                let b = title_box(&n.label, &n.description);
+                let b = title_box(&n.label, &n.description, self.font);
                 let _ = write!(
                     s,
                     r#"<g class="node {}" id="{dom_id}"{place}><g>"#,
@@ -656,13 +589,13 @@ impl ScopeDraw for StateDraw<'_> {
             }
             _ => {
                 // A plain state: `roundedRect`.
-                let (lines, tw, th) = text_box(&n.label);
+                let (lines, tw, th) = text_box(&n.label, self.font);
                 let (w, h) = (tw + n.padding * 2.0, th + n.padding * 2.0);
                 let _ = write!(
                     s,
                     concat!(
                         r#"<g class="node {} " id="{}"{}>"#,
-                        r#"<rect class="basic label-container" style="{}" rx="5" ry="5" x="{}" y="{}" width="{}" height="{}"/>"#,
+                        r#"<rect class="basic label-container" style="{}" rx="{r}" ry="{r}" x="{}" y="{}" width="{}" height="{}"/>"#,
                         r#"<g class="label" style="{}" transform="translate({}, {})"><g>"#,
                     ),
                     escape(&n.css_classes),
@@ -676,6 +609,7 @@ impl ScopeDraw for StateDraw<'_> {
                     escape(&label_style),
                     round(-tw / 2.0),
                     round(-th / 2.0),
+                    r = round(self.ls.chart.theme_vars.radius()),
                 );
                 text_el(s, &lines, false, &label_style, "");
                 s.push_str("</g></g></g>");
@@ -685,6 +619,17 @@ impl ScopeDraw for StateDraw<'_> {
 }
 
 impl StateDraw<'_> {
+    /// Whether the edge ends in an arrowhead.
+    fn has_marker(&self, edge: &PlacedEdge) -> bool {
+        self.ls.edge_marker[self.ls.edge_of[edge.index]]
+    }
+
+    /// The path an edge is drawn along: the `neo` arrowhead needs room.
+    fn path(&self, edge: &PlacedEdge) -> String {
+        let room = self.ls.chart.look == Look::Neo && self.has_marker(edge);
+        super::curve_basis(&offset_line_by(&edge.points, None, room.then_some(5.5)))
+    }
+
     fn rank_of(&self, key: &str) -> Option<usize> {
         self.ls.graph_rank.get(key).copied()
     }

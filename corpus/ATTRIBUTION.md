@@ -9,6 +9,9 @@ The seed cases currently in `corpus/flowchart/` (`simple-chain`, `decision`,
 by the repository's MIT license. They exist to exercise the parser/layout/render
 subset as it grows.
 
+So are the cases outside the `mermaid/` directories of the other types, such as
+each type's `theme-*` and `neo-look*` cases for the themes, overrides and looks.
+
 ## mermaid-derived cases (MIT, under `*/mermaid/`)
 The bulk of the corpus is diagram source harvested from the mermaid project,
 which is MIT-licensed (`Copyright (c) 2014 - 2022 Knut Sveidqvist`). Cases live

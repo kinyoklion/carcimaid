@@ -1,0 +1,22 @@
+---
+config: {"theme": "redux-color"}
+---
+requirementDiagram
+    requirement speed {
+        id: 1
+        text: Draws quickly.
+        risk: high
+        verifymethod: test
+    }
+    performanceRequirement small {
+        id: 1.1
+        text: Fits in memory.
+        risk: low
+        verifymethod: analysis
+    }
+    element bench {
+        type: suite
+        docref: docs/bench
+    }
+    bench - satisfies -> speed
+    speed - contains -> small

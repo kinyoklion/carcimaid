@@ -1,0 +1,17 @@
+---
+config: {"look": "neo", "theme": "forest"}
+---
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Busy : work
+    state Busy {
+        [*] --> Fetch
+        Fetch --> Parse : bytes
+        Parse --> [*]
+    }
+    state split <<fork>>
+    Busy --> split
+    split --> Done
+    split --> Logged
+    Done --> [*]
+    note right of Idle : Waiting for work
