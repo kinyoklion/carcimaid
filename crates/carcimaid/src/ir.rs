@@ -58,6 +58,8 @@ pub enum Diagram {
     TreeView(TreeViewDiagram),
     /// Wardley maps (`wardley-beta`).
     Wardley(WardleyDiagram),
+    /// Event models (`eventmodeling`).
+    EventModel(EventModel),
     /// ZenUML sequence diagrams (`zenuml`).
     Zenuml(ZenumlDiagram),
 }
@@ -154,6 +156,11 @@ impl Diagram {
                 }
             }
             Diagram::Wardley(d) => {
+                if !d.theme_explicit {
+                    d.theme = theme;
+                }
+            }
+            Diagram::EventModel(d) => {
                 if !d.theme_explicit {
                     d.theme = theme;
                 }
@@ -3136,6 +3143,63 @@ pub struct WardleyPlaced {
     pub x: f64,
     pub y: f64,
     pub text: String,
+}
+
+/// An event model: how information moves through a system over time, as a
+/// row of frames.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EventModel {
+    /// Colour theme.
+    pub theme: Theme,
+    /// Whether the configuration names the theme itself (mermaid only
+    /// computes derived colours from [`Self::theme_variables`] when it does).
+    pub theme_explicit: bool,
+    /// The configuration's `themeVariables`, for
+    /// [`crate::theme::ThemeVariables`].
+    pub theme_variables: Vec<(String, String)>,
+    pub acc_title: Option<String>,
+    pub acc_descr: Option<String>,
+    /// `config.eventmodeling.padding`: the space around the diagram.
+    pub padding: f64,
+    pub use_max_width: bool,
+    pub frames: Vec<EventFrame>,
+}
+
+/// What a frame of an [`EventModel`] shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum EventEntity {
+    #[default]
+    Ui,
+    Processor,
+    ReadModel,
+    Command,
+    Event,
+}
+
+/// A time frame (`tf`) or reset frame (`rf`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EventFrame {
+    /// The digits it goes by. They need not be unique.
+    pub name: String,
+    pub entity: EventEntity,
+    /// The name of what it shows, with its namespace.
+    pub identifier: String,
+    /// Whether nothing leads to it, whatever its sources.
+    pub reset: bool,
+    /// The names of the frames that lead to it (`->>`), empty for the last one
+    /// before it in another swimlane.
+    pub sources: Vec<String>,
+    /// The example data under its name, without the braces.
+    pub data: Option<EventData>,
+}
+
+/// The example data of an [`EventFrame`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum EventData {
+    /// Written in the frame itself.
+    Inline(String),
+    /// The contents of a `data` block.
+    Block(String),
 }
 
 /// A kanban board (`kanban`).

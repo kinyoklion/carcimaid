@@ -13,6 +13,7 @@ pub mod c4;
 pub mod class;
 mod config;
 pub mod er;
+pub mod eventmodeling;
 pub mod flowchart;
 pub mod gantt;
 pub mod git;
@@ -255,6 +256,11 @@ pub fn parse(source: &str) -> Result<Diagram> {
         h if h.to_ascii_lowercase().starts_with("wardley-beta") => {
             Ok(Diagram::Wardley(wardley::parse(&original, source)?))
         }
+        // mermaid's detector is `/^\s*eventmodeling/`; the grammar then wants it
+        // as a whole word.
+        h if h.starts_with("eventmodeling") => Ok(Diagram::EventModel(eventmodeling::parse(
+            &original, source,
+        )?)),
         // mermaid's detector is `/^\s*zenuml/`.
         h if h.starts_with("zenuml") => Ok(Diagram::Zenuml(zenuml::parse(&original, source)?)),
         other => Err(Error::Unsupported(format!("diagram type `{other}`"))),

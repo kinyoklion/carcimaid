@@ -19,9 +19,9 @@ against a complete corpus. Progress is measured two ways, both necessary:
 
 ## Status
 
-The corpus is **1770 cases across 27 diagram types** (harvested from mermaid's
+The corpus is **1880 cases across 28 diagram types** (harvested from mermaid's
 cypress specs + demos by `tools/harvest_corpus.py`, plus some hand-written
-ones). All 27 types are implemented:
+ones). All 28 types are implemented:
 
 | type | cases | exact passes |
 |------|-------|--------------|
@@ -52,7 +52,8 @@ ones). All 27 types are implemented:
 | ishikawa  | 50  | 45  |
 | treeview  | 62  | 54  |
 | wardley   | 93  | 79  |
-| **total compared** | 1736 | **1586** |
+| eventmodeling | 110 | 89 |
+| **total compared** | 1826 | **1675** |
 
 (17 of the class cases are inputs the mermaid CLI itself rejects, so all 96
 comparable class cases pass. Likewise 20 git cases open with an indented
@@ -65,7 +66,8 @@ mindmaps pass. Four venn cases are inputs mermaid rejects, so all 54
 comparable ones pass. Three Ishikawa cases are inputs mermaid rejects, so 45
 of the 47 comparable ones pass. Eight tree view cases are inputs mermaid
 rejects, so all 54 comparable ones pass. 14 Wardley cases are inputs mermaid
-rejects, so all 79 comparable ones pass. The `pie/negative` case gives a slice a negative value,
+rejects, so all 79 comparable ones pass. 20 event modeling cases are inputs
+mermaid rejects, so 89 of the 90 comparable ones pass. The `pie/negative` case gives a slice a negative value,
 which mermaid rejects, so all 26 comparable pie charts pass. Five sankey
 cases are inputs mermaid rejects (a circular link, no records, a non-ASCII
 label, a `#…;` entity escape and an unknown `nodeAlignment`), so all 41
@@ -519,6 +521,24 @@ font of whatever is around the map. Options in a diagram's own
 default configuration does not name them and its sanitizer drops what that does
 not know. Only a site's configuration can set them, which carcimaid has no
 counterpart of.
+
+## Event modeling
+
+Done, but for the width of labels in a bold serif font (we have no such face to
+measure with): the Langium grammar and its lexer, the sizes of the boxes, which
+mermaid takes from their HTML measured as text, the swimlanes and arrows, and
+the `em…` theme variables in all five themes. Checked against mermaid's own
+output on 2,400 random inputs, valid and invalid, as well: the differences left
+are entity escapes that mermaid cuts in half at the end of data, a tag that never
+ends, and an unclosed `%%{`.
+
+Things that look wrong but are mermaid's: a second frame of a namespace gets a
+second swimlane; data loses the character before its closing brace (`{x}` is
+empty, `{ x }` is not); an empty `data` block runs on into the next one;
+`title`, `accTitle` and `accDescr` only parse after something on the same line,
+and the accessibility text then starts with its keyword. A tag with attributes in
+data comes out of mermaid as malformed XML, so here the tag is dropped. Data with
+a blank first line makes mermaid fail, but is drawn here.
 
 ## Mindmap
 

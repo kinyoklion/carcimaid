@@ -21,6 +21,7 @@ pub fn to_svg(p: &LaidOutPacket, background: &Background) -> String {
         &SvgHead {
             role: "packet",
             view_x: 0.0,
+            view_y: 0.0,
             width: p.width,
             height: p.height,
             use_max_width: p.use_max_width,

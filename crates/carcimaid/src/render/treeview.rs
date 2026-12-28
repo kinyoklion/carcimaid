@@ -24,6 +24,7 @@ pub fn to_svg(t: &LaidOutTreeView, background: &Background) -> String {
             role: "treeView",
             // A line at 0 is half to the left of it.
             view_x: -t.line_thickness / 2.0,
+            view_y: 0.0,
             width: t.width,
             height: t.height,
             use_max_width: t.use_max_width,

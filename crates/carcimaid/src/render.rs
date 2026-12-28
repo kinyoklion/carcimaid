@@ -45,6 +45,7 @@ pub(crate) mod class;
 mod class_markers;
 mod curve;
 mod er;
+mod eventmodeling;
 mod gantt;
 mod git;
 mod ishikawa;
@@ -154,6 +155,7 @@ fn render(diagram: &LaidOut, background: &Background, librsvg: bool) -> String {
         LaidOut::Ishikawa(i) => ishikawa::to_svg(i, background),
         LaidOut::TreeView(t) => treeview::to_svg(t, background),
         LaidOut::Wardley(w) => wardley::to_svg(w, background),
+        LaidOut::EventModel(e) => eventmodeling::to_svg(e, background),
         LaidOut::Zenuml(z) => zenuml::to_svg(z, background),
     }
 }

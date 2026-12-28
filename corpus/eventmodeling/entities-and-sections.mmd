@@ -1,0 +1,22 @@
+eventmodeling
+
+entity AddItem
+entity Shop.ItemAdded
+tf 01 ui CartUI
+tf 02 cmd AddItem
+tf 03 evt ItemAdded
+note 02 `md` {
+  # a note
+}
+note 03 {
+  plain
+}
+gwt 02
+  given
+    evt ItemAdded
+    evt ItemAdded
+  when
+    cmd AddItem
+  then
+    evt ItemAdded
+gwt 03 given evt ItemAdded then rmo Cart ui CartUI

@@ -32,6 +32,7 @@ pub fn to_svg(v: &LaidOutVenn, background: &Background) -> String {
         &SvgHead {
             role: "venn",
             view_x: 0.0,
+            view_y: 0.0,
             width: v.width,
             height: v.height,
             use_max_width: v.use_max_width,

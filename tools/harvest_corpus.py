@@ -69,6 +69,7 @@ TYPE_BY_KEYWORD = {
     "ishikawa": "ishikawa",
     "treeview-beta": "treeview",
     "wardley-beta": "wardley",
+    "eventmodeling": "eventmodeling",
     "zenuml": "zenuml",
     "info": "info",
 }
