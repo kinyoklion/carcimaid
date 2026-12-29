@@ -8,6 +8,13 @@ use crate::color::css_serialize;
 /// The selector everything is scoped to.
 const ROOT: &str = "#my-svg";
 
+/// How deep the rules of a `themeCSS` may nest.
+const MAX_DEPTH: usize = 32;
+
+/// How many bytes of selectors a `themeCSS` may expand to. Nested rules
+/// multiply theirs, so a short text could otherwise fill the memory.
+const MAX_SELECTORS: usize = 1 << 20;
+
 /// Append `template` to `out` with its `${…}` filled in by `eval`.
 ///
 /// `${expression}` is a value; a declaration whose value comes out empty is
@@ -117,18 +124,23 @@ fn tighten_commas(v: &str) -> String {
 /// mermaid has the browser parse them first, which this only imitates as far
 /// as it changes what is written: colours, quotes and spacing. A declaration
 /// the browser would drop as invalid stays here, for the viewer to drop.
+/// Nothing is left of a text beyond [`MAX_DEPTH`] or [`MAX_SELECTORS`].
 pub(super) fn scope(source: &str) -> String {
     let mut out = String::new();
     // mermaid replaces a text whose braces do not match with nothing.
     let mut depth = 0i32;
     for c in source.chars() {
         depth += i32::from(c == '{') - i32::from(c == '}');
-        if depth < 0 {
+        if depth < 0 || depth > MAX_DEPTH as i32 {
             return out;
         }
     }
     if depth == 0 {
-        rules(&without_comments(source), &[ROOT.to_string()], &mut out);
+        let mut room = MAX_SELECTORS;
+        let root = [ROOT.to_string()];
+        if rules(&without_comments(source), &root, 0, &mut room, &mut out).is_none() {
+            out.clear();
+        }
     }
     out
 }
@@ -194,8 +206,24 @@ fn braces(s: &str) -> (&str, &str) {
     (s, "")
 }
 
+/// Take `bytes` of the `room` left for selectors, if there is that much.
+fn spend(room: &mut usize, bytes: usize) -> Option<()> {
+    *room = room.checked_sub(bytes)?;
+    Some(())
+}
+
 /// Append the rules of a block, with the declarations it holds itself first.
-fn rules(source: &str, parents: &[String], out: &mut String) {
+/// `None` if they nest too deep or their selectors take more than `room`.
+fn rules(
+    source: &str,
+    parents: &[String],
+    depth: usize,
+    room: &mut usize,
+    out: &mut String,
+) -> Option<()> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
     let mut own = String::new();
     let mut nested = String::new();
     let mut rest = source;
@@ -211,9 +239,14 @@ fn rules(source: &str, parents: &[String], out: &mut String) {
         rest = after;
         let Some(at_rule) = prelude.strip_prefix('@') else {
             let mut selectors = Vec::new();
+            let own: Vec<String> = split_outside(prelude, ',')
+                .into_iter()
+                .map(selector)
+                .collect();
             for parent in parents {
-                for s in split_outside(prelude, ',') {
-                    let s = selector(s);
+                for s in &own {
+                    let repeats = s.matches('&').count().max(1);
+                    spend(room, s.len() + repeats * parent.len())?;
                     selectors.push(if s.contains('&') {
                         s.replace('&', parent)
                     } else {
@@ -221,7 +254,7 @@ fn rules(source: &str, parents: &[String], out: &mut String) {
                     });
                 }
             }
-            rules(body, &selectors, &mut nested);
+            rules(body, &selectors, depth + 1, room, &mut nested)?;
             continue;
         };
         let (name, query) = at_rule
@@ -247,7 +280,7 @@ fn rules(source: &str, parents: &[String], out: &mut String) {
                 }
             }
             "media" | "supports" | "layer" | "scope" | "container" | "starting-style" => {
-                rules(body, parents, &mut inner);
+                rules(body, parents, depth + 1, room, &mut inner)?;
             }
             // The others cannot be limited to the diagram.
             _ => {}
@@ -260,9 +293,11 @@ fn rules(source: &str, parents: &[String], out: &mut String) {
     own.push_str(&declaration(rest));
     // Declarations outside any rule belong to none.
     if !own.is_empty() && parents != [ROOT] {
+        spend(room, parents.iter().map(|p| p.len() + 1).sum())?;
         out.push_str(&format!("{}{{{own}}}", parents.join(",")));
     }
     out.push_str(&nested);
+    Some(())
 }
 
 /// `a > b  .c` as `a>b .c`.
@@ -408,5 +443,24 @@ mod tests {
         ] {
             assert_eq!(scope(css), want, "{css}");
         }
+    }
+
+    #[test]
+    fn limits_nesting() {
+        let nest = |rule: &str, n: usize| rule.repeat(n) + "fill:red" + &"}".repeat(n);
+        assert!(scope(&nest(".a{", MAX_DEPTH)).ends_with(".a{fill:red;}"));
+        assert_eq!(scope(&nest(".a{", MAX_DEPTH + 1)), "");
+        assert_eq!(scope(&nest("@media print{", 100_000)), "");
+        // A few levels of a list are fine; more would multiply without end.
+        assert_eq!(scope(&nest(".a,.b{", 4)).matches(',').count(), 15);
+        assert_eq!(scope(&nest(".a,.b{", 30)), "");
+        assert_eq!(scope(&nest("& &{", 30)), "");
+        // So would many rules below a long list.
+        let list = vec![".a"; 2_000].join(",");
+        for child in [".b{fill:red}", "@media print{fill:red}"] {
+            assert_eq!(scope(&format!("{list}{{{}}}", child.repeat(2_000))), "");
+        }
+        // Without nesting there is no limit.
+        assert!(scope(&".b{fill:red}".repeat(5_000)).len() > 100_000);
     }
 }

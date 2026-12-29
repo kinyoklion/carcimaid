@@ -23,14 +23,22 @@ pub(crate) fn margin(look: Look) -> &'static str {
     }
 }
 
+/// The most dashes a pattern lists (10,000px of them). mermaid has no limit, but
+/// the configuration can make an edge any length.
+const MAX_DASHES: usize = 2_500;
+
 /// The declarations put in front of a neo edge's own style: a dash pattern
 /// along the path `d` that leaves `gaps` at its ends, drawn in dashes itself if
-/// the edge is `dashed`.
+/// the edge is `dashed`. Beyond [`MAX_DASHES`] those just repeat, over the gaps
+/// too.
 pub(crate) fn dash_style(d: &str, dashed: bool, gaps: (f64, f64)) -> String {
     let drawn = path_length(d) - gaps.0 - gaps.1;
+    let dashes = (drawn / 4.0).floor().max(0.0) as usize;
+    if dashed && dashes > MAX_DASHES {
+        return "stroke-dasharray: 2 2; stroke-dashoffset: 0;".to_string();
+    }
     let mut out = format!("stroke-dasharray: 0 {} ", js_num(gaps.0));
     if dashed {
-        let dashes = (drawn / 4.0).floor().max(0.0) as usize;
         out.push_str(&vec!["2 2"; dashes].join(" "));
     } else {
         let _ = write!(out, "{}", js_num(drawn));
@@ -166,5 +174,14 @@ mod tests {
             dash_style("M0,0L20,0", true, (4.0, 4.0)),
             "stroke-dasharray: 0 4 2 2 2 2 2 2 4; stroke-dashoffset: 0;"
         );
+    }
+
+    #[test]
+    fn long_dashed_edges_repeat_their_pattern() {
+        let style = |to: &str| dash_style(&format!("M0,0L{to},0"), true, (0.0, 0.0));
+        assert_eq!(style("10000").matches("2 2").count(), MAX_DASHES);
+        for to in ["10004", "1000000000000", "1e308"] {
+            assert_eq!(style(to), "stroke-dasharray: 2 2; stroke-dashoffset: 0;");
+        }
     }
 }
