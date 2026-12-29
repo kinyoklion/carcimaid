@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "carcimaid"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "carcimaid-elk",
  "dagre",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "carcimaid-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "carcimaid",
  "clap",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "carcimaid-elk"
-version = "0.1.8"
+version = "0.1.9"
 
 [[package]]
 name = "clap"
@@ -123,7 +123,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "compliance"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "carcimaid",
  "roxmltree",
@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "roughr"
-version = "0.1.8"
+version = "0.1.9"
 
 [[package]]
 name = "roxmltree"

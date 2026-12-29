@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.9](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.8...carcimaid-v0.1.9) (2026-12-29)
+
+### Features
+
+* **theme:** apply theme overrides, the redux and neo themes and the neo look (#105) ([#105](https://github.com/kinyoklion/carcimaid/issues/105)) ([#81](https://github.com/kinyoklion/carcimaid/issues/81))
+* **eventmodeling:** render event modeling diagrams (#104) ([#104](https://github.com/kinyoklion/carcimaid/issues/104)) ([#80](https://github.com/kinyoklion/carcimaid/issues/80))
+* **wardley:** render Wardley maps (#103) ([#103](https://github.com/kinyoklion/carcimaid/issues/103)) ([#79](https://github.com/kinyoklion/carcimaid/issues/79))
+* **treeview:** render tree view diagrams (#102) ([#102](https://github.com/kinyoklion/carcimaid/issues/102)) ([#78](https://github.com/kinyoklion/carcimaid/issues/78))
+* **ishikawa:** render ishikawa diagrams (#101) ([#101](https://github.com/kinyoklion/carcimaid/issues/101)) ([#77](https://github.com/kinyoklion/carcimaid/issues/77))
+* **venn:** render venn diagrams (#100) ([#100](https://github.com/kinyoklion/carcimaid/issues/100)) ([#76](https://github.com/kinyoklion/carcimaid/issues/76))
+* **sequence:** draw participant menus and accessibility text like mermaid (#99) ([#99](https://github.com/kinyoklion/carcimaid/issues/99))
+* **sequence:** size blocks, rects and boxes like mermaid (#97) ([#97](https://github.com/kinyoklion/carcimaid/issues/97)) ([#73](https://github.com/kinyoklion/carcimaid/issues/73))
+* **sequence:** wrap text and space participants like mermaid (#96) ([#96](https://github.com/kinyoklion/carcimaid/issues/96))
+* **sequence:** draw `@{ type }` participant shapes like mermaid (#95) ([#95](https://github.com/kinyoklion/carcimaid/issues/95))
+* **sequence:** draw central connections (`()`) like mermaid (#94) ([#94](https://github.com/kinyoklion/carcimaid/issues/94))
+* **flowchart:** lay out ELK diagrams exactly like mermaid (#93) ([#93](https://github.com/kinyoklion/carcimaid/issues/93)) ([#69](https://github.com/kinyoklion/carcimaid/issues/69))
+* **theme:** honour themeVariables in flowchart, sequence and gantt (#90) ([#90](https://github.com/kinyoklion/carcimaid/issues/90))
+* **flowchart:** size nodes for styled text and colour markers like mermaid (#92) ([#92](https://github.com/kinyoklion/carcimaid/issues/92)) ([#68](https://github.com/kinyoklion/carcimaid/issues/68))
+* **flowchart:** support invisible links, edge ids, double circles and icon/image nodes (#91) ([#91](https://github.com/kinyoklion/carcimaid/issues/91)) ([#67](https://github.com/kinyoklion/carcimaid/issues/67))
+* **flowchart:** draw self-loops and edges to subgraphs like mermaid (#89) ([#89](https://github.com/kinyoklion/carcimaid/issues/89)) ([#66](https://github.com/kinyoklion/carcimaid/issues/66))
+* render label markdown, line breaks and HTML tags like mermaid (#87) ([#87](https://github.com/kinyoklion/carcimaid/issues/87))
+
+### Bug Fixes
+
+* **sequence:** number messages like mermaid (#98) ([#98](https://github.com/kinyoklion/carcimaid/issues/98)) ([#74](https://github.com/kinyoklion/carcimaid/issues/74))
+
 ## [0.1.8](https://github.com/kinyoklion/carcimaid/compare/carcimaid-v0.1.7...carcimaid-v0.1.8) (2026-12-25)
 
 ### Features
