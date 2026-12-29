@@ -8,7 +8,6 @@ use std::fmt::Write;
 
 use super::mindmap::{text, text_rows};
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::architecture::{
     arrow_points, ArchEdgeBox, ArchGroupBox, LaidOutArchitecture, ServiceIcon,
 };
@@ -16,17 +15,8 @@ use crate::layout::er::Label;
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's architecture stylesheet per theme, as the oracle emits it (for
-/// the root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/architecture/default.css"),
-        Theme::Base => include_str!("../../resources/architecture/base.css"),
-        Theme::Forest => include_str!("../../resources/architecture/forest.css"),
-        Theme::Dark => include_str!("../../resources/architecture/dark.css"),
-        Theme::Neutral => include_str!("../../resources/architecture/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/architecture.css");
 
 /// mermaid's built-in architecture icon bodies (`architectureIcons`, and
 /// the `unknown` icon any other name falls back to).
@@ -163,7 +153,7 @@ pub fn to_svg(a: &LaidOutArchitecture, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, text(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(a.theme));
+    s.push_str(&a.theme_vars.stylesheet(STYLE));
     s.push_str("</style><g/>");
 
     let icon = a.config.icon_size;
@@ -213,7 +203,7 @@ pub fn to_svg(a: &LaidOutArchitecture, background: &Background) -> String {
                     s.push_str("<g>");
                     icon_svg(&mut s, "blank", icon, &mut counter);
                     s.push_str("</g>");
-                    let lines = ((icon - 2.0) / 16.0).floor();
+                    let lines = ((icon - 2.0) / a.theme_vars.font().size).floor();
                     let _ = write!(
                         s,
                         concat!(

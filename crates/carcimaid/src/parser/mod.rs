@@ -4,7 +4,7 @@
 //! line and dispatches to a per-type parser; types without one return
 //! [`Error::Unsupported`].
 
-use crate::ir::{Diagram, ElkModelOrder, ElkOptions, LayoutEngine, Look, Theme};
+use crate::ir::{Diagram, ElkModelOrder, ElkOptions, LayoutEngine};
 use crate::{Error, Result};
 
 pub mod architecture;
@@ -71,14 +71,20 @@ fn single_quote_attributes(source: &str) -> String {
 
 /// Parse mermaid source into a [`Diagram`].
 pub fn parse(source: &str) -> Result<Diagram> {
+    let mut diagram = parse_diagram(source)?;
+    if let Some(theming) = diagram.theming_mut() {
+        *theming = config::theming(&config::entries(source));
+    }
+    Ok(diagram)
+}
+
+/// [`parse`], but for the theme and look.
+fn parse_diagram(source: &str) -> Result<Diagram> {
     let title = frontmatter_title(source);
     let node_spacing = frontmatter_flowchart_num(source, "nodeSpacing");
     let rank_spacing = frontmatter_flowchart_num(source, "rankSpacing");
-    let look = frontmatter_look(source).or_else(|| init_look(source));
     let look_name = frontmatter_look_name(source);
-    let theme = config_theme(source);
     let config_entries = config::entries(source);
-    let theme_variables = config::theme_variables(&config_entries);
     let layout = frontmatter_value(source, "layout")
         .or_else(|| init_value(source, "layout"))
         .and_then(|v| layout_from_str(&v));
@@ -102,14 +108,6 @@ pub fn parse(source: &str) -> Result<Diagram> {
             f.elk = elk;
             f.node_spacing = node_spacing;
             f.rank_spacing = rank_spacing;
-            if let Some(lk) = look {
-                f.look = lk;
-            }
-            if let Some(th) = theme {
-                f.theme = th;
-                f.theme_explicit = true;
-            }
-            f.theme_variables = theme_variables;
             Ok(Diagram::Flowchart(f))
         }
         "sequenceDiagram" => {
@@ -117,22 +115,11 @@ pub fn parse(source: &str) -> Result<Diagram> {
             if s.title.is_none() {
                 s.title = title; // visible title from frontmatter
             }
-            if let Some(th) = theme {
-                s.theme = th;
-                s.theme_explicit = true;
-            }
-            s.theme_variables = theme_variables;
             Ok(Diagram::Sequence(s))
         }
         "classDiagram" | "classDiagram-v2" => {
             let mut c = class::parse(source)?;
             c.title = title;
-            if let Some(lk) = look {
-                c.look = lk;
-            }
-            if let Some(th) = theme {
-                c.theme = th;
-            }
             if frontmatter_value(&original, "hierarchicalNamespaces").as_deref() == Some("false") {
                 c.hierarchical_namespaces = false;
             }
@@ -142,12 +129,6 @@ pub fn parse(source: &str) -> Result<Diagram> {
             let mut d = state::parse(source)?;
             d.title = title;
             d.look_name = look_name;
-            if let Some(lk) = look {
-                d.look = lk;
-            }
-            if let Some(th) = theme {
-                d.theme = th;
-            }
             Ok(Diagram::State(d))
         }
         "gitGraph" | "gitGraph:" => {
@@ -176,9 +157,6 @@ pub fn parse(source: &str) -> Result<Diagram> {
             if g.title.is_none() {
                 g.title = title;
             }
-            if let Some(th) = theme {
-                g.theme = th;
-            }
             let c = &mut g.config;
             for (key, slot) in [
                 ("showBranches", &mut c.show_branches),
@@ -195,15 +173,12 @@ pub fn parse(source: &str) -> Result<Diagram> {
         "erDiagram" => {
             let mut e = er::parse(source)?;
             e.title = title;
-            if let Some(th) = theme {
-                e.theme = th;
-            }
             Ok(Diagram::Er(e))
         }
         "xychart" | "xychart-beta" => Ok(Diagram::XyChart(xychart::parse(&original, source)?)),
         "gantt" => Ok(Diagram::Gantt(gantt::parse(&original, source)?)),
         h if h == "block" || h.starts_with("block-beta") || h.starts_with("block:") => {
-            Ok(Diagram::Block(block::parse(&original, source)?))
+            Ok(Diagram::Block(block::parse(source)?))
         }
         "requirementDiagram" => Ok(Diagram::Requirement(requirement::parse(&original, source)?)),
         // mermaid's detector is `/^\s*treemap/`; the grammar then accepts only
@@ -295,15 +270,6 @@ fn frontmatter_flowchart_num(source: &str, key: &str) -> Option<f64> {
         }
     }
     None
-}
-
-/// Read the top-level `config.look` from the frontmatter, mapping mermaid's
-/// look names to a [`Look`]. `look:` is a sibling of `flowchart:` inside the
-/// `config:` block; we don't need to know its exact nesting — any `look:` line
-/// in the frontmatter is the diagram look (the `flowchart:` sub-map has no such
-/// key), so a lightweight scan for the first `look:` line suffices.
-fn frontmatter_look(source: &str) -> Option<Look> {
-    look_from_str(&frontmatter_look_name(source)?)
 }
 
 /// The frontmatter's `look:` value as written (mermaid echoes it verbatim in
@@ -403,52 +369,6 @@ fn frontmatter_elk(source: &str) -> ElkOptions {
     opts
 }
 
-/// The theme the diagram's configuration names (`config.theme` in the
-/// frontmatter, or a `%%{init}%%` directive, which wins). `None` when it names
-/// none, or one carcimaid does not know.
-pub(crate) fn config_theme(source: &str) -> Option<Theme> {
-    config::get(&config::entries(source), "theme").and_then(theme_from_str)
-}
-
-/// Map a mermaid `theme` config value to a [`Theme`].
-pub(crate) fn theme_from_str(v: &str) -> Option<Theme> {
-    match v {
-        "default" => Some(Theme::Default),
-        "base" => Some(Theme::Base),
-        "forest" => Some(Theme::Forest),
-        "dark" => Some(Theme::Dark),
-        "neutral" => Some(Theme::Neutral),
-        _ => None,
-    }
-}
-
-/// Read `look` from a `%%{init: {"look":"handDrawn"}}%%` directive line, if any.
-/// This is a best-effort substring scan rather than a JSON parse.
-fn init_look(source: &str) -> Option<Look> {
-    for l in source.lines() {
-        let t = l.trim();
-        if t.starts_with("%%{") && t.contains("look") {
-            if t.contains("handDrawn") {
-                return Some(Look::HandDrawn);
-            }
-            if t.contains("classic") || t.contains("neo") {
-                return Some(Look::Classic);
-            }
-        }
-    }
-    None
-}
-
-/// Map a mermaid `look` config value to a [`Look`] (`neo` is treated as the
-/// clean/classic rendering, since we don't have a distinct neo look yet).
-fn look_from_str(v: &str) -> Option<Look> {
-    match v {
-        "handDrawn" => Some(Look::HandDrawn),
-        "classic" | "neo" => Some(Look::Classic),
-        _ => None,
-    }
-}
-
 /// Extract the `title:` from a leading YAML frontmatter block, if present.
 fn frontmatter_title(source: &str) -> Option<String> {
     let mut lines = source.lines().skip_while(|l| l.trim().is_empty());
@@ -506,6 +426,7 @@ fn first_keyword(source: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ir::{Look, Theme};
 
     #[test]
     fn strips_frontmatter_then_parses() {
@@ -523,7 +444,7 @@ mod tests {
         let Diagram::Flowchart(f) = parse(src).unwrap() else {
             unreachable!()
         };
-        assert_eq!(f.look, Look::HandDrawn);
+        assert_eq!(f.theming.look, Look::HandDrawn);
     }
 
     #[test]
@@ -531,7 +452,7 @@ mod tests {
         let Diagram::Flowchart(f) = parse("flowchart TD\n A --> B").unwrap() else {
             unreachable!()
         };
-        assert_eq!(f.look, Look::Classic);
+        assert_eq!(f.theming.look, Look::Classic);
     }
 
     #[test]
@@ -540,7 +461,7 @@ mod tests {
         let Diagram::Flowchart(f) = parse(src).unwrap() else {
             unreachable!()
         };
-        assert_eq!(f.theme, Theme::Forest);
+        assert_eq!(f.theming.theme, Theme::Forest);
     }
 
     #[test]
@@ -549,7 +470,7 @@ mod tests {
         let Diagram::Flowchart(f) = parse(src).unwrap() else {
             unreachable!()
         };
-        assert_eq!(f.theme, Theme::Base);
+        assert_eq!(f.theming.theme, Theme::Base);
     }
 
     #[test]
@@ -557,7 +478,7 @@ mod tests {
         let Diagram::Flowchart(f) = parse("flowchart TD\n A --> B").unwrap() else {
             unreachable!()
         };
-        assert_eq!(f.theme, Theme::Default);
+        assert_eq!(f.theming.theme, Theme::Default);
     }
 
     fn layout_of(src: &str) -> LayoutEngine {

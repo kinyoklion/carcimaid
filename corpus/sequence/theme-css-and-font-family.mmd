@@ -1,0 +1,21 @@
+---
+config: {"fontFamily": "Open Sans, sans-serif", "themeCSS": ".node rect { fill: #ffd; } text.actor > tspan { font-weight: bold }"}
+---
+sequenceDiagram
+    autonumber
+    box Shop
+        participant A as Clerk
+        actor B as Buyer
+    end
+    participant D@{ "type": "database" } as Stock
+    A->>+B: Can I help?
+    B-->>-A: One of those,<br/>please
+    loop Until found
+        A->>D: Look up
+        alt in stock
+            D-->>A: Yes
+        else sold out
+            D--xA: No
+        end
+    end
+    Note over A,B: They settle<br/>on a price

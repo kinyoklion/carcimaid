@@ -1,0 +1,12 @@
+---
+config: {"look": "neo", "theme": "forest"}
+---
+architecture-beta
+    group api(cloud)[API]
+    service db(database)[Database] in api
+    service disk(disk)[Storage] in api
+    service server(server)[Server] in api
+    service user(internet)[User]
+    db:L -- R:server
+    disk:T -[copies]- B:server
+    user:R --> L:server

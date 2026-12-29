@@ -145,31 +145,27 @@ its default `elk` feature; built without it, carcimaid is MIT throughout.
     (`crates/carcimaid/src/layout/eventmodeling.rs`,
     `crates/carcimaid/src/render/eventmodeling.rs`) are a port of
     `eventmodeling/db.ts` and its `renderer.ts`.
-    The theme variables of flowcharts, sequence diagrams, gantt charts,
-    venn diagrams, Wardley maps and event models (`crates/carcimaid/src/theme.rs`) are a
-    port of mermaid's theme classes (`themes/theme-{base,dark,default,forest,neutral}.js`,
-    `theme-helpers.js`), tested against the values they compute
+    The theme variables (`crates/carcimaid/src/theme.rs`,
+    `crates/carcimaid/resources/theme/*.theme`) are a port of mermaid's theme
+    classes (`themes/theme-*.js`, `theme-helpers.js`), tested against the values
+    they compute
     (`crates/carcimaid/resources/theme/expected-variables.tsv`).
   - **Verbatim fragments**: the 12 flowchart arrowhead `<marker>` definitions
     (`crates/carcimaid/src/render/markers.rs`) and the sequence actor-icon
     `<symbol>`/marker `<defs>` (`crates/carcimaid/src/render/seq_defs.rs`) are
     reproduced verbatim from mermaid's output so the structural comparison
     matches element-for-element, as are the ER cardinality markers
-    (`crates/carcimaid/src/render/er.rs`). The git-graph and ER stylesheets
-    (`crates/carcimaid/resources/git/*.css`, `crates/carcimaid/resources/er/*.css`)
-    are mermaid's generated CSS for each theme, captured from the oracle, as
-    are the flowchart and sequence ones and gantt's `style.css` (with the theme's
-    values replaced by placeholders), the xychart (which quadrant, radar and pie charts and packet diagrams share), gantt, block,
-    requirement, treemap, mindmap, kanban, architecture, venn, Ishikawa, tree view and timeline ones (with the mindmap's drop-shadow and gradient definitions
-    and its unified-renderer markers). The architecture icons
+    (`crates/carcimaid/src/render/er.rs`). The stylesheets
+    (`crates/carcimaid/resources/style/*.css`) are mermaid's `styles` functions
+    with the theme's values as placeholders, and the hashes in
+    `crates/carcimaid/tests/stylesheets.txt` are of its own output. The architecture icons
     (`crates/carcimaid/resources/architecture/icons/*.svg`) are mermaid's
     built-in `architectureIcons.ts` bodies and its `unknownIcon`. The block diagram's
     arrowhead markers (`crates/carcimaid/src/render/block.rs`) and the
     requirement markers (`crates/carcimaid/src/render/requirement.rs`) are
     reproduced verbatim, as are the C4 diagram's person images, icon symbols
     (`crates/carcimaid/resources/c4/database-icon.txt`) and markers
-    (`crates/carcimaid/src/render/c4.rs`) and its stylesheets
-    (`crates/carcimaid/resources/c4/*.css`, captured from the oracle).
+    (`crates/carcimaid/src/render/c4.rs`).
   - **Corpus**: diagram source text harvested from mermaid's `cypress/` specs
     and `demos/` is vendored under `corpus/` with attribution — see
     `corpus/ATTRIBUTION.md`.

@@ -10,7 +10,7 @@
 //! `priority` and `icon`.
 
 use super::mindmap::{self, decode_html, Dialect, Stmt};
-use crate::ir::{Kanban, KanbanConfig, KanbanNode, Theme};
+use crate::ir::{Kanban, KanbanConfig, KanbanNode};
 use crate::{Error, Result};
 
 /// Parse a kanban board. `original` is the full source (for the frontmatter
@@ -83,10 +83,8 @@ pub fn parse(original: &str, source: &str) -> Result<Kanban> {
     if let Some(v) = get("mindmap.useMaxWidth") {
         config.use_max_width = v == "true";
     }
-    let theme = get("theme").and_then(super::theme_from_str);
     Ok(Kanban {
-        theme_explicit: theme.is_some(),
-        theme: theme.unwrap_or(Theme::Default),
+        theming: Default::default(),
         nodes,
         config,
     })
@@ -715,7 +713,6 @@ mod tests {
     fn config() {
         let src = "---\nconfig:\n  theme: dark\n  kanban:\n    sectionWidth: 300\n    ticketBaseUrl: 'https://x/#TICKET#'\n  mindmap:\n    padding: 30\n---\nkanban\n  a\n";
         let k = parse(src, "kanban\n  a\n").unwrap();
-        assert_eq!(k.theme, Theme::Dark);
         assert_eq!(k.config.section_width, 300.0);
         assert_eq!(k.config.ticket_base_url, "https://x/#TICKET#");
         assert_eq!(k.config.padding, 30.0);

@@ -6,7 +6,7 @@
 //! than that suggests: see [`document`].
 
 use super::config;
-use crate::ir::{IshikawaDiagram, IshikawaNode, Look, Theme};
+use crate::ir::{IshikawaDiagram, IshikawaNode};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -215,15 +215,8 @@ pub fn parse(original: &str, source: &str) -> Result<IshikawaDiagram> {
     let text = super::state::encode_entities(text.trim_start_matches(is_space));
     let entries = config::entries(original);
     let get = |k: &str| config::get(&entries, k).map(str::trim);
-    let theme = get("theme").and_then(super::theme_from_str);
     let seed = get("handDrawnSeed").and_then(|v| v.parse().ok());
     Ok(IshikawaDiagram {
-        theme: theme.unwrap_or(Theme::Default),
-        theme_explicit: theme.is_some(),
-        theme_variables: config::theme_variables(&entries),
-        look: get("look")
-            .and_then(super::look_from_str)
-            .unwrap_or(Look::Classic),
         // rough.js draws a random sketch for the seed 0.
         hand_drawn_seed: seed.filter(|&s| s != 0).unwrap_or(1),
         font_size: get("fontSize").map_or(16.0, |v| font_size(v).unwrap_or(14.0)),
@@ -233,6 +226,7 @@ pub fn parse(original: &str, source: &str) -> Result<IshikawaDiagram> {
             .unwrap_or(20.0),
         use_max_width: get("ishikawa.useMaxWidth") != Some("false"),
         // mermaid adds the last line break itself.
+        theming: Default::default(),
         root: document(&format!("{text}\n"))?,
     })
 }
@@ -301,7 +295,7 @@ mod tests {
             unreachable!()
         };
         assert_eq!(d.font_size, 12.0);
-        assert_eq!(d.look, Look::HandDrawn);
+        assert_eq!(d.theming.look, crate::ir::Look::HandDrawn);
         assert_eq!((d.diagram_padding, d.use_max_width), (5.0, false));
         assert_eq!(font_size("large"), None);
         assert_eq!(font_size("12.5"), Some(12.5));

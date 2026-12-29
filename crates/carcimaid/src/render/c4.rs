@@ -13,23 +13,14 @@ use std::fmt::Write;
 
 use super::journey::{font_family, font_size_css};
 use super::{escape, ID};
-use crate::ir::{C4TextPlacement, Theme};
+use crate::ir::C4TextPlacement;
 use crate::layout::c4::{C4Item, C4Text, LaidOutC4, PlacedC4Boundary, PlacedC4Shape};
 use crate::layout::xychart::js_num;
 use crate::text::split_breaks;
 use crate::Background;
 
-/// mermaid's stylesheet for C4 diagrams per theme, as the oracle emits it
-/// (for the root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/c4/default.css"),
-        Theme::Base => include_str!("../../resources/c4/base.css"),
-        Theme::Forest => include_str!("../../resources/c4/forest.css"),
-        Theme::Dark => include_str!("../../resources/c4/dark.css"),
-        Theme::Neutral => include_str!("../../resources/c4/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/c4.css");
 
 /// The person image (`person`).
 const PERSON_IMG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAACD0lEQVR4Xu2YoU4EMRCGT+4j8Ai8AhaH4QHgAUjQuFMECUgMIUgwJAgMhgQsAYUiJCiQIBBY+EITsjfTdme6V24v4c8vyGbb+ZjOtN0bNcvjQXmkH83WvYBWto6PLm6v7p7uH1/w2fXD+PBycX1Pv2l3IdDm/vn7x+dXQiAubRzoURa7gRZWd0iGRIiJbOnhnfYBQZNJjNbuyY2eJG8fkDE3bbG4ep6MHUAsgYxmE3nVs6VsBWJSGccsOlFPmLIViMzLOB7pCVO2AtHJMohH7Fh6zqitQK7m0rJvAVYgGcEpe//PLdDz65sM4pF9N7ICcXDKIB5Nv6j7tD0NoSdM2QrU9Gg0ewE1LqBhHR3BBdvj2vapnidjHxD/q6vd7Pvhr31AwcY8eXMTXAKECZZJFXuEq27aLgQK5uLMohCenGGuGewOxSjBvYBqeG6B+Nqiblggdjnc+ZXDy+FNFpFzw76O3UBAROuXh6FoiAcf5g9eTvUgzy0nWg6I8cXHRUpg5bOVBCo+KDpFajOf23GgPme7RSQ+lacIENUgJ6gg1k6HjgOlqnLqip4tEuhv0hNEMXUD0clyXE3p6pZA0S2nnvTlXwLJEZWlb7cTQH1+USgTN4VhAenm/wea1OCAOmqo6fE1WCb9WSKBah+rbUWPWAmE2Rvk0ApiB45eOyNAzU8xcTvj8KvkKEoOaIYeHNA3ZuygAvFMUO0AAAAASUVORK5CYII=";
@@ -400,7 +391,7 @@ pub fn to_svg(c: &LaidOutC4, background: &Background, librsvg: bool) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(c.theme));
+    s.push_str(&c.theme_vars.stylesheet(STYLE));
     let _ = write!(
         s,
         concat!(

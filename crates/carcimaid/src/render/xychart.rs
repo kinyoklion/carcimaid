@@ -10,22 +10,8 @@
 use std::fmt::Write;
 
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::xychart::{js_num, DrawableKind, LaidOutXyChart};
 use crate::Background;
-
-/// mermaid's xychart stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`). xycharts style everything with attributes, so this is
-/// only the stylesheet every diagram carries.
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/xychart/default.css"),
-        Theme::Base => include_str!("../../resources/xychart/base.css"),
-        Theme::Forest => include_str!("../../resources/xychart/forest.css"),
-        Theme::Dark => include_str!("../../resources/xychart/dark.css"),
-        Theme::Neutral => include_str!("../../resources/xychart/neutral.css"),
-    }
-}
 
 /// A `<g>` under construction: its class and its content, children in order.
 struct Group {
@@ -108,7 +94,8 @@ pub fn to_svg(c: &LaidOutXyChart, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(c.theme));
+    // No rules of its own: attributes style everything.
+    s.push_str(&c.theme_vars.stylesheet(""));
     s.push_str("</style><g/>");
 
     let mut main = Group::new("main");

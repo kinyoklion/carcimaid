@@ -11,7 +11,7 @@
 
 use super::config;
 use super::treemap::{common, Common};
-use crate::ir::{Radar, RadarAxis, RadarConfig, RadarCurve, Theme};
+use crate::ir::{Radar, RadarAxis, RadarConfig, RadarCurve};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -599,21 +599,6 @@ pub fn parse(original: &str, source: &str) -> Result<Radar> {
 
     let entries = config::entries(original);
     d.config = read_config(&entries);
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    d.theme_explicit = theme.is_some();
-    d.theme = theme.unwrap_or(Theme::Default);
-    for (k, v) in &entries {
-        if let Some(key) = k.strip_prefix("themeVariables.") {
-            let wanted = matches!(key, "titleColor" | "fontSize" | "lineColor")
-                || key.starts_with("radar.")
-                || key
-                    .strip_prefix("cScale")
-                    .is_some_and(|n| n.parse::<u8>().is_ok_and(|n| n < 12));
-            if wanted {
-                d.theme_overrides.push((key.to_string(), v.clone()));
-            }
-        }
-    }
     Ok(d)
 }
 

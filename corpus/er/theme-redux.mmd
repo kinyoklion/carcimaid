@@ -1,0 +1,16 @@
+---
+config: {"theme": "redux"}
+---
+erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE : contains
+    CUSTOMER {
+        int id PK
+        string name "as printed"
+    }
+    ORDER {
+        int id PK
+        int customer FK
+        date placed
+    }
+    LINE

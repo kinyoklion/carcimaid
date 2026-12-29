@@ -11,11 +11,11 @@ pub fn block(id: &str) -> String {
 }
 
 /// A colour-matched variant of the marker `name` (`point`, `circle` or `cross`)
-/// for a stroke-coloured edge: the default one (`side` = "Start" or "End") with
+/// (or its `-margin` one) for a stroke-coloured edge: the default one (`side` = "Start" or "End") with
 /// the colour applied and an id suffixed by it, as mermaid makes for `linkStyle
 /// stroke:<colour>`. Only a point is filled with it.
-pub fn colored(id: &str, name: &str, side: &str, color: &str) -> String {
-    let own_id = format!(r#"-{name}{side}""#);
+pub fn colored(id: &str, name: &str, side: &str, margin: &str, color: &str) -> String {
+    let own_id = format!(r#"-{name}{side}{margin}""#);
     let marker = TEMPLATE
         .split_inclusive("</marker>")
         .find(|m| m.contains(&own_id))
@@ -25,9 +25,16 @@ pub fn colored(id: &str, name: &str, side: &str, color: &str) -> String {
     if name == "point" {
         paint.push_str(&format!(r#" fill="{color_attr}""#));
     }
+    // mermaid colours `path`s and `circle`s only.
+    if marker.contains("<polygon") {
+        paint.clear();
+    }
     marker
         .replace("{ID}", id)
-        .replace(&own_id, &format!(r#"-{name}{side}_{}""#, color_slug(color)))
+        .replace(
+            &own_id,
+            &format!(r#"-{name}{side}{margin}_{}""#, color_slug(color)),
+        )
         .replace("/>", &format!("{paint}/>"))
 }
 

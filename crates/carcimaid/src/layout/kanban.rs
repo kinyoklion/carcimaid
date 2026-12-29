@@ -8,8 +8,10 @@
 //! them out (`htmlLabels: false`, markdown), and every box the renderer
 //! reads back with `getBBox` is kept in single precision, as Chromium does.
 
-use crate::ir::{Kanban, KanbanNode, Theme};
+use crate::ir::{Kanban, KanbanNode};
 use crate::layout::er::{self, Label};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 
 /// `getBBox` values are single precision.
 fn f32r(v: f64) -> f64 {
@@ -26,10 +28,6 @@ fn attr(v: f64) -> f64 {
 fn attr_rect(r: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
     (attr(r.0), attr(r.1), attr(r.2), attr(r.3))
 }
-
-/// The line of text the label's first row sits on (`y="-0.1em"` and
-/// `dy="1.1em"` at 16px).
-const FIRST_BASELINE: f64 = 16.0;
 
 /// The renderer's `padding`.
 const PADDING: f64 = 10.0;
@@ -85,7 +83,7 @@ pub struct KanbanItem {
 /// A laid-out kanban board.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutKanban {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub sections: Vec<KanbanSection>,
     pub items: Vec<KanbanItem>,
     pub view_box: (f64, f64, f64, f64),
@@ -93,6 +91,8 @@ pub struct LaidOutKanban {
 }
 
 pub fn layout(d: &Kanban) -> LaidOutKanban {
+    let theme_vars = ThemeVariables::new(&d.theming);
+    let font = theme_vars.font();
     let width = d.config.section_width;
     // `getData`: each section, then every node that names it as its
     // section. The renderer then takes a section's items as every such
@@ -113,7 +113,7 @@ pub fn layout(d: &Kanban) -> LaidOutKanban {
     for (i, s) in sections.iter().enumerate() {
         let cnt = (i + 1) as f64;
         let x = width * cnt + ((cnt - 1.0) * PADDING) / 2.0;
-        let mut label = measure(&s.label, width, false);
+        let mut label = measure(&s.label, width, false, font);
         label.at = (x - label.bbox.2 / 2.0, -width * 3.0 / 2.0);
         max_label_height = max_label_height.max(label.bbox.3);
         out_sections.push(KanbanSection {
@@ -133,7 +133,7 @@ pub fn layout(d: &Kanban) -> LaidOutKanban {
             .iter()
             .filter(|n| n.section.as_deref() == Some(s.id.as_str()))
         {
-            let mut item = item(n, width - 1.5 * PADDING, &d.config.ticket_base_url);
+            let mut item = item(n, width - 1.5 * PADDING, &d.config.ticket_base_url, font);
             let h = item.bbox_height;
             item.item.center = (x, y + h / 2.0);
             y = item.item.center.1 + h / 2.0 + PADDING / 2.0;
@@ -144,7 +144,7 @@ pub fn layout(d: &Kanban) -> LaidOutKanban {
 
     let view_box = view_box(&out_sections, &items, d.config.padding);
     LaidOutKanban {
-        theme: d.theme,
+        theme_vars,
         sections: out_sections,
         items,
         view_box,
@@ -159,13 +159,13 @@ struct Measured {
 }
 
 /// `kanbanItem`: the card for `n`, `width` wide.
-fn item(n: &KanbanNode, width: f64, ticket_base_url: &str) -> Measured {
+fn item(n: &KanbanNode, width: f64, ticket_base_url: &str, font: Font) -> Measured {
     // The labels wrap 10px short of the card's width.
     let wrap = width - 10.0;
-    let mut title = measure(&n.label, wrap, n.icon.is_some());
+    let mut title = measure(&n.label, wrap, n.icon.is_some(), font);
     let ticket_text = n.ticket.as_deref().unwrap_or("");
-    let mut ticket = measure(ticket_text, wrap, false);
-    let mut assigned = measure(n.assigned.as_deref().unwrap_or(""), wrap, false);
+    let mut ticket = measure(ticket_text, wrap, false, font);
+    let mut assigned = measure(n.assigned.as_deref().unwrap_or(""), wrap, false, font);
     let link = (!ticket_text.is_empty() && !ticket_base_url.is_empty())
         .then(|| ticket_base_url.replacen("#TICKET#", ticket_text, 1));
 
@@ -214,7 +214,7 @@ fn item(n: &KanbanNode, width: f64, ticket_base_url: &str) -> Measured {
 
 /// `createText` for `text`, wrapped at `wrap`, with a background behind it
 /// when `background` is set (and there is text).
-fn measure(text: &str, wrap: f64, background: bool) -> KanbanLabel {
+fn measure(text: &str, wrap: f64, background: bool, font: Font) -> KanbanLabel {
     let text = text
         .replace("<br>", "<br/>")
         .replace("<br />", "<br/>")
@@ -222,20 +222,19 @@ fn measure(text: &str, wrap: f64, background: bool) -> KanbanLabel {
     // `createText` restores mermaid's `#…;` placeholders before the
     // markdown, so `#lt;` shows as `<`; `&amp;`, `&lt;` and `&gt;` are
     // then decoded once.
-    let label = er::label_decoded(&text, wrap, er::Font::default(), |w| {
+    let label = er::label_decoded(&text, wrap, font.into(), |w| {
         crate::layout::mindmap::unescape_markup(&crate::parser::state::decode_placeholders(w))
     });
     let empty = label.lines.iter().all(|l| l.is_empty());
     let background = background && !text.is_empty();
-    let (asc, _) = crate::text::ascent_descent(16.0);
     let text_box = if empty {
         (0.0, 0.0, 0.0, 0.0)
     } else {
         (
             label.left,
-            FIRST_BASELINE - asc,
+            font.box_top(),
             label.width,
-            rows_height(&label),
+            rows_height(&label, font),
         )
     };
     let bbox = if background {
@@ -259,14 +258,15 @@ fn measure(text: &str, wrap: f64, background: bool) -> KanbanLabel {
 /// The height of a label's rows as Chromium unions them: row `i` sits on
 /// the baseline `y + dy` (`(1.1i - 0.1)em` and `1.1em`), each in single
 /// precision, from the first row's top to the last row's bottom.
-fn rows_height(label: &Label) -> f64 {
-    let (asc, desc) = crate::text::ascent_descent(16.0);
+pub(crate) fn rows_height(label: &Label, font: Font) -> f64 {
+    let (asc, desc) = font.ascent_descent();
     let rows = label.lines.len().max(1);
     // How far the last row's glyphs reach below the font's descent.
-    let overflow = label.height - (asc + desc + (rows as f64 - 1.0) * 1.1 * 16.0);
+    let overflow = label.height - (asc + desc + (rows as f64 - 1.0) * 1.1 * font.size);
+    let overflow = overflow.round();
     let baseline = |i: usize| {
-        let y = ((i as f64 * 1.1 - 0.1) * 16.0) as f32;
-        y + (1.1 * 16.0) as f32
+        let size = font.size as f32;
+        (i as f64 * 1.1 - 0.1) as f32 * size + 1.1 * size
     };
     let top = baseline(0) - asc as f32;
     let bottom = baseline(rows - 1) + (desc + overflow) as f32;

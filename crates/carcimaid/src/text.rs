@@ -275,6 +275,15 @@ impl Font {
         ((hi - lo) * 64.0).ceil() / 64.0
     }
 
+    /// [`width`](Self::width) as [`measure_width_hinted`] measures.
+    pub fn width_hinted(&self, text: &str) -> f64 {
+        // Only the default font's advances are rounded there.
+        if self.family != Family::Sans {
+            return self.width(text);
+        }
+        measure(self.face(), text, self.size, true)
+    }
+
     /// The width of the widest of `lines`.
     pub fn lines_width(&self, lines: &[Vec<String>]) -> f64 {
         lines
@@ -286,6 +295,26 @@ impl Font {
     /// `label` wrapped at mermaid's label width: see [`wrap_label`].
     pub fn wrap(&self, label: &str) -> Vec<Vec<String>> {
         wrap_with(label, WRAP_WIDTH, &|t| self.width(t))
+    }
+
+    /// The width of `lines` that all start at the same x: see [`rows_extent`].
+    pub fn rows_width(&self, lines: &[Vec<String>]) -> f64 {
+        self.rows_extent(lines).1
+    }
+
+    /// The box of `lines` that all start at the same x: see [`rows_extent`].
+    pub fn rows_extent(&self, lines: &[Vec<String>]) -> (f64, f64) {
+        extent_of_rows(lines, &|t| self.extent(t))
+    }
+
+    /// The width of centred `lines`: see [`centered_rows_width`].
+    pub fn centered_rows_width(&self, lines: &[Vec<String>]) -> f64 {
+        width_of_centered_rows(lines, &|t| self.extent(t))
+    }
+
+    /// `label` wrapped by its advance: see [`wrap_label_advance`].
+    pub fn wrap_advance(&self, label: &str, max_width: f64) -> Vec<Vec<String>> {
+        wrap_with(label, max_width, &|t| self.extent(t).2)
     }
 
     /// The font's ascent and descent, each rounded to a whole pixel (see
@@ -300,10 +329,33 @@ impl Font {
     }
 
     /// How far `text`'s ink reaches below its box, in whole pixels. For the
-    /// default font see [`descent_overflow`]. In others, Chromium's margin is
-    /// smaller: measured over the three faces from 12px to 24px, ink has to pass
+    /// default font see [`descent_overflow`]. In other families, Chromium's margin is
+    /// smaller: measured over their faces from 12px to 24px, ink has to pass
     /// the descent by about a fifth of a pixel to count.
     pub fn descent_overflow(&self, text: &str) -> f64 {
+        self.descent_overflow_styled(text, false)
+    }
+
+    /// [`descent_overflow`](Self::descent_overflow) of text that is bold when
+    /// `bold`.
+    pub fn descent_overflow_styled(&self, text: &str, bold: bool) -> f64 {
+        let hinted = self.family == Family::Sans
+            && self.size.fract() == 0.0
+            && (10.0..=24.0).contains(&self.size);
+        if bold || (hinted && *self != Font::default()) {
+            // Which of the glyphs with the font's full descender poke out at a
+            // size is down to its hinting: measured from 10px to 24px.
+            let size = self.size as u32;
+            let reach = |c: char| match (c, bold) {
+                ('_', false) => matches!(size, 10 | 15..=19 | 21 | 22),
+                ('|', false) => matches!(size, 10 | 14 | 19 | 21 | 22),
+                ('_', true) => matches!(size, 10 | 12..=14 | 19),
+                ('|', true) => matches!(size, 10 | 14..=16 | 19 | 21..=23),
+                ('{' | '}', true) => size == 10,
+                _ => false,
+            };
+            return if text.contains(reach) { 1.0 } else { 0.0 };
+        }
         let margin = if *self == Font::default() { 0.5 } else { -0.2 };
         let ordinary = match self.family {
             Family::Sans | Family::Mono => ORDINARY_DESCENT,
@@ -394,8 +446,24 @@ impl Font {
     /// The height of a block of `lines` rows: the first row's box, and 1.1em
     /// for each one after it.
     pub fn block_height(&self, lines: usize) -> f64 {
+        self.rows_height(lines, 0.0)
+    }
+
+    /// [`Font::block_height`] when the last row's ink reaches `overflow` below
+    /// its box, as Chromium adds it up: row `i` is on the baseline `y + dy`
+    /// (`(1.1i - 0.1)em` and `1.1em`), in single precision. At sizes other than
+    /// the default the sum misses the round number by a little, which can
+    /// decide whether an edge ends inside the box it was routed to.
+    pub fn rows_height(&self, lines: usize, overflow: f64) -> f64 {
         let (ascent, descent) = self.ascent_descent();
-        ascent + descent + (lines.max(1) as f64 - 1.0) * self.size * 1.1
+        let last = lines.max(1) - 1;
+        if self.size == Font::default().size {
+            return ascent + descent + last as f64 * self.size * 1.1 + overflow;
+        }
+        let size = self.size as f32;
+        let baseline = |i: usize| (i as f64 * 1.1 - 0.1) as f32 * size + 1.1_f32 * size;
+        let bottom = baseline(last) + (descent + overflow) as f32;
+        (bottom - (baseline(0) - ascent as f32)) as f64
     }
 }
 
@@ -505,9 +573,16 @@ pub fn rows_width(rows: &[Vec<String>], font_size: f64) -> f64 {
 /// A multi-row label's box as `(left, width)`: `left` is the box's x
 /// relative to the rows' origin (negative when ink reaches left of it).
 pub fn rows_extent(rows: &[Vec<String>], font_size: f64) -> (f64, f64) {
+    extent_of_rows(rows, &|t| extent(face(), t, font_size, false))
+}
+
+/// A text's box: see [`text_extent`].
+type Extent<'a> = &'a dyn Fn(&str) -> (f64, f64, f64);
+
+fn extent_of_rows(rows: &[Vec<String>], extent: Extent) -> (f64, f64) {
     let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
     for r in rows {
-        let (l, h, _) = extent(face(), &r.join(" "), font_size, false);
+        let (l, h, _) = extent(&r.join(" "));
         lo = lo.min(l);
         hi = hi.max(h);
     }
@@ -517,9 +592,13 @@ pub fn rows_extent(rows: &[Vec<String>], font_size: f64) -> (f64, f64) {
 /// Like [`rows_width`] for `text-anchor="middle"` text, where each row is
 /// centred on its own advance before the boxes are unioned.
 pub fn centered_rows_width(rows: &[Vec<String>], font_size: f64) -> f64 {
+    width_of_centered_rows(rows, &|t| extent(face(), t, font_size, false))
+}
+
+fn width_of_centered_rows(rows: &[Vec<String>], extent: Extent) -> f64 {
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for r in rows {
-        let (l, h, pen) = extent(face(), &r.join(" "), font_size, false);
+        let (l, h, pen) = extent(&r.join(" "));
         lo = lo.min(l - pen / 2.0);
         hi = hi.max(h - pen / 2.0);
     }

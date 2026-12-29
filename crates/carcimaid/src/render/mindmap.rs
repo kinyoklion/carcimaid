@@ -8,36 +8,15 @@
 
 use std::fmt::Write;
 
-use super::{curve_basis, escape, ID};
-use crate::ir::Theme;
+use super::{curve_basis, escape, neo, ID};
+use crate::ir::Look;
 use crate::layout::er::{Label, WordType};
 use crate::layout::mindmap::{LaidOutMindmap, MindmapBox, ShapeGeom};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's mindmap stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/mindmap/default.css"),
-        Theme::Base => include_str!("../../resources/mindmap/base.css"),
-        Theme::Forest => include_str!("../../resources/mindmap/forest.css"),
-        Theme::Dark => include_str!("../../resources/mindmap/dark.css"),
-        Theme::Neutral => include_str!("../../resources/mindmap/neutral.css"),
-    }
-}
-
-/// The drop shadow filters (and, in most themes, the gradient) the oracle
-/// appends after the drawing.
-fn trailing_defs(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/mindmap/default-defs.svg"),
-        Theme::Base => include_str!("../../resources/mindmap/base-defs.svg"),
-        Theme::Forest => include_str!("../../resources/mindmap/forest-defs.svg"),
-        Theme::Dark => include_str!("../../resources/mindmap/dark-defs.svg"),
-        Theme::Neutral => include_str!("../../resources/mindmap/neutral-defs.svg"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/mindmap.css");
 
 /// The unified renderer's arrowhead markers for a `mindmap` diagram.
 const MARKERS: &str = concat!(
@@ -57,6 +36,7 @@ pub(super) fn text(s: &str) -> String {
 /// Render a laid-out mindmap.
 pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
     let mut s = String::new();
+    let look = neo::flat_name(m.theme_vars.look());
     if m.nodes.is_empty() {
         // mermaid stops before drawing anything, or sizing the svg.
         let style = match background {
@@ -72,7 +52,7 @@ pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
             ),
             ID = ID,
             style = style,
-            css = stylesheet(m.theme),
+            css = m.theme_vars.stylesheet(STYLE),
         );
     }
     let (vx, vy, vw, vh) = m.view_box;
@@ -128,7 +108,7 @@ pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
         );
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(m.theme));
+    s.push_str(&m.theme_vars.stylesheet(STYLE));
     s.push_str("</style><g>");
     s.push_str(MARKERS);
     s.push_str(r#"<g class="subgraphs"/>"#);
@@ -143,6 +123,7 @@ pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
                 .section
                 .map(|s| format!(" section-edge-{s}"))
                 .unwrap_or_default();
+            let d = curve_basis(&e.points);
             let points: Vec<String> = e
                 .points
                 .iter()
@@ -153,10 +134,16 @@ pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
                 concat!(
                     r#"<path d="{d}" id="{ID}-edge_{p}_{c}" class=" edge-thickness-normal "#,
                     r#"edge-pattern-solid edge{section} edge-depth-{depth}" "#,
-                    r#"style="undefined;;;undefined" data-edge="true" data-et="edge" "#,
-                    r#"data-id="edge_{p}_{c}" data-points="{pts}" data-look="classic"/>"#,
+                    r#"style="{dashes}undefined;;;undefined" data-edge="true" data-et="edge" "#,
+                    r#"data-id="edge_{p}_{c}" data-points="{pts}" data-look="{look}"/>"#,
                 ),
-                d = curve_basis(&e.points),
+                dashes = if m.theme_vars.look() == Look::Neo {
+                    neo::dash_style(&d, false, (0.0, 0.0))
+                } else {
+                    String::new()
+                },
+                look = look,
+                d = d,
                 ID = ID,
                 p = p,
                 c = c,
@@ -187,19 +174,24 @@ pub fn to_svg(m: &LaidOutMindmap, background: &Background) -> String {
 
     s.push_str(r#"<g class="nodes">"#);
     for (b, classes) in m.nodes.iter().zip(&m.classes) {
-        node(&mut s, b, classes);
+        node(&mut s, b, classes, look);
     }
     s.push_str("</g></g>");
-    s.push_str(trailing_defs(m.theme));
+    super::push_theme_defs(&mut s, &m.theme_vars);
+    if m.theme_vars.gradient().is_some() {
+        s.push_str("<defs>");
+        super::push_gradient(&mut s, &m.theme_vars);
+        s.push_str("</defs>");
+    }
     s.push_str("</svg>");
     s
 }
 
-fn node(s: &mut String, b: &MindmapBox, classes: &str) {
+fn node(s: &mut String, b: &MindmapBox, classes: &str, look: &str) {
     let i = b.index;
     let _ = write!(
         s,
-        r#"<g class="node mindmap-node {classes} " id="{ID}-node_{i}" data-look="classic" transform="translate({x}, {y})">"#,
+        r#"<g class="node mindmap-node {classes} " id="{ID}-node_{i}" data-look="{look}" transform="translate({x}, {y})">"#,
         classes = escape(classes),
         ID = ID,
         i = i,
@@ -207,9 +199,22 @@ fn node(s: &mut String, b: &MindmapBox, classes: &str) {
         y = js_num(b.center.1),
     );
     match &b.geom {
-        ShapeGeom::Default { w, h } => {
+        ShapeGeom::Default { w, h, tab } => {
             let rd = 5.0;
-            let d = format!(
+            // The `neo` look rounds only the top corners.
+            let d = if *tab {
+                format!(
+                "\n    M{} {}\n    v{}\n    q0,-{rd} {rd},-{rd}\n    h{}\n    q{rd},0 {rd},{rd}\n    v{}\n    H{}\n    Z\n  ",
+                js_num(-w / 2.0),
+                js_num(h / 2.0 - rd),
+                js_num(-h + 2.0 * rd),
+                js_num(w - 2.0 * rd),
+                js_num(h - rd),
+                js_num(-w / 2.0),
+                rd = rd,
+                )
+            } else {
+                format!(
                 "\n    M{} {}\n    v{}\n    q0,-{rd} {rd},-{rd}\n    h{}\n    q{rd},0 {rd},{rd}\n    v{}\n    q0,{rd} {},{rd}\n    h{}\n    q{},0 {},{}\n    Z\n  ",
                 js_num(-w / 2.0),
                 js_num(h / 2.0 - rd),
@@ -222,7 +227,8 @@ fn node(s: &mut String, b: &MindmapBox, classes: &str) {
                 js_num(-rd),
                 js_num(-rd),
                 rd = rd,
-            );
+                )
+            };
             let _ = write!(
                 s,
                 r#"<path id="{ID}-node_{i}" class="node-bkg node-{ty}" style="" d="{d}"/>"#,

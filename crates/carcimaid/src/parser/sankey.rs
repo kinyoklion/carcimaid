@@ -10,7 +10,7 @@
 //! is rejected.
 
 use super::config;
-use crate::ir::{Sankey, SankeyAlign, SankeyConfig, SankeyLink, Theme};
+use crate::ir::{Sankey, SankeyAlign, SankeyConfig, SankeyLink};
 use crate::{Error, Result};
 
 /// `TEXTDATA`: `[\x20-\x21\x23-\x2B\x2D-\x7E]`.
@@ -324,9 +324,6 @@ pub fn parse(original: &str, source: &str) -> Result<Sankey> {
             }
         }
     }
-    let theme = config::get(&entries, "theme").and_then(super::theme_from_str);
-    d.theme_explicit = theme.is_some();
-    d.theme = theme.unwrap_or(Theme::Default);
     Ok(d)
 }
 
@@ -402,7 +399,6 @@ mod tests {
             d.config.node_colors,
             [("a".to_string(), "#fff".to_string())]
         );
-        assert_eq!(d.theme, Theme::Dark);
         let bad = "---\nconfig:\n  sankey:\n    nodeAlignment: foo\n---\nsankey\na,b,1";
         assert!(crate::parser::parse(bad).is_err());
     }

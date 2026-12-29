@@ -10,24 +10,18 @@
 use std::fmt::Write;
 
 use super::{
-    class_markers, curve_basis, emit_drawable, escape, hand_drawn_colors, render_cluster,
+    class_markers, curve_basis, emit_drawable, escape, hand_drawn_colors, neo, render_cluster,
     render_label, render_no_label, render_scope, render_words, rough_options, round,
     scope_relative, ScopeDraw, ID,
 };
-use crate::ir::{ClassArrow, Palette, Theme};
-use crate::layout::class::{
-    note_label, ClassRow, EdgeKind, LaidOutClass, NodeKind, NOTE_PADDING, TEXT_HEIGHT,
-};
+use crate::ir::{ClassArrow, Look, Palette};
+use crate::layout::class::{note_label, ClassRow, EdgeKind, LaidOutClass, NodeKind, NOTE_PADDING};
 use crate::layout::{LoopPart, PlacedCluster, PlacedEdge, PlacedNode};
+use crate::text::Font;
 use crate::Background;
 
 /// The title's baseline (`-titleTopMargin`).
 const TITLE_Y: f64 = -25.0;
-/// The title's font size: its `classDiagramTitleText` class has no CSS rule,
-/// so it inherits the diagram's 16px.
-const TITLE_FONT_SIZE: f64 = 16.0;
-/// Ascent of 16px text as Chromium's `getBBox` reports it.
-const TITLE_ASCENT: f64 = 15.0;
 /// The viewBox padding around the content.
 const VIEW_MARGIN: f64 = 8.0;
 
@@ -42,10 +36,12 @@ pub fn to_svg(lc: &LaidOutClass, background: &Background) -> String {
     let bottom = oy + chart.height;
     let (vx, vy, vw, vh) = match &chart.title {
         Some(t) => {
-            let tw = crate::text::measure_width(t, TITLE_FONT_SIZE);
+            // Its `classDiagramTitleText` class has no CSS rule.
+            let font = chart.theme_vars.font();
+            let tw = font.width(t);
             let left = ox.min(center_x - tw / 2.0 - VIEW_MARGIN);
             let right = (ox + chart.width).max(center_x + tw / 2.0 + VIEW_MARGIN);
-            let top = oy.min(TITLE_Y - TITLE_ASCENT - VIEW_MARGIN);
+            let top = oy.min(TITLE_Y - font.ascent_descent().0 - VIEW_MARGIN);
             (
                 round(left),
                 round(top),
@@ -91,9 +87,9 @@ pub fn to_svg(lc: &LaidOutClass, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
 
-    let palette = chart.theme.palette();
+    let palette = chart.theme_vars.palette();
     let pal = &palette;
-    s.push_str(&style_block(lc, pal));
+    let _ = write!(s, "<style>{}</style>", chart.theme_vars.stylesheet(STYLE));
 
     let (rel_nodes, mut rel_edges, rel_clusters) = scope_relative(chart);
     // Nodes render in mermaid's per-scope insertion order. The sort is stable
@@ -125,6 +121,7 @@ pub fn to_svg(lc: &LaidOutClass, background: &Background) -> String {
         lc,
         roughness: chart.look.roughness(),
         pal,
+        font: chart.theme_vars.font(),
     };
     render_scope(
         &mut s,
@@ -138,32 +135,7 @@ pub fn to_svg(lc: &LaidOutClass, background: &Background) -> String {
     );
     s.push_str("</g>");
 
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r##"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
-            r#"</filter></defs>"#,
-            r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r##"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/>"##,
-            r#"</filter></defs>"#,
-        ),
-        id = ID,
-    );
-    if let Some((stop0, stop1)) = pal.gradient_stops {
-        let _ = write!(
-            s,
-            concat!(
-                r#"<linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
-                r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
-                r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
-                r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
-            ),
-            id = ID,
-            s0 = stop0,
-            s1 = stop1,
-        );
-    }
+    super::push_theme_defs(&mut s, &chart.theme_vars);
     if let Some(t) = &chart.title {
         let _ = write!(
             s,
@@ -176,82 +148,24 @@ pub fn to_svg(lc: &LaidOutClass, background: &Background) -> String {
     s
 }
 
-/// The class diagram's stylesheet: mermaid's class-diagram rules for the
-/// elements we emit, coloured from the theme palette.
-fn style_block(lc: &LaidOutClass, pal: &Palette) -> String {
-    let note = lc.chart.theme.seq_palette();
-    let css = format!(
-        concat!(
-            "SVGID{{font-family:\"trebuchet ms\",verdana,arial,sans-serif;font-size:16px;fill:{text};}}",
-            "SVGID .edge-thickness-normal{{stroke-width:1px;}}",
-            "SVGID .edge-thickness-thick{{stroke-width:3.5px;}}",
-            "SVGID .edge-pattern-solid{{stroke-dasharray:0;}}",
-            "SVGID .edge-thickness-invisible{{stroke-width:0;fill:none;}}",
-            "SVGID .edge-pattern-dashed{{stroke-dasharray:3;}}",
-            "SVGID .edge-pattern-dotted{{stroke-dasharray:2;}}",
-            "SVGID .marker{{fill:{line};stroke:{line};}}",
-            "SVGID .marker.cross{{stroke:{line};}}",
-            "SVGID .cluster-label text{{fill:{text};}}",
-            "SVGID .cluster rect{{fill:{cbkg};stroke:{cborder};stroke-width:1px;}}",
-            "SVGID .cluster text{{fill:{text};}}",
-            "SVGID .edgeLabel .label rect{{fill:{nbkg};}}",
-            "SVGID .label text{{fill:{class_text};}}",
-            "SVGID .noteLabel text{{fill:{note_text};}}",
-            "SVGID .node rect,SVGID .node circle,SVGID .node ellipse,SVGID .node polygon,SVGID .node path{{fill:{nbkg};stroke:{nborder};stroke-width:1;}}",
-            "SVGID .divider{{stroke:{nborder};stroke-width:1;}}",
-            "SVGID g.clickable{{cursor:pointer;}}",
-            "SVGID .relation{{stroke:{line};stroke-width:1;fill:none;}}",
-            "SVGID [id$=\"-compositionStart\"],SVGID .composition{{fill:{line}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-compositionEnd\"],SVGID .composition{{fill:{line}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-dependencyStart\"],SVGID .dependency{{fill:{line}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-dependencyEnd\"],SVGID .dependency{{fill:{line}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-extensionStart\"],SVGID .extension{{fill:transparent!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-extensionEnd\"],SVGID .extension{{fill:transparent!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-aggregationStart\"],SVGID .aggregation{{fill:transparent!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-aggregationEnd\"],SVGID .aggregation{{fill:transparent!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-lollipopStart\"],SVGID .lollipop{{fill:{nbkg}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID [id$=\"-lollipopEnd\"],SVGID .lollipop{{fill:{nbkg}!important;stroke:{line}!important;stroke-width:1;}}",
-            "SVGID .edgeTerminals{{font-size:11px;line-height:initial;}}",
-            "SVGID .classTitleText{{text-anchor:middle;font-size:18px;fill:{text};}}",
-        ),
-        text = pal.text_color,
-        line = pal.line_color,
-        nbkg = pal.node_bkg,
-        nborder = pal.node_border,
-        cbkg = pal.cluster_bkg,
-        cborder = pal.cluster_border,
-        note_text = note.note_text,
-        class_text = class_text(lc.chart.theme),
-    );
-    format!("<style>{}</style>", css.replace("SVGID", &format!("#{ID}")))
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/class.css");
 
 /// A cardinality label: (is the source's, text, position).
 type Terminal = (bool, String, (f64, f64));
-
-/// mermaid's `classText` theme variable: the colour of class-box and label
-/// text.
-fn class_text(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => "#131300",
-        Theme::Dark => "#e0dfdf",
-        Theme::Forest => "#321b67",
-        Theme::Neutral => "#111111",
-        Theme::Base => "#333",
-    }
-}
 
 /// The class diagram's [`ScopeDraw`].
 struct ClassDraw<'a> {
     lc: &'a LaidOutClass,
     roughness: f64,
     pal: &'a Palette<'a>,
+    font: Font,
 }
 
 impl ScopeDraw for ClassDraw<'_> {
     fn cluster(&self, s: &mut String, cluster: &PlacedCluster, dom_id: &str) {
-        let title = crate::label::label(&cluster.title, false, f64::INFINITY, Default::default());
-        render_cluster(s, cluster, dom_id, self.roughness, self.pal, &title);
+        let title = crate::label::label(&cluster.title, false, f64::INFINITY, self.font);
+        render_cluster(s, cluster, dom_id, self.pal, &title);
     }
 
     fn edge_path(&self, s: &mut String, edge: &PlacedEdge, nodes: &[PlacedNode]) {
@@ -270,7 +184,7 @@ impl ScopeDraw for ClassDraw<'_> {
         for k in 0..rounds {
             for list in &terminals {
                 if let Some((start, text, (x, y))) = list.get(k) {
-                    render_terminal(s, *start, text, *x, *y);
+                    render_terminal(s, *start, text, (*x, *y), self.font);
                 }
             }
         }
@@ -344,26 +258,37 @@ impl ClassDraw<'_> {
             Some(EdgeKind::Relation(i)) if self.lc.diagram.relations[i].dashed => ("dashed", ";;;"),
             _ => ("solid", ";;;"),
         };
+        let look = self.lc.chart.look;
+        let margin = neo::margin(look);
+        let mut dashes = String::new();
+        if look == Look::Neo {
+            dashes = neo::dash_style(&d, pattern != "solid", (0.0, 0.0));
+        }
         let mut markers = String::new();
         let ty = self.lc.diagram.type_id();
         if let Some(m) = start.marker() {
-            let _ = write!(markers, r#" marker-start="url(#{ID}_{ty}-{m}Start)""#);
+            let _ = write!(
+                markers,
+                r#" marker-start="url(#{ID}_{ty}-{m}Start{margin})""#
+            );
         }
         if let Some(m) = end.marker() {
-            let _ = write!(markers, r#" marker-end="url(#{ID}_{ty}-{m}End)""#);
+            let _ = write!(markers, r#" marker-end="url(#{ID}_{ty}-{m}End{margin})""#);
         }
         let eid = escape(&self.edge_id(edge));
         let _ = write!(
             s,
             concat!(
                 r#"<path d="{d}" id="{id}-{eid}" class=" edge-thickness-normal edge-pattern-{pattern} relation" "#,
-                r#"style="{style}" data-edge="true" data-et="edge" data-id="{eid}" data-look="classic"{markers}/>"#,
+                r#"style="{dashes}{style}" data-edge="true" data-et="edge" data-id="{eid}" data-look="{look}"{markers}/>"#,
             ),
             d = d,
             id = ID,
             eid = eid,
             pattern = pattern,
+            dashes = dashes,
             style = style,
+            look = neo::flat_name(look),
             markers = markers,
         );
     }
@@ -381,19 +306,24 @@ impl ClassDraw<'_> {
                     Some(p) if label_coordinate_in_path(mid, &d) => p,
                     _ => crate::layout::midpoint_by_length(&points),
                 };
-                let label = crate::layout::edge_label(label, true, Default::default());
-                let (bg_w, bg_h) = (label.width + 4.0, label.height.max(19.0) + 4.0);
+                let label = crate::layout::edge_label(label, true, self.font);
+                let (bg_w, bg_h) = (
+                    label.width + 4.0,
+                    label.height.max(self.font.block_height(1)) + 4.0,
+                );
+                let bg_y = self.font.box_top() - 2.0;
                 let _ = write!(
                     s,
                     r#"<g class="edgeLabel" transform="translate({}, {})"><g class="label" data-id="{eid}" transform="translate(0, {})"><g>"#,
                     round(lx),
                     round(ly),
-                    round(-bg_h / 2.0 + 1.0),
+                    round(-bg_h / 2.0 - bg_y),
                 );
                 let _ = write!(
                     s,
-                    r#"<rect class="background" x="{}" y="-1" width="{}" height="{}"/>"#,
+                    r#"<rect class="background" x="{}" y="{}" width="{}" height="{}"/>"#,
                     round(-bg_w / 2.0),
+                    round(bg_y),
                     round(bg_w),
                     round(bg_h),
                 );
@@ -453,7 +383,11 @@ impl ClassDraw<'_> {
         let hand = self.roughness > 0.0;
         // A linked class is wrapped in `<a>`, which then takes the node's
         // `data-look` and position.
-        let look = if hand { "handDrawn" } else { "classic" };
+        let look = if hand {
+            "handDrawn"
+        } else {
+            neo::flat_name(self.lc.chart.look)
+        };
         let place = format!(
             r#" data-look="{look}" transform="translate({}, {})""#,
             round(node.cx),
@@ -521,9 +455,19 @@ impl ClassDraw<'_> {
             }
             s.push_str("</g>");
         }
+        let vars = &self.lc.chart.theme_vars;
+        let neo_line = if look == "neo" && !vars.is_set("useGradient") {
+            " neo-line"
+        } else {
+            ""
+        };
         for dy in &b.dividers {
             let line = gen.line(x, *dy, x + w, dy + 0.001, &o);
-            let _ = write!(s, r#"<g class="divider" style="{}">"#, escape(&styles));
+            let _ = write!(
+                s,
+                r#"<g class="divider{neo_line}" style="{}">"#,
+                escape(&styles)
+            );
             emit_drawable(s, &line, false, &st, None, &stroke, &sw, &dash);
             s.push_str("</g>");
         }
@@ -535,24 +479,26 @@ impl ClassDraw<'_> {
 
     fn render_note(&self, s: &mut String, node: &PlacedNode, i: usize) {
         let note = &self.lc.diagram.notes[i];
-        let np = self.lc.chart.theme.seq_palette();
+        let vars = &self.lc.chart.theme_vars;
+        let (note_bkg, note_border) = (vars.get("noteBkgColor"), vars.get("noteBorderColor"));
         let _ = write!(
             s,
-            r#"<g class="node undefined " id="{ID}-{}" data-look="classic" transform="translate({}, {})">"#,
+            r#"<g class="node undefined " id="{ID}-{}" data-look="{}" transform="translate({}, {})">"#,
             escape(&note.id),
+            neo::flat_name(self.lc.chart.look),
             round(node.cx),
             round(node.cy),
         );
-        let label = note_label(&note.text);
+        let label = note_label(&note.text, self.font);
         let (tw, th) = (label.width, label.height);
         let (w, h) = (tw + NOTE_PADDING * 2.0, th + NOTE_PADDING * 2.0);
         let mut o = rough_options(self.roughness, self.pal);
-        o.fill = Some(np.note_bkg.to_string());
-        o.stroke = np.note_border.to_string();
+        o.fill = Some(note_bkg.to_string());
+        o.stroke = note_border.to_string();
         let rect = roughr::Generator::new().rectangle(-w / 2.0, -h / 2.0, w, h, &o);
         let node_style = format!(
             "fill:{} !important;stroke:{} !important",
-            np.note_bkg, np.note_border
+            note_bkg, note_border
         );
         let st = format!(r#" style="{}""#, escape(&node_style));
         s.push_str(r#"<g class="basic label-container outer-path">"#);
@@ -561,8 +507,8 @@ impl ClassDraw<'_> {
             &rect,
             false,
             &st,
-            Some(np.note_bkg),
-            np.note_border,
+            Some(note_bkg),
+            note_border,
             "1.3",
             "0 0",
         );
@@ -572,7 +518,7 @@ impl ClassDraw<'_> {
             s,
             r#"<g class="label noteLabel" style="{label_style}" transform="translate({}, {})"><g>"#,
             round(-tw / 2.0 - label.left),
-            round(-th / 2.0 - 1.0),
+            round(-th / 2.0 - self.font.box_top()),
         );
         render_label(s, &label, false, label_style);
         s.push_str("</g></g></g>");
@@ -582,8 +528,9 @@ impl ClassDraw<'_> {
     fn render_empty_namespace(&self, s: &mut String, node: &PlacedNode) {
         let _ = write!(
             s,
-            r#"<g class="node undefined " id="{ID}-{}" data-look="classic" transform="translate({}, {})">"#,
+            r#"<g class="node undefined " id="{ID}-{}" data-look="{}" transform="translate({}, {})">"#,
             escape(&node.id),
+            neo::flat_name(self.lc.chart.look),
             round(node.cx),
             round(node.cy),
         );
@@ -599,7 +546,7 @@ impl ClassDraw<'_> {
         let _ = write!(
             s,
             r#"<g class="label" style="" transform="translate(0, {})"><g>"#,
-            round(-TEXT_HEIGHT / 2.0)
+            round(-self.font.block_height(1) / 2.0)
         );
         let label = match self.lc.kinds.get(&node.id) {
             Some(NodeKind::Namespace(i)) => {
@@ -614,7 +561,7 @@ impl ClassDraw<'_> {
         };
         render_label(
             s,
-            &crate::label::node(&label, false, Default::default(), ""),
+            &crate::label::node(&label, false, self.font, ""),
             false,
             "",
         );
@@ -625,8 +572,9 @@ impl ClassDraw<'_> {
         let it = &self.lc.diagram.interfaces[i];
         let _ = write!(
             s,
-            r#"<g class="node undefined " id="{ID}-{}" data-look="classic" transform="translate({}, {})">"#,
+            r#"<g class="node undefined " id="{ID}-{}" data-look="{}" transform="translate({}, {})">"#,
             escape(&it.id),
+            neo::flat_name(self.lc.chart.look),
             round(node.cx),
             round(node.cy),
         );
@@ -642,11 +590,11 @@ impl ClassDraw<'_> {
         let _ = write!(
             s,
             r#"<g class="label" style="" transform="translate(0, {})"><g>"#,
-            round(-TEXT_HEIGHT / 2.0)
+            round(-self.font.block_height(1) / 2.0)
         );
         render_label(
             s,
-            &crate::label::node(&it.label, false, Default::default(), ""),
+            &crate::label::node(&it.label, false, self.font, ""),
             false,
             "",
         );
@@ -662,8 +610,8 @@ fn text_fill(styles: &str) -> Option<String> {
     })
 }
 
-/// One `addText` row of a class box: `g.label` > `g` > `text` with one outer
-/// `tspan` holding a `tspan` per word. Title rows (`bold`) blank the
+/// One `addText` text of a class box: `g.label` > `g` > `text` with an outer
+/// `tspan` per row holding a `tspan` per word. Title rows (`bold`) blank the
 /// `font-weight` attributes, as mermaid does for `font-weight: bolder` text.
 fn render_row(s: &mut String, row: &ClassRow, bold: bool, color: Option<&str>) {
     let _ = write!(
@@ -677,34 +625,38 @@ fn render_row(s: &mut String, row: &ClassRow, bold: bool, color: Option<&str>) {
     let tstyle = color
         .map(|c| format!(r#" style="{}""#, escape(c)))
         .unwrap_or_default();
-    let _ = write!(
-        s,
-        r#"<tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"{weight_outer}{tstyle}>"#,
-    );
-    match row.text.lines.first() {
-        // mermaid sets the row's text directly, losing the word `tspan`s.
-        Some(words) if row.text.raw_first => {
-            for w in words {
-                s.push_str(&escape(&w.text));
+    for i in 0..row.text.lines.len().max(1) {
+        let _ = write!(
+            s,
+            r#"<tspan class="text-outer-tspan row" x="0" y="{}em" dy="1.1em"{weight_outer}{tstyle}>"#,
+            i as f64 * 1.1 - 0.1,
+        );
+        match row.text.lines.get(i) {
+            // mermaid sets the row's text directly, losing the word `tspan`s.
+            Some(words) if row.text.raw_first => {
+                for w in words {
+                    s.push_str(&escape(&w.text));
+                }
             }
+            Some(words) => render_words(s, words, weight_inner, &tstyle),
+            None => {}
         }
-        Some(words) => render_words(s, words, weight_inner, &tstyle),
-        None => {}
+        s.push_str("</tspan>");
     }
-    s.push_str("</tspan></text></g></g>");
+    s.push_str("</text></g></g>");
 }
 
 /// A cardinality label (`g.edgeTerminals`). mermaid nests the source label's
 /// text inside `g.inner`, but leaves the target label's `g.inner` empty and
 /// puts the text beside it.
-fn render_terminal(s: &mut String, start: bool, text: &str, x: f64, y: f64) {
+fn render_terminal(s: &mut String, start: bool, text: &str, (x, y): (f64, f64), font: Font) {
     let _ = write!(
         s,
         r#"<g class="edgeTerminals" transform="translate({}, {})">"#,
         round(x),
         round(y)
     );
-    let label = crate::label::label(text, false, f64::INFINITY, Default::default());
+    let label = crate::label::label(text, false, f64::INFINITY, font);
     if start {
         s.push_str(r#"<g class="inner" transform="translate(0, -7.5)"><g>"#);
         render_label(s, &label, true, "");

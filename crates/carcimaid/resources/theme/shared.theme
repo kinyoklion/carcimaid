@@ -1,0 +1,459 @@
+# Assignments that several of mermaid's theme classes repeat word for word.
+# A theme takes in a section with `use <name>`.
+
+[scale]
+cScale0 ||= primaryColor
+cScale1 ||= secondaryColor
+cScale2 ||= tertiaryColor
+cScale3 ||= adjust(primaryColor, 30, 0, 0)
+cScale4 ||= adjust(primaryColor, 60, 0, 0)
+cScale5 ||= adjust(primaryColor, 90, 0, 0)
+cScale6 ||= adjust(primaryColor, 120, 0, 0)
+cScale7 ||= adjust(primaryColor, 150, 0, 0)
+cScale8 ||= adjust(primaryColor, 210, 0, 0)
+cScale9 ||= adjust(primaryColor, 270, 0, 0)
+cScale10 ||= adjust(primaryColor, 300, 0, 0)
+cScale11 ||= adjust(primaryColor, 330, 0, 0)
+
+[scale-2]
+cScale0 ||= primaryColor
+cScale1 ||= secondaryColor
+cScale2 ||= tertiaryColor
+cScale3 ||= adjust(primaryColor, 30, 0, 0)
+cScale4 ||= adjust(primaryColor, 60, 0, 0)
+cScale5 ||= adjust(primaryColor, 90, 0, 0)
+cScale6 ||= adjust(primaryColor, 120, 0, 0)
+cScale7 ||= adjust(primaryColor, 150, 0, 0)
+cScale8 ||= adjust(primaryColor, 210, 0, 150)
+cScale9 ||= adjust(primaryColor, 270, 0, 0)
+cScale10 ||= adjust(primaryColor, 300, 0, 0)
+cScale11 ||= adjust(primaryColor, 330, 0, 0)
+12x cScale# = darkMode ? darken(cScale#, 75) : darken(cScale#, 25)
+
+[scale-3]
+cScale0 ||= '#f4a8ff'
+cScale1 ||= '#46ecd5'
+cScale2 ||= '#ffb86a'
+cScale3 ||= '#dab2ff'
+cScale4 ||= '#7bf1a8'
+cScale5 ||= '#c4b4ff'
+cScale6 ||= '#ffa2a2'
+cScale7 ||= '#ffdf20'
+cScale8 ||= '#a3b3ff'
+cScale9 ||= '#bbf451'
+cScale10 ||= '#74d4ff'
+cScale11 ||= '#ffa1ad'
+
+[scale-derived]
+12x cScaleInv# ||= invert(cScale#)
+12x cScalePeer# ||= darkMode ? lighten(cScale#, 10) : darken(cScale#, 10)
+scaleLabelColor ||= labelTextColor
+12x cScaleLabel# ||= scaleLabelColor
+
+[flowchart]
+nodeBkg ||= primaryColor
+mainBkg ||= primaryColor
+nodeBorder ||= primaryBorderColor
+clusterBkg ||= tertiaryColor
+clusterBorder ||= tertiaryBorderColor
+defaultLinkColor ||= lineColor
+titleColor ||= tertiaryTextColor
+edgeLabelBackground ||= darkMode ? darken(secondaryColor, 30) : secondaryColor
+nodeTextColor ||= primaryTextColor
+
+[flowchart-2]
+nodeBkg ||= primaryColor
+mainBkg ||= primaryColor
+nodeBorder ||= border1
+clusterBkg ||= tertiaryColor
+clusterBorder ||= tertiaryBorderColor
+defaultLinkColor ||= lineColor
+titleColor ||= tertiaryTextColor
+edgeLabelBackground ||= darkMode ? darken(secondaryColor, 30) : secondaryColor
+nodeTextColor ||= primaryTextColor
+
+[sequence]
+actorBorder ||= primaryBorderColor
+actorBkg ||= mainBkg
+actorTextColor ||= primaryTextColor
+actorLineColor ||= actorBorder
+labelBoxBkgColor ||= actorBkg
+signalColor ||= textColor
+signalTextColor ||= textColor
+labelBoxBorderColor ||= actorBorder
+labelTextColor ||= actorTextColor
+loopTextColor ||= actorTextColor
+activationBorderColor ||= darken(secondaryColor, 10)
+activationBkgColor ||= secondaryColor
+sequenceNumberColor ||= invert(lineColor)
+
+[sequence-2]
+actorBorder = '#FFFFFF'
+signalColor = '#FFFFFF'
+labelBoxBorderColor = '#BDBCCC'
+actorBorder ||= primaryBorderColor
+actorBkg ||= mainBkg
+actorTextColor ||= primaryTextColor
+actorLineColor ||= actorBorder
+labelBoxBkgColor ||= actorBkg
+signalColor ||= textColor
+signalTextColor ||= textColor
+labelBoxBorderColor ||= actorBorder
+labelTextColor ||= actorTextColor
+loopTextColor ||= actorTextColor
+activationBorderColor ||= darken(secondaryColor, 10)
+activationBkgColor ||= secondaryColor
+sequenceNumberColor ||= invert(lineColor)
+
+[main]
+noteBorderColor = border2
+noteTextColor = actorTextColor
+
+[main-2]
+primaryTextColor ||= darkMode ? '#eee' : '#333'
+secondaryColor ||= adjust(primaryColor, -120, 0, 0)
+tertiaryColor ||= adjust(primaryColor, 180, 0, 5)
+primaryBorderColor ||= border(primaryColor)
+secondaryBorderColor ||= border(secondaryColor)
+tertiaryBorderColor ||= border(tertiaryColor)
+noteBorderColor ||= border(noteBkgColor)
+noteBkgColor ||= '#fff5ad'
+noteTextColor ||= '#333'
+
+[main-3]
+primaryTextColor ||= darkMode ? '#eee' : '#FFFFFF'
+secondaryColor ||= adjust(primaryColor, -120, 0, 0)
+tertiaryColor ||= adjust(primaryColor, 180, 0, 5)
+primaryBorderColor ||= border(primaryColor)
+secondaryBorderColor ||= border(secondaryColor)
+tertiaryBorderColor ||= border(tertiaryColor)
+noteBorderColor ||= border(noteBkgColor)
+noteBkgColor ||= '#fff5ad'
+noteTextColor ||= '#FFFFFF'
+
+[gantt]
+sectionBkgColor ||= adjust('#ECECFE', 180, 0, 5)
+altSectionBkgColor ||= 'white'
+sectionBkgColor ||= '#E9E9F1'
+sectionBkgColor2 ||= '#ECECFE'
+excludeBkgColor ||= '#eeeeee'
+taskBorderColor ||= primaryBorderColor
+taskBkgColor ||= '#ECECFE'
+activeTaskBorderColor ||= '#ECECFE'
+activeTaskBkgColor ||= lighten('#ECECFE', 23)
+gridColor ||= 'lightgrey'
+doneTaskBkgColor ||= 'lightgrey'
+doneTaskBorderColor ||= 'grey'
+critBorderColor ||= '#ff8888'
+critBkgColor ||= 'red'
+todayLineColor ||= 'red'
+taskTextColor ||= textColor
+vertLineColor ||= primaryBorderColor
+taskTextOutsideColor ||= textColor
+taskTextLightColor ||= textColor
+taskTextColor ||= primaryTextColor
+taskTextDarkColor ||= textColor
+taskTextClickableColor ||= '#003163'
+
+[state]
+transitionColor ||= lineColor
+transitionLabelColor ||= textColor
+stateLabelColor ||= stateBkg || primaryTextColor
+stateBkg ||= mainBkg
+labelBackgroundColor ||= stateBkg
+compositeBackground ||= background || tertiaryColor
+
+[state-2]
+compositeTitleBackground ||= mainBkg
+compositeBorder ||= nodeBorder
+innerEndBackground = nodeBorder
+errorBkgColor ||= tertiaryColor
+errorTextColor ||= tertiaryTextColor
+transitionColor ||= lineColor
+specialStateColor = lineColor
+
+[state-3]
+stateBkg ||= mainBkg
+labelBackgroundColor ||= stateBkg
+compositeBackground ||= background || tertiaryColor
+
+[journey]
+fillType0 = primaryColor
+fillType1 = secondaryColor
+fillType2 = adjust(primaryColor, 64, 0, 0)
+fillType3 = adjust(secondaryColor, 64, 0, 0)
+fillType4 = adjust(primaryColor, -64, 0, 0)
+fillType5 = adjust(secondaryColor, -64, 0, 0)
+fillType6 = adjust(primaryColor, 128, 0, 0)
+fillType7 = adjust(secondaryColor, 128, 0, 0)
+
+[journey-2]
+fillType0 ||= primaryColor
+fillType1 ||= secondaryColor
+fillType2 ||= adjust(primaryColor, 64, 0, 0)
+fillType3 ||= adjust(secondaryColor, 64, 0, 0)
+fillType4 ||= adjust(primaryColor, -64, 0, 0)
+fillType5 ||= adjust(secondaryColor, -64, 0, 0)
+fillType6 ||= adjust(primaryColor, 128, 0, 0)
+fillType7 ||= adjust(secondaryColor, 128, 0, 0)
+
+[journey-3]
+fillType0 ||= '#ECECFE'
+fillType1 ||= '#E9E9F1'
+fillType2 ||= adjust('#ECECFE', 64, 0, 0)
+fillType3 ||= adjust('#E9E9F1', 64, 0, 0)
+fillType4 ||= adjust('#ECECFE', -64, 0, 0)
+fillType5 ||= adjust('#E9E9F1', -64, 0, 0)
+fillType6 ||= adjust('#ECECFE', 128, 0, 0)
+fillType7 ||= adjust('#E9E9F1', 128, 0, 0)
+
+[pie]
+pie1 ||= primaryColor
+pie2 ||= secondaryColor
+pie3 ||= tertiaryColor
+pie4 ||= adjust(primaryColor, 0, 0, -10)
+pie5 ||= adjust(secondaryColor, 0, 0, -10)
+pie6 ||= adjust(tertiaryColor, 0, 0, -10)
+pie7 ||= adjust(primaryColor, 60, 0, -10)
+pie8 ||= adjust(primaryColor, -60, 0, -10)
+pie9 ||= adjust(primaryColor, 120, 0, 0)
+pie10 ||= adjust(primaryColor, 60, 0, -20)
+pie11 ||= adjust(primaryColor, -60, 0, -20)
+pie12 ||= adjust(primaryColor, 120, 0, -10)
+
+[pie-2]
+pie1 ||= '#ECECFE'
+pie2 ||= '#E9E9F1'
+pie3 ||= adjust('#ECECFE', 180, 0, 5)
+pie4 ||= adjust('#ECECFE', 0, 0, -10)
+pie5 ||= adjust('#E9E9F1', 0, 0, -10)
+pie6 ||= adjust(adjust('#ECECFE', 180, 0, 5), 0, 0, -10)
+pie7 ||= adjust('#ECECFE', 60, 0, -10)
+pie8 ||= adjust('#ECECFE', -60, 0, -10)
+pie9 ||= adjust('#ECECFE', 120, 0, 0)
+pie10 ||= adjust('#ECECFE', 60, 0, -20)
+pie11 ||= adjust('#ECECFE', -60, 0, -20)
+pie12 ||= adjust('#ECECFE', 120, 0, -10)
+
+[pie-text]
+pieTitleTextSize ||= '25px'
+pieTitleTextColor ||= taskTextDarkColor
+pieSectionTextSize ||= '17px'
+pieSectionTextColor ||= textColor
+pieLegendTextSize ||= '17px'
+pieLegendTextColor ||= taskTextDarkColor
+pieStrokeColor ||= 'black'
+pieStrokeWidth ||= '2px'
+pieOuterStrokeWidth ||= '2px'
+pieOuterStrokeColor ||= 'black'
+pieOpacity ||= '0.7'
+
+[venn]
+venn1 ??= adjust(primaryColor, 0, 0, -30)
+venn2 ??= adjust(secondaryColor, 0, 0, -30)
+venn3 ??= adjust(tertiaryColor, 0, 0, -30)
+venn4 ??= adjust(primaryColor, 60, 0, -30)
+venn5 ??= adjust(primaryColor, -60, 0, -30)
+venn6 ??= adjust(secondaryColor, 60, 0, -30)
+venn7 ??= adjust(primaryColor, 120, 0, -30)
+venn8 ??= adjust(secondaryColor, 120, 0, -30)
+
+[venn-text]
+vennTitleTextColor ??= titleColor
+vennSetTextColor ??= textColor
+
+[quadrant]
+quadrant1Fill ||= primaryColor
+quadrant2Fill ||= adjustRgb(primaryColor, 5, 5, 5)
+quadrant3Fill ||= adjustRgb(primaryColor, 10, 10, 10)
+quadrant4Fill ||= adjustRgb(primaryColor, 15, 15, 15)
+quadrant1TextFill ||= primaryTextColor
+quadrant2TextFill ||= adjustRgb(primaryTextColor, -5, -5, -5)
+quadrant3TextFill ||= adjustRgb(primaryTextColor, -10, -10, -10)
+quadrant4TextFill ||= adjustRgb(primaryTextColor, -15, -15, -15)
+quadrantPointFill = quadrantPointFill || isDark(quadrant1Fill) ? lighten(quadrant1Fill) : darken(quadrant1Fill)
+quadrantPointTextFill ||= primaryTextColor
+quadrantXAxisTextFill ||= primaryTextColor
+quadrantYAxisTextFill ||= primaryTextColor
+quadrantInternalBorderStrokeFill ||= primaryBorderColor
+quadrantExternalBorderStrokeFill ||= primaryBorderColor
+quadrantTitleFill ||= primaryTextColor
+
+[quadrant-2]
+quadrant1Fill ||= '#ECECFE'
+quadrant2Fill ||= adjustRgb('#ECECFE', 5, 5, 5)
+quadrant3Fill ||= adjustRgb('#ECECFE', 10, 10, 10)
+quadrant4Fill ||= adjustRgb('#ECECFE', 15, 15, 15)
+quadrant1TextFill ||= primaryTextColor
+quadrant2TextFill ||= adjustRgb(primaryTextColor, -5, -5, -5)
+quadrant3TextFill ||= adjustRgb(primaryTextColor, -10, -10, -10)
+quadrant4TextFill ||= adjustRgb(primaryTextColor, -15, -15, -15)
+quadrantPointFill = quadrantPointFill || isDark(quadrant1Fill) ? lighten(quadrant1Fill) : darken(quadrant1Fill)
+quadrantPointTextFill ||= primaryTextColor
+quadrantXAxisTextFill ||= primaryTextColor
+quadrantYAxisTextFill ||= primaryTextColor
+quadrantInternalBorderStrokeFill ||= primaryBorderColor
+quadrantExternalBorderStrokeFill ||= primaryBorderColor
+quadrantTitleFill ||= primaryTextColor
+
+[radar]
+radar.axisColor ||= lineColor
+radar.axisStrokeWidth ||= 2
+radar.axisLabelFontSize ||= 12
+radar.curveOpacity ||= 0.5
+radar.curveStrokeWidth ||= 2
+radar.graticuleColor ||= '#DEDEDE'
+radar.graticuleStrokeWidth ||= 1
+radar.graticuleOpacity ||= 0.3
+radar.legendBoxSize ||= 12
+radar.legendFontSize ||= 12
+
+[wardley]
+wardleyEvolutionColor ||= '#dc3545'
+wardley.backgroundColor ||= background
+wardley.axisColor ||= lineColor
+wardley.axisTextColor ||= primaryTextColor
+wardley.gridColor ||= gridColor
+wardley.componentFill ||= background
+wardley.componentStroke ||= lineColor
+wardley.componentLabelColor ||= primaryTextColor
+wardley.linkStroke ||= lineColor
+wardley.evolutionStroke ||= wardleyEvolutionColor
+wardley.annotationStroke ||= lineColor
+wardley.annotationTextColor ||= primaryTextColor
+wardley.annotationFill ||= background
+
+[xychart]
+xyChart.backgroundColor ||= background
+xyChart.titleColor ||= primaryTextColor
+xyChart.dataLabelColor ||= primaryTextColor
+xyChart.xAxisTitleColor ||= primaryTextColor
+xyChart.xAxisLabelColor ||= primaryTextColor
+xyChart.xAxisTickColor ||= primaryTextColor
+xyChart.xAxisLineColor ||= primaryTextColor
+xyChart.yAxisTitleColor ||= primaryTextColor
+xyChart.yAxisLabelColor ||= primaryTextColor
+xyChart.yAxisTickColor ||= primaryTextColor
+xyChart.yAxisLineColor ||= primaryTextColor
+
+[xychart-2]
+xyChart.backgroundColor ||= background
+xyChart.titleColor ||= primaryTextColor
+xyChart.xAxisTitleColor ||= primaryTextColor
+xyChart.xAxisLabelColor ||= primaryTextColor
+xyChart.xAxisTickColor ||= primaryTextColor
+xyChart.xAxisLineColor ||= primaryTextColor
+xyChart.yAxisTitleColor ||= primaryTextColor
+xyChart.yAxisLabelColor ||= primaryTextColor
+xyChart.yAxisTickColor ||= primaryTextColor
+xyChart.yAxisLineColor ||= primaryTextColor
+
+[requirement]
+requirementBackground ||= primaryColor
+requirementBorderColor ||= primaryBorderColor
+requirementBorderSize ||= '1'
+requirementTextColor ||= primaryTextColor
+relationColor ||= lineColor
+relationLabelBackground ||= darkMode ? darken(secondaryColor, 30) : secondaryColor
+relationLabelColor ||= actorTextColor
+
+[requirement-2]
+requirementBackground ||= primaryColor
+requirementBorderColor ||= primaryBorderColor
+requirementBorderSize ||= '1'
+requirementTextColor ||= primaryTextColor
+relationColor ||= lineColor
+relationLabelBackground ||= edgeLabelBackground
+relationLabelColor ||= actorTextColor
+
+[requirement-3]
+requirementBackground ||= '#ECECFE'
+requirementBorderColor ||= primaryBorderColor
+requirementBorderSize ||= '1'
+requirementTextColor ||= primaryTextColor
+relationColor ||= lineColor
+relationLabelBackground ||= darkMode ? darken(secondaryColor, 30) : secondaryColor
+relationLabelColor ||= actorTextColor
+
+[git-colors]
+git0 ||= primaryColor
+git1 ||= secondaryColor
+git2 ||= tertiaryColor
+git3 ||= adjust(primaryColor, -30, 0, 0)
+git4 ||= adjust(primaryColor, -60, 0, 0)
+git5 ||= adjust(primaryColor, -90, 0, 0)
+git6 ||= adjust(primaryColor, 60, 0, 0)
+git7 ||= adjust(primaryColor, 120, 0, 0)
+8x git# = darkMode ? lighten(git#, 25) : darken(git#, 25)
+8x gitInv# ||= invert(git#)
+
+[git-colors-2]
+git0 ||= '#ECECFE'
+git1 ||= '#E9E9F1'
+git2 ||= adjust('#ECECFE', 180, 0, 5)
+git3 ||= adjust('#ECECFE', -30, 0, 0)
+git4 ||= adjust('#ECECFE', -60, 0, 0)
+git5 ||= adjust('#ECECFE', -90, 0, 0)
+git6 ||= adjust('#ECECFE', 60, 0, 0)
+git7 ||= adjust('#ECECFE', 120, 0, 0)
+8x git# = darkMode ? lighten(git#, 25) : darken(git#, 25)
+8x gitInv# ||= invert(git#)
+
+[git-labels]
+gitBranchLabel0 ||= invert(labelTextColor)
+gitBranchLabel1 ||= labelTextColor
+gitBranchLabel2 ||= labelTextColor
+gitBranchLabel3 ||= invert(labelTextColor)
+gitBranchLabel4 ||= labelTextColor
+gitBranchLabel5 ||= labelTextColor
+gitBranchLabel6 ||= labelTextColor
+gitBranchLabel7 ||= labelTextColor
+tagLabelColor ||= primaryTextColor
+tagLabelBackground ||= primaryColor
+tagLabelBorder = tagBorder || primaryBorderColor
+tagLabelFontSize ||= '10px'
+commitLabelColor ||= secondaryTextColor
+commitLabelBackground ||= secondaryColor
+commitLabelFontSize ||= '10px'
+
+[git-labels-2]
+8x gitBranchLabel# ||= branchLabelColor
+tagLabelColor ||= primaryTextColor
+tagLabelBackground ||= primaryColor
+tagLabelBorder = tagBorder || primaryBorderColor
+tagLabelFontSize ||= '10px'
+commitLabelColor ||= secondaryTextColor
+commitLabelBackground ||= secondaryColor
+commitLabelFontSize ||= '10px'
+
+[event-modeling]
+emUiFill ||= 'white'
+emUiStroke ||= '#dbdada'
+emProcessorFill ||= '#edb3f6'
+emProcessorStroke ||= '#b88cbf'
+emReadModelFill ||= '#d3f1a2'
+emReadModelStroke ||= '#a3b732'
+emCommandFill ||= '#bcd6fe'
+emCommandStroke ||= '#679ac3'
+emEventFill ||= '#ffb778'
+emEventStroke ||= '#c19a0f'
+emSwimlaneBackgroundOdd ||= 'rgb(250,250,250)'
+emSwimlaneBackgroundStroke ||= 'rgb(240,240,240)'
+emArrowhead ||= lineColor
+emRelationStroke ||= lineColor
+
+[er]
+attributeBackgroundColorOdd ||= '#ffffff'
+attributeBackgroundColorEven ||= '#f2f2f2'
+
+[text]
+secondaryTextColor ||= invert(secondaryColor)
+tertiaryTextColor ||= invert(tertiaryColor)
+lineColor ||= invert(background)
+arrowheadColor ||= invert(background)
+textColor ||= primaryTextColor
+border2 ||= tertiaryBorderColor
+
+[person]
+personBorder ||= primaryBorderColor
+personBkg ||= mainBkg

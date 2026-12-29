@@ -379,16 +379,22 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         }
     }
     for c in &clusters {
-        let (x0, y0, x1, y1) = if chart.look == Look::HandDrawn {
-            let palette = chart.theme.palette();
+        let (x0, y0, x1, y1) = if chart.theming.look == Look::HandDrawn {
+            let palette = theme_vars.palette();
             let centre = (c.cx, c.cy);
-            crate::render::sketch::cluster_bounds(centre, c.width, c.height, chart.look, &palette)
+            crate::render::sketch::cluster_bounds(
+                centre,
+                c.width,
+                c.height,
+                chart.theming.look,
+                &palette,
+            )
         } else {
             let (w, h) = (c.width / 2.0, c.height / 2.0);
             (c.cx - w, c.cy - h, c.cx + w, c.cy + h)
         };
         // Browsers leave a rect without a height out of the bounding box.
-        if c.height > 0.0 || chart.look == Look::HandDrawn {
+        if c.height > 0.0 || chart.theming.look == Look::HandDrawn {
             bb.add(x0, y0);
             bb.add(x1, y1);
         }
@@ -424,8 +430,7 @@ pub(super) fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
         nodes,
         edges,
         clusters,
-        look: chart.look,
-        theme: chart.theme,
+        look: chart.theming.look,
         theme_vars,
         title: chart.title.clone(),
         acc_title: chart.acc_title.clone(),

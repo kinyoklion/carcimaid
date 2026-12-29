@@ -1,0 +1,1 @@
+#my-svg .label{font-family:${fontFamily};}#my-svg .node-labels{font-family:${fontFamily};}#my-svg .sankey-label-bg{stroke:${mainBkg || background || '#fff'};stroke-width:4px;stroke-linejoin:round;paint-order:stroke;}#my-svg .sankey-label-fg{fill:${textColor};}#my-svg .node rect{shape-rendering:crispEdges;}#my-svg .link{fill:none;stroke-opacity:0.5;mix-blend-mode:multiply;}

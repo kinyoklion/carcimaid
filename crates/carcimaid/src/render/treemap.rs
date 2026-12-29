@@ -10,22 +10,12 @@ use super::mindmap::css_number;
 use std::fmt::Write;
 
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::treemap::LaidOutTreemap;
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's treemap stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/treemap/default.css"),
-        Theme::Base => include_str!("../../resources/treemap/base.css"),
-        Theme::Forest => include_str!("../../resources/treemap/forest.css"),
-        Theme::Dark => include_str!("../../resources/treemap/dark.css"),
-        Theme::Neutral => include_str!("../../resources/treemap/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/treemap.css");
 
 /// Text content as the CLI writes it out. d3 sets the text, mermaid's
 /// `decodeEntities` turns the entity placeholders (`#35;` in the source) in
@@ -116,15 +106,16 @@ pub fn to_svg(t: &LaidOutTreemap, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, text(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(t.theme));
+    let mut rules = String::new();
     for (id, body) in &t.class_css {
         if body.is_empty() || !super::state::is_css_ident(id) {
             continue;
         }
         for el in ["rect", "polygon", "ellipse", "circle", "path"] {
-            let _ = write!(s, "#{ID} .{id} {el}{{{body}}}");
+            let _ = write!(rules, "#{ID} .{id} {el}{{{body}}}");
         }
     }
+    s.push_str(&t.theme_vars.stylesheet_with(STYLE, &rules));
     s.push_str("</style><g/>");
 
     if let Some(title) = &t.title {

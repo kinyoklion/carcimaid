@@ -233,7 +233,7 @@ pub fn layout(d: &EventModel) -> LaidOutEventModel {
     };
     let relations = joined.into_iter().map(relation).collect();
 
-    let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
+    let theme_vars = ThemeVariables::new(&d.theming);
     let lanes: Vec<EventLane> = lanes.into_values().collect();
     let lane_width = right + LANE_PADDING;
     LaidOutEventModel {

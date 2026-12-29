@@ -15,9 +15,6 @@ use crate::layout::eventmodeling::{EventBox, LaidOutEventModel, BOX_PADDING, LAB
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's stylesheet for event models, its colours left as `${variable}`s.
-const STYLE: &str = include_str!("../../resources/eventmodeling/style.css");
-
 /// Render a laid-out event model.
 pub fn to_svg(e: &LaidOutEventModel, background: &Background) -> String {
     let mut s = String::new();
@@ -36,9 +33,28 @@ pub fn to_svg(e: &LaidOutEventModel, background: &Background) -> String {
         },
         background,
     );
-    let _ = write!(s, "<style>{}</style><g/>", e.theme_vars.stylesheet(STYLE));
+    let _ = write!(s, "<style>{}</style><g/>", e.theme_vars.stylesheet(""));
 
-    let color = |name: &str| escape_attr(e.theme_vars.get(name));
+    // Not every theme has colours for these.
+    let color = |name: &str| {
+        let default = match name {
+            "emSwimlaneBackgroundOdd" => "rgb(250,250,250)",
+            "emSwimlaneBackgroundStroke" => "rgb(240,240,240)",
+            "emUiFill" => "white",
+            "emUiStroke" => "#dbdada",
+            "emProcessorFill" => "#edb3f6",
+            "emProcessorStroke" => "#b88cbf",
+            "emReadModelFill" => "#d3f1a2",
+            "emReadModelStroke" => "#a3b732",
+            "emCommandFill" => "#bcd6fe",
+            "emCommandStroke" => "#679ac3",
+            "emEventFill" => "#ffb778",
+            "emEventStroke" => "#c19a0f",
+            "emRelationStroke" => "#000",
+            _ => "#000000",
+        };
+        escape_attr(e.theme_vars.find(name).unwrap_or(default))
+    };
     let (fill, stroke) = (
         color("emSwimlaneBackgroundOdd"),
         color("emSwimlaneBackgroundStroke"),

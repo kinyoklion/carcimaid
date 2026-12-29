@@ -1,0 +1,18 @@
+---
+config: {"theme": "base", "themeVariables": {"primaryColor": "#224466", "primaryTextColor": "#ffffff", "background": "#222222", "darkMode": true, "lineColor": "#ff8800", "fontSize": "20px", "fontFamily": "Courier New, monospace"}}
+---
+flowchart TB
+    start([Start]) --> check{Is it ready?}
+    check -->|yes| ship[Ship it]
+    check -.->|not yet| wait(Wait a day)
+    wait ==> check
+    subgraph release [Release]
+        ship --> store[(Archive)]
+        ship --> notes[/Notes/]
+        subgraph people
+            tell((Tell)) --o all{{Everyone}}
+        end
+    end
+    notes --> tell
+    classDef hot fill:#fee,stroke:#a00
+    class wait hot

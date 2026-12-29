@@ -1,0 +1,22 @@
+---
+config: {"theme": "base", "themeVariables": {"primaryColor": "#224466", "primaryTextColor": "#ffffff", "background": "#222222", "darkMode": true, "lineColor": "#ff8800", "fontSize": "20px", "fontFamily": "Courier New, monospace"}}
+---
+requirementDiagram
+    requirement speed {
+        id: 1
+        text: Draws quickly.
+        risk: high
+        verifymethod: test
+    }
+    performanceRequirement small {
+        id: 1.1
+        text: Fits in memory.
+        risk: low
+        verifymethod: analysis
+    }
+    element bench {
+        type: suite
+        docref: docs/bench
+    }
+    bench - satisfies -> speed
+    speed - contains -> small

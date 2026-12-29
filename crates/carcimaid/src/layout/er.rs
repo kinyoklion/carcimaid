@@ -14,6 +14,7 @@ use crate::ir::{Edge, EdgeStyle, ErDiagram, ErEntity, Flowchart, Node, NodeShape
 use crate::layout::state::intersect_rect;
 use crate::layout::LaidOutFlowchart;
 use crate::text::Family;
+use crate::theme::ThemeVariables;
 
 /// `config.er.diagramPadding` (20) and `entityPadding` (15), each grown by a
 /// quarter for SVG labels.
@@ -67,7 +68,7 @@ impl From<crate::text::Font> for Font {
 }
 
 impl Font {
-    fn face(&self) -> crate::text::Font {
+    pub(crate) fn face(&self) -> crate::text::Font {
         crate::text::Font {
             family: self.family,
             size: self.size,
@@ -681,7 +682,7 @@ fn line_advance(line: &[Word], font: Font) -> f64 {
 /// mermaid's `splitLineToFitWidth`: words move to a new line once the line
 /// would outgrow `width`, and a word too wide on its own is split by
 /// characters.
-fn fit(line: Vec<Word>, width: f64, font: Font) -> Vec<Vec<Word>> {
+pub(crate) fn fit(line: Vec<Word>, width: f64, font: Font) -> Vec<Vec<Word>> {
     if line_advance(&line, font) <= width {
         return vec![line];
     }
@@ -758,18 +759,18 @@ pub(crate) fn measure(lines: Vec<Vec<Word>>, raw_first: bool, font: Font) -> Lab
         lo = lo.min(a);
         hi = hi.max(b);
     }
-    let (asc, desc) = font.face().ascent_descent();
     // Blank rows count only between two others.
     let first = lines.iter().position(|l| !l.is_empty()).unwrap_or(0);
     let end = lines.iter().rposition(|l| !l.is_empty()).unwrap_or(0);
     let last: String = segments(&lines[end]).map(|(t, _)| t).collect();
-    let height =
-        asc + desc + (end - first) as f64 * 1.1 * font.size + font.face().descent_overflow(&last);
+    let height = font
+        .face()
+        .rows_height(end - first + 1, font.face().descent_overflow(&last));
     Label {
         lines,
         raw_first,
         left: lo,
-        width: ((hi - lo) * 64.0).ceil() / 64.0,
+        width: hi - lo,
         height,
     }
 }
@@ -833,15 +834,26 @@ pub fn raw_label(text: &str, font: Font) -> Label {
     measure(vec![vec![word]], true, font)
 }
 
+/// The width mermaid wraps the text of a box at: what the text measures in the
+/// default font, whatever the theme's, and some `room`. Only a much larger font
+/// reaches it.
+pub(crate) fn wrap_width(text: &str, room: f64) -> f64 {
+    text.split('\n')
+        .map(|l| crate::text::measure_width_hinted(l, 16.0).round())
+        .fold(0.0, f64::max)
+        + room
+}
+
 /// An `erBox` text (`addText`): `~generic~` types become `<generic>`, and
 /// when they do, mermaid flattens the first row to its plain text.
 fn box_text(text: &str, font: Font) -> Label {
     let generic = crate::parser::class::parse_generic_types(text);
+    let width = wrap_width(&generic, 100.0);
     if generic == text {
-        return label(text, f64::INFINITY, font);
+        return label(text, width, font);
     }
     // mermaid escapes the `<` it made (`&lt;`) so markdown keeps it as text.
-    let mut l = label(&generic.replace('<', "\u{e000}"), f64::INFINITY, font);
+    let mut l = label(&generic.replace('<', "\u{e000}"), width, font);
     for w in l.lines.iter_mut().flatten() {
         w.text = w.text.replace('\u{e000}', "<");
     }
@@ -858,17 +870,17 @@ fn box_text(text: &str, font: Font) -> Label {
     l
 }
 
-/// An edge label (always 16px when measured).
-pub fn edge_label(text: &str) -> Option<Label> {
+/// An edge label (measured in the diagram's font, though drawn at 14px).
+pub fn edge_label(text: &str, font: Font) -> Option<Label> {
     if text.is_empty() {
         return None;
     }
-    let mut l = label(text, WRAP, Font::default());
+    let mut l = label(text, WRAP, font);
     if l.width > 0.0 {
         // The rows are centred (`text-anchor="middle"`).
         let (mut lo, mut hi) = (f64::MAX, f64::MIN);
         for line in &l.lines {
-            let (a, b, pen) = line_extent(line, Font::default());
+            let (a, b, pen) = line_extent(line, font);
             lo = lo.min(a - pen / 2.0);
             hi = hi.max(b - pen / 2.0);
         }
@@ -949,10 +961,10 @@ fn is_label_style(key: &str) -> bool {
     )
 }
 
-/// The font a label style selects. Only its size: every word's `tspan` sets
+/// The font a label style selects in a diagram drawn in `base`. Only its size: every word's `tspan` sets
 /// its own `font-weight`, so a bold label style does not reach the text.
-fn font_of(label_style: &str) -> Font {
-    let mut f = Font::default();
+fn font_of(label_style: &str, base: Font) -> Font {
+    let mut f = base;
     for decl in label_style.split(';') {
         let mut kv = decl.splitn(2, ':');
         if kv.next().unwrap_or("").trim() != "font-size" {
@@ -1076,6 +1088,7 @@ pub fn table_positions(t: &Table) -> ((f64, f64), Vec<[Point; 4]>) {
 
 /// Lay out an ER diagram.
 pub fn layout(d: &ErDiagram) -> LaidOutEr {
+    let font: Font = ThemeVariables::new(&d.theming).font().into();
     let mut nodes: Vec<Node> = Vec::new();
     let mut sizes: Vec<(f64, f64)> = Vec::new();
     let mut boxes = HashMap::new();
@@ -1093,7 +1106,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
     };
     for (i, e) in d.entities.iter().enumerate() {
         let (node_style, label_style) = styles(d, e);
-        let shape = entity_shape(e, font_of(&label_style));
+        let shape = entity_shape(e, font_of(&label_style, font));
         at.insert(e.id.clone(), nodes.len());
         nodes.push(node(&e.id));
         sizes.push(shape.size());
@@ -1149,7 +1162,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
                 b,
                 ErEdge {
                     id: format!("id_{}_{}_{i}", r.entity_a, r.entity_b),
-                    label: edge_label(&r.role),
+                    label: edge_label(&r.role, font),
                     marker_start: r.card_a.marker(),
                     marker_end: r.card_b.marker(),
                     dashed,
@@ -1188,7 +1201,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
             p2,
             ErEdge {
                 id: format!("{s}-cyclic-special-mid"),
-                label: edge_label(&r.role),
+                label: edge_label(&r.role, font),
                 marker_start: None,
                 marker_end: None,
                 dashed,
@@ -1210,7 +1223,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
 
     let chart = Flowchart {
         direction: d.direction,
-        theme: d.theme,
+        theming: d.theming.clone(),
         nodes,
         edges,
         title: d.title.clone(),
@@ -1305,7 +1318,7 @@ pub fn layout(d: &ErDiagram) -> LaidOutEr {
         if let Some(l) = er_edges[e.index].label.as_ref() {
             let (lx, ly) = label_point(e, r);
             let (w, h) = edge_label_size(l);
-            let (tx, ty) = label_shift(l);
+            let (tx, ty) = label_shift(l, font.family);
             let bx = lx + tx + l.left - 2.0;
             let by = ly + ty + if l.width == 0.0 { -2.0 } else { -1.0 };
             add(bx, by, bx + w, by + h);
@@ -1341,7 +1354,7 @@ pub fn label_point(e: &crate::layout::PlacedEdge, route: &[(f64, f64)]) -> (f64,
 
 /// The label group's translation: it centres the text's box, measured once
 /// the label sits in the 14px `.edgeLabel .label`.
-pub fn label_shift(l: &Label) -> (f64, f64) {
+pub fn label_shift(l: &Label, family: Family) -> (f64, f64) {
     if l.width == 0.0 {
         return (0.0, 0.0);
     }
@@ -1350,7 +1363,7 @@ pub fn label_shift(l: &Label) -> (f64, f64) {
         let (a, b, pen) = line_extent(
             line,
             Font {
-                family: Family::Sans,
+                family,
                 size: 14.0,
                 bold: false,
             },

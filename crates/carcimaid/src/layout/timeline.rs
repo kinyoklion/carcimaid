@@ -13,8 +13,9 @@
 //! The diagram's size is the SVG's `getBBox()`, which Chromium keeps in
 //! single precision; so are the text boxes the node heights come from.
 
-use crate::ir::{Theme, Timeline};
-use crate::text;
+use crate::ir::Timeline;
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 
 /// A drawn node (`drawNode`): a section, a time period or an event.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,8 +26,8 @@ pub struct TimelineNode {
     pub section: i64,
     pub width: f64,
     pub height: f64,
-    /// `node.padding`: the text sits `padding / 2` down.
-    pub padding: f64,
+    /// How far down the text sits.
+    pub text_y: f64,
     /// The text's rows (`tspan`s) as `wrap` leaves them.
     pub rows: Vec<String>,
 }
@@ -58,7 +59,7 @@ pub enum TimelineItem {
 /// A laid-out timeline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutTimeline {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     /// Drawn by the vertical renderer: ids and markers say `undefined`, and
     /// the axis comes first in the document.
     pub vertical: bool,
@@ -67,9 +68,6 @@ pub struct LaidOutTimeline {
     /// The `viewBox` (`x`, `y`, `width`, `height`).
     pub view_box: (f64, f64, f64, f64),
     pub use_max_width: bool,
-    /// The stylesheet's font size and family overrides.
-    pub css_font_size: f64,
-    pub font_family: Option<String>,
 }
 
 /// `themeVariables.THEME_COLOR_LIMIT`.
@@ -191,28 +189,31 @@ fn split_words(s: &str) -> Vec<&str> {
     out
 }
 
-/// The renderer's text measurements at the stylesheet's font size.
+/// The renderer's text measurements in the stylesheet's font.
 struct Measure {
-    size: f64,
+    font: Font,
+    /// Whether the theme is a `redux` one, whose nodes are plain rectangles
+    /// with bold text (but measured beforehand in regular).
+    redux: bool,
     /// The top-level `fontSize`, for the half line under the text.
     font_size: f64,
 }
 
 impl Measure {
     /// `getComputedTextLength()` of a row.
-    fn length(&self, row: &str) -> f64 {
-        text::computed_text_length(&collapse(row), self.size, false, 1.0)
+    fn length(&self, row: &str, bold: bool) -> f64 {
+        self.font.run_box(&collapse(row), bold).2
     }
 
     /// `svgDraw`'s `wrap`: the rows (`tspan`s) `text` breaks into at `width`.
-    fn wrap(&self, text: &str, width: f64) -> Vec<String> {
+    fn wrap(&self, text: &str, width: f64, bold: bool) -> Vec<String> {
         let trim = |s: String| s.trim_matches(is_space).to_string();
         let mut rows = vec![String::new()];
         let mut line: Vec<&str> = Vec::new();
         for word in split_words(text) {
             line.push(word);
             let row = trim(line.join(" "));
-            let over = self.length(&row) > width;
+            let over = self.length(&row, bold) > width;
             *rows.last_mut().expect("a row") = row;
             if over || word == "<br>" {
                 line.pop();
@@ -227,21 +228,25 @@ impl Measure {
     /// The `getBBox()` of a node's text: the rows' boxes, each row
     /// centred on `x = 0` and `1.1em` below the last (`1em` for the first),
     /// in single precision. Rows with nothing to draw take no part.
-    fn text_box(&self, rows: &[String]) -> BBox {
+    fn text_box(&self, rows: &[String], bold: bool) -> BBox {
         let mut b = BBox::default();
         let mut y = 0f32;
+        let size = self.font.size;
+        // The rows are drawn with `dominant-baseline: middle`.
+        let (ascent, descent) = self.font.ascent_descent();
+        let middle = self.font.x_height() / 2.0;
+        let (above, below) = (ascent - middle, descent + middle);
         for (i, row) in rows.iter().enumerate() {
             let shown = collapse(row);
             if shown.is_empty() {
                 continue;
             }
             y += if i == 0 {
-                self.size as f32
+                size as f32
             } else {
-                (1.1 * self.size) as f32
+                (1.1 * size) as f32
             };
-            let (_, _, above, below) = text::svg_middle_text_box(&shown, self.size, false, 1.0);
-            let (l, r, adv) = text::text_extent(&shown, self.size);
+            let (l, r, adv) = self.font.extent_styled(&shown, bold);
             let shift = -(adv as f32) / 2.0;
             b.union(BBox::new(
                 (shift + l.min(0.0) as f32) as f64,
@@ -256,12 +261,12 @@ impl Measure {
     /// The height `drawNode` and `getVirtualNodeHeight` give a node with
     /// these rows, before `maxHeight`.
     fn height(&self, rows: &[String], padding: f64) -> f64 {
-        self.text_box(rows).rect().3 + self.font_size * 1.1 * 0.5 + padding
+        self.text_box(rows, false).rect().3 + self.font_size * 1.1 * 0.5 + padding
     }
 
     /// `getVirtualNodeHeight`.
     fn virtual_height(&self, text: &str, width: f64, padding: f64) -> f64 {
-        self.height(&self.wrap(text, width), padding)
+        self.height(&self.wrap(text, width, false), padding)
     }
 }
 
@@ -272,6 +277,7 @@ struct Canvas<'a> {
     bbox: BBox,
     /// `svgDraw`'s `nodeCount`.
     nodes: usize,
+    vertical: bool,
 }
 
 impl Canvas<'_> {
@@ -289,23 +295,29 @@ impl Canvas<'_> {
         max_height: f64,
         full_section: i64,
     ) -> TimelineNode {
-        let rows = self.m.wrap(text, width);
-        let tb = self.m.text_box(&rows);
+        let rows = self.m.wrap(text, width, self.m.redux);
+        let tb = self.m.text_box(&rows, self.m.redux);
         let height = (tb.rect().3 + self.m.font_size * 1.1 * 0.5 + padding).max(max_height);
         let width = width + 2.0 * padding;
+        let text_y = match (self.m.redux, class) {
+            (false, _) => padding / 2.0,
+            // The vertical renderer forgets to say that these are events.
+            (true, Some("eventWrapper")) if !self.vertical => padding / 2.0 + 3.0,
+            (true, _) => padding,
+        };
         let node = TimelineNode {
             id: self.nodes,
             section: full_section % THEME_COLOR_LIMIT - 1,
             width,
             height,
-            padding,
+            text_y,
             rows,
         };
         self.nodes += 1;
         // The background path and its underline, then the text's group.
         let mut b = BBox::new(0.0, 0.0, width, height);
         b.union(BBox::new(0.0, height, width, height));
-        b.union(tb.offset(width / 2.0, padding / 2.0));
+        b.union(tb.offset(width / 2.0, text_y));
         self.bbox.union(b.offset(x, y));
         self.items.push(TimelineItem::Node {
             class,
@@ -330,10 +342,13 @@ impl Canvas<'_> {
 
     /// The title, at `x` on the baseline `y = 20`, in bold at `4ex`.
     fn title(&mut self, x: f64, title: &str) {
-        let size = 4.0 * text::x_height(self.m.size);
+        let font = Font {
+            size: 4.0 * self.m.font.x_height(),
+            ..self.m.font
+        };
         let shown = collapse(title.trim_matches(is_space));
-        let (l, r, adv) = text::text_extent_styled(&shown, size, true);
-        let (ascent, descent) = text::ascent_descent(size);
+        let (l, r, adv) = font.extent_styled(&shown, true);
+        let (ascent, descent) = font.ascent_descent();
         self.bbox.union(BBox::new(
             x + l.min(0.0),
             20.0 - ascent,
@@ -349,8 +364,10 @@ impl Canvas<'_> {
 
 /// Lay out a timeline.
 pub fn layout(t: &Timeline) -> LaidOutTimeline {
+    let theme_vars = ThemeVariables::new(&t.theming);
     let m = Measure {
-        size: t.config.css_font_size,
+        font: theme_vars.font(),
+        redux: theme_vars.theme().is_redux(),
         font_size: t.config.font_size,
     };
     let mut c = Canvas {
@@ -358,6 +375,7 @@ pub fn layout(t: &Timeline) -> LaidOutTimeline {
         items: Vec::new(),
         bbox: BBox::default(),
         nodes: 0,
+        vertical: t.vertical,
     };
     if t.vertical {
         vertical(t, &mut c);
@@ -368,14 +386,12 @@ pub fn layout(t: &Timeline) -> LaidOutTimeline {
     let (x, y, w, h) = c.bbox.rect();
     let p = t.config.padding;
     LaidOutTimeline {
-        theme: t.theme,
+        theme_vars,
         vertical: t.vertical,
         neo: t.neo,
         items: c.items,
         view_box: (x - p, y - p, w + 2.0 * p, h + 2.0 * p),
         use_max_width: t.config.use_max_width,
-        css_font_size: t.config.css_font_size,
-        font_family: t.config.font_family.clone(),
     }
 }
 
@@ -637,16 +653,21 @@ mod tests {
     #[test]
     fn wraps_and_breaks() {
         let m = Measure {
-            size: 16.0,
+            font: Font::default(),
+            redux: false,
             font_size: 16.0,
         };
         assert_eq!(
-            m.wrap("Machinery, Water power, Steam <br>power", 150.0),
+            m.wrap("Machinery, Water power, Steam <br>power", 150.0, false),
             ["Machinery,   Water", "power,   Steam", "power"]
         );
         // A word wider than the row leaves an empty first row behind.
         assert_eq!(
-            m.wrap("Supercalifragilisticexpialidociousandmoreandmore ", 150.0),
+            m.wrap(
+                "Supercalifragilisticexpialidociousandmoreandmore ",
+                150.0,
+                false
+            ),
             ["", "Supercalifragilisticexpialidociousandmoreandmore", ""]
         );
     }
@@ -654,7 +675,8 @@ mod tests {
     #[test]
     fn node_heights_are_single_precision() {
         let m = Measure {
-            size: 16.0,
+            font: Font::default(),
+            redux: false,
             font_size: 16.0,
         };
         let rows: Vec<String> = ["a", "b", "c"].iter().map(|s| s.to_string()).collect();

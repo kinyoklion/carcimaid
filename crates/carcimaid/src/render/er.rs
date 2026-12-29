@@ -8,56 +8,22 @@
 
 use std::fmt::Write;
 
-use super::{emit_drawable, escape, round, ID};
-use crate::ir::{Palette, Theme};
+use super::{emit_drawable, escape, neo, round, ID};
+use crate::ir::{Look, Palette};
 use crate::layout::er::{
     label_point, label_shift, table_positions, EntityBox, EntityShape, Label, LaidOutEr, Table,
     WordType,
 };
-use crate::layout::{PlacedEdge, PlacedNode};
+use crate::layout::{LaidOutFlowchart, PlacedEdge, PlacedNode};
 use crate::Background;
 
 /// The title's baseline (`-titleTopMargin`).
 const TITLE_Y: f64 = -25.0;
-/// The title's font size (the ER stylesheet has no `.erDiagramTitleText`
-/// rule, so it is the root's 16px).
-const TITLE_FONT_SIZE: f64 = 16.0;
-/// Ascent of 16px text as Chromium's `getBBox` reports it.
-const TITLE_ASCENT: f64 = 15.0;
 /// The viewBox padding around the content.
 const VIEW_MARGIN: f64 = 8.0;
 
-/// mermaid's ER stylesheet per theme, as the oracle emits it (for the root
-/// id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/er/default.css"),
-        Theme::Base => include_str!("../../resources/er/base.css"),
-        Theme::Forest => include_str!("../../resources/er/forest.css"),
-        Theme::Dark => include_str!("../../resources/er/dark.css"),
-        Theme::Neutral => include_str!("../../resources/er/neutral.css"),
-    }
-}
-
-/// The theme's attribute row fills (`rowOdd`, `rowEven`).
-fn row_fills(theme: Theme) -> (&'static str, &'static str) {
-    match theme {
-        Theme::Default => ("hsl(240, 100%, 100%)", "hsl(240, 100%, 97.2745098039%)"),
-        Theme::Base => (
-            "hsl(40.5882352941, 100%, 100%)",
-            "hsl(40.5882352941, 100%, 98.3333333333%)",
-        ),
-        Theme::Forest => (
-            "hsl(78.1578947368, 58.4615384615%, 100%)",
-            "hsl(78.1578947368, 58.4615384615%, 94.5098039216%)",
-        ),
-        Theme::Dark => (
-            "hsl(180, 1.5873015873%, 17.3529411765%)",
-            "hsl(180, 1.5873015873%, 2.3529411765%)",
-        ),
-        Theme::Neutral => ("hsl(0, 0%, 100%)", "#f4f4f4"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/er.css");
 
 /// The cardinality markers, as mermaid's `markers.js` appends them.
 const MARKERS: &str = concat!(
@@ -71,6 +37,29 @@ const MARKERS: &str = concat!(
     r#"<defs><marker id="SVGID_er-zeroOrMoreEnd" class="marker zeroOrMore er" refX="39" refY="18" markerWidth="57" markerHeight="36" orient="auto"><circle fill="white" cx="9" cy="18" r="6"/><path d="M21,18 Q39,0 57,18 Q39,36 21,18"/></marker></defs>"#,
 );
 
+/// The cardinality markers. The `neo` look sizes them without regard to the
+/// line's width, and draws them in the theme's.
+fn markers(chart: &LaidOutFlowchart) -> String {
+    let classic = MARKERS.replace("SVGID", ID);
+    if chart.look != Look::Neo {
+        return classic;
+    }
+    let vars = &chart.theme_vars;
+    let width = format!(r#" stroke-width="{}"/>"#, escape(vars.get("strokeWidth")));
+    classic
+        .replace(
+            r#"fill="white""#,
+            &format!(r#"fill="{}""#, escape(vars.get("mainBkg"))),
+        )
+        .replace(r#"cx="48""#, r#"cx="45.5""#)
+        .replace(r#"cx="9" cy="18""#, r#"cx="11" cy="18""#)
+        .replace("/>", &width)
+        .replace(
+            r#"orient="auto""#,
+            r#"orient="auto" markerUnits="userSpaceOnUse""#,
+        )
+}
+
 /// Render a laid-out ER diagram.
 pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
     let chart = &le.chart;
@@ -80,10 +69,12 @@ pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
     let bottom = oy + chart.height;
     let (vx, vy, vw, vh) = match &chart.title {
         Some(t) => {
-            let tw = crate::text::measure_width(t, TITLE_FONT_SIZE);
+            // The stylesheet has no `.erDiagramTitleText` rule.
+            let font = chart.theme_vars.font();
+            let tw = font.width(t);
             let left = ox.min(center_x - tw / 2.0 - VIEW_MARGIN);
             let right = (ox + chart.width).max(center_x + tw / 2.0 + VIEW_MARGIN);
-            let top = oy.min(TITLE_Y - TITLE_ASCENT - VIEW_MARGIN);
+            let top = oy.min(TITLE_Y - font.ascent_descent().0 - VIEW_MARGIN);
             (left, top, right - left, bottom - top)
         }
         None => (ox, oy, chart.width, chart.height),
@@ -117,13 +108,9 @@ pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
     if let Some(d) = &chart.acc_descr {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
-    let _ = write!(
-        s,
-        "<style>{}</style>",
-        stylesheet(chart.theme).replace("my-svg", ID)
-    );
+    let _ = write!(s, "<style>{}</style>", chart.theme_vars.stylesheet(STYLE));
     s.push_str("<g>");
-    s.push_str(&MARKERS.replace("SVGID", ID));
+    s.push_str(&markers(chart));
     s.push_str(r#"<g class="root"><g class="clusters"/><g class="edgePaths">"#);
     for e in &chart.edges {
         edge_path(&mut s, le, e);
@@ -133,7 +120,7 @@ pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
         edge_label(&mut s, le, e);
     }
     s.push_str(r#"</g><g class="nodes">"#);
-    let pal = chart.theme.palette();
+    let pal = chart.theme_vars.palette();
     for n in &chart.nodes {
         match le.boxes.get(&n.id) {
             Some(b) => entity(&mut s, le, n, b, &pal),
@@ -141,39 +128,7 @@ pub fn to_svg(le: &LaidOutEr, background: &Background) -> String {
         }
     }
     s.push_str("</g></g></g>");
-    // The drop shadows are white on the dark theme.
-    let flood = if chart.theme == Theme::Dark {
-        "#FFFFFF"
-    } else {
-        "#000000"
-    };
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r#"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"#,
-            r#"</filter></defs>"#,
-            r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r#"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"#,
-            r#"</filter></defs>"#,
-        ),
-        id = ID,
-        flood = flood,
-    );
-    if let Some((stop0, stop1)) = pal.gradient_stops {
-        let _ = write!(
-            s,
-            concat!(
-                r#"<linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
-                r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
-                r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
-                r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
-            ),
-            id = ID,
-            s0 = stop0,
-            s1 = stop1,
-        );
-    }
+    super::push_theme_defs(&mut s, &chart.theme_vars);
     if let Some(t) = &chart.title {
         let _ = write!(
             s,
@@ -198,17 +153,25 @@ fn edge_path(s: &mut String, le: &LaidOutEr, e: &PlacedEdge) {
     if let Some(m) = er.marker_end {
         let _ = write!(markers, r#" marker-end="url(#{ID}_er-{m}End)""#);
     }
+    let look = le.chart.look;
+    let dashes = if look == Look::Neo {
+        neo::dash_style(&d, er.dashed, (0.0, 0.0))
+    } else {
+        String::new()
+    };
     let _ = write!(
         s,
         concat!(
             r#"<path d="{d}" id="{id}-{eid}" class=" edge-thickness-normal edge-pattern-{pattern} relationshipLine" "#,
-            r#"style="undefined;;;undefined" data-edge="true" data-et="edge" data-id="{eid}" "#,
-            r#"data-look="classic"{markers}/>"#,
+            r#"style="{dashes}undefined;;;undefined" data-edge="true" data-et="edge" data-id="{eid}" "#,
+            r#"data-look="{look}"{markers}/>"#,
         ),
         d = d,
         id = ID,
         eid = eid,
         pattern = pattern,
+        dashes = dashes,
+        look = neo::flat_name(look),
         markers = markers,
     );
 }
@@ -233,11 +196,11 @@ fn edge_label(s: &mut String, le: &LaidOutEr, e: &PlacedEdge) {
     };
     let route = &le.routes[e.index];
     let (lx, ly) = label_point(e, route);
-    let (tx, ty) = label_shift(l);
+    let (tx, ty) = label_shift(l, le.chart.theme_vars.font().family);
     let (bx, by) = if l.width == 0.0 {
         (-2.0, -2.0)
     } else {
-        (l.left - 2.0, -1.0)
+        (l.left - 2.0, le.chart.theme_vars.font().box_top() - 2.0)
     };
     let _ = write!(
         s,
@@ -265,6 +228,8 @@ fn entity(s: &mut String, le: &LaidOutEr, n: &PlacedNode, b: &EntityBox, pal: &P
     let classes = escape(&e.css_classes);
     let dom_id = format!("{ID}-{}", escape(&e.id));
     let text_style = text_style(&b.label_style);
+    let look = neo::flat_name(le.chart.look);
+    let color = le.chart.theme_vars.color_id(b.entity);
     match &b.shape {
         EntityShape::Plain {
             label,
@@ -274,13 +239,15 @@ fn entity(s: &mut String, le: &LaidOutEr, n: &PlacedNode, b: &EntityBox, pal: &P
             let _ = write!(
                 s,
                 concat!(
-                    r#"<g class="node {classes} " id="{dom_id}" data-look="classic" transform="translate({cx}, {cy})">"#,
+                    r#"<g class="node {classes} " id="{dom_id}" data-look="{look}"{color} transform="translate({cx}, {cy})">"#,
                     r#"<rect class="basic label-container" style="{ns}" x="{x}" y="{y}" width="{w}" height="{h}"/>"#,
                     r#"<g class="label" style="{ls}" transform="translate(0, {ly})"><rect/><g>"#,
                     r#"<rect class="background" style="stroke: none"/>"#,
                 ),
                 classes = classes,
                 dom_id = dom_id,
+                look = look,
+                color = color,
                 cx = round(n.cx),
                 cy = round(n.cy),
                 ns = escape(&b.node_style),
@@ -301,7 +268,7 @@ fn entity(s: &mut String, le: &LaidOutEr, n: &PlacedNode, b: &EntityBox, pal: &P
         EntityShape::Table(t) => {
             let _ = write!(
                 s,
-                r#"<g class="node {classes} " id="{dom_id}" data-look="classic" transform="translate({}, {})">"#,
+                r#"<g class="node {classes} " id="{dom_id}" data-look="{look}"{color} transform="translate({}, {})">"#,
                 round(n.cx),
                 round(n.cy),
             );
@@ -341,6 +308,12 @@ fn table(s: &mut String, le: &LaidOutEr, t: &Table, b: &EntityBox, pal: &Palette
         .filter(|d| d.contains("stroke"))
         .collect::<Vec<_>>()
         .join("; ");
+    // But the `redux` themes give every path all of them.
+    let strokes = if le.chart.theme_vars.theme().is_redux() {
+        b.node_style.clone()
+    } else {
+        strokes
+    };
     let path_style = if b.node_style.is_empty() {
         String::new()
     } else {
@@ -365,7 +338,8 @@ fn table(s: &mut String, le: &LaidOutEr, t: &Table, b: &EntityBox, pal: &Palette
         "0 0",
     );
     s.push_str("</g>");
-    let (odd, even) = row_fills(le.chart.theme);
+    let vars = &le.chart.theme_vars;
+    let (odd, even) = (vars.get("rowOdd"), vars.get("rowEven"));
     for (i, (ry, rh, _)) in t.rows.iter().enumerate() {
         let is_even = (i + 1) % 2 == 0 && *ry != 0.0;
         let fill = if is_even { even } else { odd };

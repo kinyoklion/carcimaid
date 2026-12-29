@@ -491,9 +491,6 @@ pub fn parse(original: &str, source: &str) -> Result<Treemap> {
 
     let entries = super::config::entries(original);
     let get = |k: &str| super::config::get(&entries, k);
-    if let Some(th) = get("theme").and_then(super::theme_from_str) {
-        d.theme = th;
-    }
     let num = |k: &str| get(k).and_then(|v| v.trim().parse::<f64>().ok());
     let c: &mut TreemapConfig = &mut d.config;
     if let Some(v) = num("treemap.padding") {

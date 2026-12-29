@@ -7,11 +7,14 @@
 
 use std::fmt::Write;
 
-use super::pie::{open_svg, push_styles, SvgHead};
+use super::pie::{open_svg, SvgHead};
 use super::radar::shown;
 use crate::layout::packet::LaidOutPacket;
 use crate::layout::xychart::js_num;
 use crate::Background;
+
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/packet.css");
 
 /// Render a laid-out packet diagram.
 pub fn to_svg(p: &LaidOutPacket, background: &Background) -> String {
@@ -30,7 +33,7 @@ pub fn to_svg(p: &LaidOutPacket, background: &Background) -> String {
         },
         background,
     );
-    push_styles(&mut s, p.theme, &p.css);
+    let _ = write!(s, "<style>{}</style><g/>", p.theme_vars.stylesheet(STYLE));
 
     // `text` with its content, or self-closed when it has none.
     let text = |s: &mut String, attrs: String, content: &str| {

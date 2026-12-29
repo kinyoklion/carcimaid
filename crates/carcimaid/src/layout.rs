@@ -102,9 +102,6 @@ pub struct LaidOutFlowchart {
     /// Visual look (propagated from [`crate::ir::Flowchart::look`]); selects the
     /// rough.js roughness the renderer uses for node shapes.
     pub look: crate::ir::Look,
-    /// Colour theme (propagated from [`crate::ir::Flowchart::theme`]); selects
-    /// the palette the renderer paints default colours from.
-    pub theme: crate::ir::Theme,
     /// The theme's variables with the diagram's `themeVariables` applied.
     pub theme_vars: ThemeVariables,
     pub title: Option<String>,
@@ -166,6 +163,9 @@ pub struct PlacedNode {
     /// The font the label is drawn in.
     pub font: Font,
     pub shape: NodeShape,
+    /// Whether it is drawn in the `neo` look, which pads most shapes its own
+    /// way.
+    pub neo: bool,
     /// Center of the node box.
     pub cx: f64,
     pub cy: f64,
@@ -312,13 +312,24 @@ pub fn layout(diagram: &Diagram) -> Result<LaidOut> {
 /// Node box size from the label's measured text width plus shape-dependent
 /// padding, derived empirically from mermaid's output (plain rect +60, rounded
 /// +30). Other shapes are approximated pending dedicated shape sizing.
-fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) -> (f64, f64) {
+fn node_size(
+    label: &er::Label,
+    shape: NodeShape,
+    dir: Direction,
+    font: Font,
+    look: Look,
+) -> (f64, f64) {
     // The widest line drives node width and the line count drives its height
     // (19px for one line of the default font, and 1.1em = 17.6px for each more).
     let text_w = label.width;
     // The label's height comes from `getBBox`, in single precision. Too small to
     // see, but a hachure's scan lines round it either way.
     let text_h = f64::from(label.height_or(font.block_height(1)) as f32);
+    if look == Look::Neo {
+        if let Some(size) = neo_node_size(text_w, text_h, shape) {
+            return size;
+        }
+    }
     // Single-line box heights 49 (bbox.height + 2 * padding) and 34 for polygon
     // shapes (bbox.height + padding), with the default font.
     let node_h = text_h + 30.0;
@@ -478,13 +489,19 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) ->
         // Curly braces (mermaid `curlyBrace*`): stroke-only brace(s) around a
         // body of bbox + pad(15); the brace arcs add ~2·radius (10) of extent
         // for a single brace, ~2.5·radius (12.5) for both. Height = body + 2·r.
-        NodeShape::BraceLeft | NodeShape::BraceRight => (text_w + 25.0, text_h + 25.0),
-        NodeShape::Braces => (text_w + 27.5, text_h + 25.0),
+        NodeShape::BraceLeft | NodeShape::BraceRight => {
+            let r = brace_radius(poly_h);
+            (text_w + 15.0 + 2.0 * r, poly_h + 2.0 * r)
+        }
+        NodeShape::Braces => {
+            let r = brace_radius(poly_h);
+            (text_w + 15.0 + 2.5 * r, poly_h + 2.0 * r)
+        }
         // Stadium (mermaid `stadium`): a pill. h = bbox.h + pad(15) = 34;
         // w = bbox + h/4 + pad(15). The semicircular caps stay within w.
         NodeShape::Stadium => {
             let h = poly_h;
-            (text_w + h / 4.0 + 15.0, h)
+            (text_w + h / 4.0 + 15.0 - 2.0 * stadium_inset(h), h)
         }
         // Cylinder (`[(db)]`): a 3D database shape. mermaid sizes it
         // w = text + padding(15); ry = (w/2)/(2.5 + w/50); the drawn height is
@@ -497,6 +514,101 @@ fn node_size(label: &er::Label, shape: NodeShape, dir: Direction, font: Font) ->
         }
     }
 }
+
+/// How far a stadium `h` tall falls short of its width at each end: mermaid
+/// draws the caps through 50 points, none of them at the very end.
+pub(crate) fn stadium_inset(h: f64) -> f64 {
+    h / 2.0 * (1.0 - (std::f64::consts::PI / 98.0).cos())
+}
+
+/// A curly brace's corner radius, for a body `h` tall.
+pub(crate) fn brace_radius(h: f64) -> f64 {
+    (h * 0.1).max(5.0)
+}
+
+/// [`node_size`] in the `neo` look, of a label `tw` wide and `th` high. `None`
+/// for the shapes that measure as in the classic look.
+fn neo_node_size(tw: f64, th: f64, shape: NodeShape) -> Option<(f64, f64)> {
+    Some(match shape {
+        NodeShape::Rectangle | NodeShape::Delay | NodeShape::NotchedPentagon => {
+            (tw + 32.0, th + 24.0)
+        }
+        NodeShape::Stadium => {
+            let h = th + 24.0;
+            (tw + h / 4.0 + 40.0 - 2.0 * stadium_inset(h), h)
+        }
+        NodeShape::Odd => {
+            let h = th + 24.0;
+            (tw + 42.0 + h / 4.0, h)
+        }
+        NodeShape::Hexagon => {
+            let h = th + 70.0;
+            (tw + 2.0 * h / NEO_HEXAGON_SLOPE + 32.0, h)
+        }
+        NodeShape::NotchedRect => (tw + 56.0, th + 48.0),
+        NodeShape::Circle => (tw + 64.0, tw + 64.0),
+        NodeShape::DoubleCircle => (tw + 32.0, tw + 32.0),
+        NodeShape::Subroutine => (tw + 44.0, th + 12.0),
+        NodeShape::Triangle | NodeShape::FlippedTriangle => {
+            let h = tw + 30.0 + th;
+            (h, h)
+        }
+        NodeShape::StackedRect => (tw + 52.0, th + 44.0),
+        NodeShape::WindowPane => (tw + 42.0, th + 34.0),
+        NodeShape::LinedProcess => (tw + 40.0, th + 24.0),
+        NodeShape::DividedRect => (tw + 16.0, 1.2 * (th + 16.0)),
+        NodeShape::Cylinder => {
+            let w = tw + 24.0;
+            (w, th + 24.0 + 3.0 * cylinder_ry(w))
+        }
+        NodeShape::LinedCylinder => {
+            let w = tw + 32.0;
+            (w, th + 48.0 + 3.0 * cylinder_ry(w))
+        }
+        NodeShape::HorizontalCylinder => {
+            let h = th + 12.0;
+            (tw + 12.0 + 3.0 * cylinder_ry(h), h)
+        }
+        NodeShape::BraceLeft => {
+            let h = th + 12.0;
+            let r = brace_radius(h);
+            (tw + 18.0 + 2.0 * r, h + 2.0 * r)
+        }
+        NodeShape::BraceRight | NodeShape::Braces => {
+            let h = th + 24.0;
+            let r = brace_radius(h);
+            let arcs = if shape == NodeShape::Braces { 2.5 } else { 2.0 };
+            (tw + 36.0 + arcs * r, h + 2.0 * r)
+        }
+        NodeShape::Parallelogram | NodeShape::LeanLeft | NodeShape::Trapezoid => {
+            let h = th + 15.0;
+            (tw + 30.0 + h, h)
+        }
+        NodeShape::InvTrapezoid => {
+            let h = th + 30.0;
+            (tw + 60.0 + h, h)
+        }
+        NodeShape::SlopedRect => (tw + 32.0, 1.5 * (th + 24.0)),
+        NodeShape::CurvedTrapezoid => ((tw + 32.0) * 1.25, th + 24.0),
+        NodeShape::TaggedRect => {
+            let h = th + 24.0;
+            (tw + 32.0 + 0.2 * h, h)
+        }
+        NodeShape::BowTieRect => {
+            let h = th + 12.0;
+            (tw + 32.0 + cylinder_ry(h), h)
+        }
+        NodeShape::WaveRect => (tw + 32.0, 1.5 * (th + 20.0)),
+        // The waves of the documents are twice as high.
+        NodeShape::Document => (tw + 32.0, 1.5 * (th + 24.0)),
+        NodeShape::LinedDocument => (1.1 * (tw + 32.0), 1.5 * (th + 24.0)),
+        NodeShape::Documents => (tw + 52.0, 1.375 * (th + 36.0) + 20.0),
+        _ => return None,
+    })
+}
+
+/// How many times as tall a `neo` hexagon is as its slanted sides are wide.
+pub(crate) const NEO_HEXAGON_SLOPE: f64 = 3.5;
 
 /// The elliptical cap radius `ry` of a cylinder of total width `w`, matching
 /// mermaid's `rx / (2.5 + w/50)` with `rx = w/2`.
@@ -933,7 +1045,7 @@ pub(crate) fn edge_label_size(label: &str, markdown: bool, font: Font) -> (f64, 
 
 /// The theme variables a flowchart is drawn with.
 fn theme_vars(chart: &Flowchart) -> ThemeVariables {
-    ThemeVariables::new(chart.theme, chart.theme_explicit, &chart.theme_variables)
+    ThemeVariables::new(&chart.theming)
 }
 
 /// Which of the three edges that stand in for a self-loop one is.
@@ -1206,7 +1318,7 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     };
     let palette = vars.palette();
     let sketched_cluster =
-        |c, w, h| crate::render::sketch::cluster_bounds(c, w, h, chart.look, &palette);
+        |c, w, h| crate::render::sketch::cluster_bounds(c, w, h, chart.theming.look, &palette);
     let mut laid = layout_flowchart_sized(
         chart,
         &laid_out_sizes,
@@ -1246,6 +1358,17 @@ fn layout_flowchart(chart: &Flowchart) -> LaidOutFlowchart {
     laid
 }
 
+/// A length of a drawn box as Chromium reports it: in single precision, and
+/// the shorter of two that are equally close.
+fn single(v: f64) -> f64 {
+    let near = v as f32;
+    let below = f32::from_bits(near.to_bits().wrapping_sub(1));
+    if v > 0.0 && f64::from(near) - v == v - f64::from(below) {
+        return f64::from(below);
+    }
+    f64::from(near)
+}
+
 /// Cut the edges that were re-pointed from a subgraph where they meet its box.
 fn cut_edges(laid: &mut LaidOutFlowchart, cuts: &[(Option<usize>, Option<usize>)]) {
     let palette = laid.theme_vars.palette();
@@ -1259,7 +1382,7 @@ fn cut_edges(laid: &mut LaidOutFlowchart, cuts: &[(Option<usize>, Option<usize>)
                 let b = crate::render::sketch::cluster_bounds(at, w, h, laid.look, &palette);
                 (w, h) = (b.2 - b.0, b.3 - b.1);
             }
-            (c.sg_index, (c.cx, c.cy, w, h))
+            (c.sg_index, (c.cx, c.cy, single(w), single(h)))
         })
         .collect();
     for e in &mut laid.edges {
@@ -1288,7 +1411,7 @@ fn node_sizes(chart: &Flowchart, font: Font) -> Vec<(f64, f64)> {
             Some(asset) => asset::AssetBox::new(asset, &n.label, n.markdown, font, &style).outer(),
             None => {
                 let label = crate::label::node(&n.label, n.markdown, font, &style);
-                node_size(&label, n.shape, chart.direction, font)
+                node_size(&label, n.shape, chart.direction, font, chart.theming.look)
             }
         }
     };
@@ -1298,7 +1421,7 @@ fn node_sizes(chart: &Flowchart, font: Font) -> Vec<(f64, f64)> {
 /// Each node's measurements in the hand-drawn look (`None` in the classic look),
 /// given their box sizes.
 fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> Option<Vec<Sketch>> {
-    if chart.look != Look::HandDrawn {
+    if chart.theming.look != Look::HandDrawn {
         return None;
     }
     let vars = theme_vars(chart);
@@ -1308,7 +1431,7 @@ fn sketch_nodes(chart: &Flowchart, sizes: &[(f64, f64)], font: Font) -> Option<V
             font,
             ..placed_node(chart, i, 0.0, 0.0, w, h, None)
         };
-        crate::render::sketch::measure(&node, chart.look, &palette)
+        crate::render::sketch::measure(&node, chart.theming.look, &palette)
     };
     Some(sizes.iter().enumerate().map(measure).collect())
 }
@@ -1421,7 +1544,7 @@ impl SizedLayout<'_> {
         let (sx, sy) = (self.extracted_shift)(s);
         let Some(sketch) = self.sketched_cluster else {
             let (w, h) = (self.extracted_size)(s, c.own_w, c.own_h);
-            return (w, h, sx, sy);
+            return (single(w), single(h), sx, sy);
         };
         // mermaid puts the scope's (8, 8), its graph margin, at the corner of
         // the collapsed node, whatever part of the sketch lies beyond it.
@@ -1466,8 +1589,7 @@ pub(crate) fn layout_flowchart_sized(
             nodes: Vec::new(),
             edges: Vec::new(),
             clusters: Vec::new(),
-            look: chart.look,
-            theme: chart.theme,
+            look: chart.theming.look,
             theme_vars: theme_vars(chart),
             title: chart.title.clone(),
             acc_title: chart.acc_title.clone(),
@@ -1478,6 +1600,8 @@ pub(crate) fn layout_flowchart_sized(
         };
     }
 
+    let sizes: Vec<_> = sizes.iter().map(|s| (single(s.0), single(s.1))).collect();
+    let sizes = &sizes[..];
     let ext = match opts.extracted {
         Some(e) => e.to_vec(),
         None => compute_extracted(chart),
@@ -1598,8 +1722,7 @@ pub(crate) fn layout_flowchart_sized(
         nodes,
         edges,
         clusters,
-        look: chart.look,
-        theme: chart.theme,
+        look: chart.theming.look,
         theme_vars: theme_vars(chart),
         title: chart.title.clone(),
         acc_title: chart.acc_title.clone(),
@@ -1632,6 +1755,7 @@ fn placed_node(
         markdown: n.markdown,
         font: Font::default(),
         shape: n.shape,
+        neo: chart.theming.look == Look::Neo,
         cx,
         cy,
         width: w,
@@ -1710,7 +1834,7 @@ fn placed_edge(
     let label_style = crate::style::resolve(&chart.class_defs, &e.classes, &decls, false).label;
     // Classes given to the edge's id style its label, and come before the
     // linkStyle on its path. But a hand-drawn path does not get them.
-    if chart.look == Look::Classic {
+    if chart.theming.look != Look::HandDrawn {
         let defs = e.classes.iter().filter_map(|c| chart.class_defs.get(c));
         let class_decls: Vec<String> = defs.flatten().cloned().collect();
         decls.splice(0..0, class_decls);
@@ -1720,8 +1844,8 @@ fn placed_edge(
     // before it.
     let stroke = decls
         .iter()
-        .map(|d| match chart.look {
-            Look::Classic => d.trim_start(),
+        .map(|d| match chart.theming.look {
+            Look::Classic | Look::Neo => d.trim_start(),
             Look::HandDrawn => d,
         })
         .filter_map(|d| d.strip_prefix("stroke:"))

@@ -74,6 +74,16 @@ pub(crate) fn adjust(color: &str, dh: f64, ds: f64, dl: f64) -> String {
     .write()
 }
 
+/// khroma's `adjust(color, {r, g, b})`.
+pub(crate) fn adjust_rgb(color: &str, by: [f64; 3]) -> String {
+    let Some(c) = Color::parse(color) else {
+        return color.to_string();
+    };
+    let (c, a) = c.rgb();
+    let c = std::array::from_fn(|i| (c[i] + by[i]).clamp(0.0, 255.0));
+    Color::Rgb(c, a).write()
+}
+
 /// khroma's `lighten` (`darken` with a negative `amount`). A colour it leaves
 /// as it was, already white or black, keeps its spelling.
 pub(crate) fn lighten(color: &str, amount: f64) -> String {

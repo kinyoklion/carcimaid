@@ -367,7 +367,7 @@ pub fn layout(d: &WardleyDiagram) -> LaidOutWardley {
         })
         .collect();
 
-    let vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
+    let vars = ThemeVariables::new(&d.theming);
     // Without a stylesheet the text is in the font of the element around the
     // `<svg>`, which only the configuration's own `fontFamily` sets.
     let font = Font::from_css(vars.get("rootFontFamily"), "11px");

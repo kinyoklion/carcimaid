@@ -66,109 +66,68 @@ pub enum Diagram {
 
 impl Diagram {
     /// Apply a fallback colour [`Theme`] chosen by the caller. This is a
-    /// *default*, not an override: callers are expected to invoke it only when
-    /// the source did not select a theme itself (see
-    /// [`crate::render_to_svg_with`]).
+    /// *default*, not an override: a theme the source selects itself stays.
     ///
-    /// Honoured for every diagram type carcimaid renders.
+    /// Honoured for every diagram type carcimaid renders except ZenUML, which
+    /// draws in its own fixed colours.
     pub fn set_default_theme(&mut self, theme: Theme) {
-        match self {
-            Diagram::Class(c) => c.theme = theme,
-            Diagram::State(d) => d.theme = theme,
-            Diagram::Git(g) => g.theme = theme,
-            Diagram::Er(e) => e.theme = theme,
-            Diagram::XyChart(x) => x.theme = theme,
-            Diagram::Block(b) => b.theme = theme,
-            Diagram::Requirement(r) => r.theme = theme,
-            Diagram::Treemap(t) => t.theme = theme,
-            Diagram::Mindmap(m) => m.theme = theme,
-            Diagram::Architecture(a) => a.theme = theme,
-            Diagram::Timeline(t) => t.theme = theme,
-            // A theme the configuration names wins over the caller's default.
-            Diagram::Flowchart(f) => {
-                if !f.theme_explicit {
-                    f.theme = theme;
-                }
-            }
-            Diagram::Sequence(s) => {
-                if !s.theme_explicit {
-                    s.theme = theme;
-                }
-            }
-            Diagram::Gantt(g) => {
-                if !g.theme_explicit {
-                    g.theme = theme;
-                }
-            }
-            Diagram::Quadrant(q) => {
-                if !q.theme_explicit {
-                    q.theme = theme;
-                }
-            }
-            Diagram::Radar(r) => {
-                if !r.theme_explicit {
-                    r.theme = theme;
-                }
-            }
-            Diagram::Pie(p) => {
-                if !p.theme_explicit {
-                    p.theme = theme;
-                }
-            }
-            Diagram::Kanban(k) => {
-                if !k.theme_explicit {
-                    k.theme = theme;
-                }
-            }
-            Diagram::Sankey(d) => {
-                if !d.theme_explicit {
-                    d.theme = theme;
-                }
-            }
-            Diagram::Journey(j) => {
-                if !j.theme_explicit {
-                    j.theme = theme;
-                }
-            }
-            Diagram::C4(c) => {
-                if !c.theme_explicit {
-                    c.theme = theme;
-                }
-            }
-            Diagram::Packet(p) => {
-                if !p.theme_explicit {
-                    p.theme = theme;
-                }
-            }
-            Diagram::Venn(v) => {
-                if !v.theme_explicit {
-                    v.theme = theme;
-                }
-            }
-            Diagram::Ishikawa(d) => {
-                if !d.theme_explicit {
-                    d.theme = theme;
-                }
-            }
-            Diagram::TreeView(d) => {
-                if !d.theme_explicit {
-                    d.theme = theme;
-                }
-            }
-            Diagram::Wardley(d) => {
-                if !d.theme_explicit {
-                    d.theme = theme;
-                }
-            }
-            Diagram::EventModel(d) => {
-                if !d.theme_explicit {
-                    d.theme = theme;
-                }
-            }
-            // ZenUML draws in its own fixed colours, whatever the theme.
-            Diagram::Zenuml(_) => {}
+        if let Some(t) = self.theming_mut().filter(|t| !t.explicit) {
+            t.theme = theme;
         }
     }
+
+    /// What the configuration says about the diagram's appearance.
+    pub(crate) fn theming_mut(&mut self) -> Option<&mut Theming> {
+        Some(match self {
+            Diagram::Flowchart(d) => &mut d.theming,
+            Diagram::Sequence(d) => &mut d.theming,
+            Diagram::Class(d) => &mut d.theming,
+            Diagram::State(d) => &mut d.theming,
+            Diagram::Git(d) => &mut d.theming,
+            Diagram::Er(d) => &mut d.theming,
+            Diagram::XyChart(d) => &mut d.theming,
+            Diagram::Gantt(d) => &mut d.theming,
+            Diagram::Block(d) => &mut d.theming,
+            Diagram::Requirement(d) => &mut d.theming,
+            Diagram::Treemap(d) => &mut d.theming,
+            Diagram::Mindmap(d) => &mut d.theming,
+            Diagram::Architecture(d) => &mut d.theming,
+            Diagram::Timeline(d) => &mut d.theming,
+            Diagram::Quadrant(d) => &mut d.theming,
+            Diagram::Radar(d) => &mut d.theming,
+            Diagram::Pie(d) => &mut d.theming,
+            Diagram::Kanban(d) => &mut d.theming,
+            Diagram::Sankey(d) => &mut d.theming,
+            Diagram::Journey(d) => &mut d.theming,
+            Diagram::C4(d) => &mut d.theming,
+            Diagram::Packet(d) => &mut d.theming,
+            Diagram::Venn(d) => &mut d.theming,
+            Diagram::Ishikawa(d) => &mut d.theming,
+            Diagram::TreeView(d) => &mut d.theming,
+            Diagram::Wardley(d) => &mut d.theming,
+            Diagram::EventModel(d) => &mut d.theming,
+            Diagram::Zenuml(_) => return None,
+        })
+    }
+}
+
+/// How the configuration wants a diagram to look: its theme, with changes, and
+/// the style it is drawn in. [`crate::theme::ThemeVariables`] turns this into
+/// colours.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Theming {
+    /// `config.theme`.
+    pub theme: Theme,
+    /// Whether the diagram's own configuration names the theme (mermaid only
+    /// computes derived colours from [`Self::variables`] when it does).
+    pub explicit: bool,
+    /// `config.themeVariables`, in source order, with those of an object
+    /// named `radar.axisColor`, ….
+    pub variables: Vec<(String, String)>,
+    /// `config.look`.
+    pub look: Look,
+    /// `config.themeCSS`.
+    pub css: Option<String>,
 }
 
 /// Flow direction, mirroring mermaid's `TD`/`TB`/`BT`/`LR`/`RL`.
@@ -195,13 +154,25 @@ pub enum Look {
     Classic,
     /// The hand-drawn look — rough.js roughness `0.7`.
     HandDrawn,
+    /// The `neo` look — clean lines with drop shadows and, depending on the
+    /// theme, gradient borders.
+    Neo,
 }
 
 impl Look {
+    /// mermaid's name for this look.
+    pub fn name(self) -> &'static str {
+        match self {
+            Look::Classic => "classic",
+            Look::HandDrawn => "handDrawn",
+            Look::Neo => "neo",
+        }
+    }
+
     /// The rough.js `roughness` option for this look.
     pub fn roughness(self) -> f64 {
         match self {
-            Look::Classic => 0.0,
+            Look::Classic | Look::Neo => 0.0,
             Look::HandDrawn => 0.7,
         }
     }
@@ -280,33 +251,104 @@ pub enum Theme {
     Dark,
     /// `theme: neutral` — greyscale.
     Neutral,
+    /// `theme: neo`.
+    Neo,
+    /// `theme: neo-dark`.
+    NeoDark,
+    /// `theme: redux`.
+    Redux,
+    /// `theme: redux-dark`.
+    ReduxDark,
+    /// `theme: redux-color`.
+    ReduxColor,
+    /// `theme: redux-dark-color`.
+    ReduxDarkColor,
 }
 
-/// The concrete colours a theme paints. The renderer pulls every default node,
-/// cluster, edge, marker and text colour from here so a diagram's `config.theme`
-/// selects mermaid's matching palette. Inline `classDef`/`style` colours still
-/// win (they are emitted as inline `style` attributes, which override these
-/// theme defaults) — only the *defaults* change per theme.
-///
-/// Values are the exact strings mermaid emits, probed from the mermaid CLI per
-/// theme (`node fill/stroke`, `cluster fill/stroke`, `lineColor`, node text
-/// colour and edge-label background). `line_color` is the form used in shape
-/// presentation attributes (e.g. `#333333`); `line_color_css` is the (possibly
-/// abbreviated) form mermaid writes into the `<style>` block (e.g. `#333`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl Theme {
+    /// Every theme.
+    pub const ALL: [Theme; 11] = [
+        Theme::Default,
+        Theme::Base,
+        Theme::Forest,
+        Theme::Dark,
+        Theme::Neutral,
+        Theme::Neo,
+        Theme::NeoDark,
+        Theme::Redux,
+        Theme::ReduxDark,
+        Theme::ReduxColor,
+        Theme::ReduxDarkColor,
+    ];
+
+    /// The name mermaid's configuration has for this theme.
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Default => "default",
+            Theme::Base => "base",
+            Theme::Forest => "forest",
+            Theme::Dark => "dark",
+            Theme::Neutral => "neutral",
+            Theme::Neo => "neo",
+            Theme::NeoDark => "neo-dark",
+            Theme::Redux => "redux",
+            Theme::ReduxDark => "redux-dark",
+            Theme::ReduxColor => "redux-color",
+            Theme::ReduxDarkColor => "redux-dark-color",
+        }
+    }
+
+    /// The theme of that name.
+    pub fn from_name(name: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.name() == name)
+    }
+
+    /// Whether the theme is for a dark background.
+    pub fn is_dark(self) -> bool {
+        self.name().contains("dark")
+    }
+
+    /// Whether this is one of the `redux` themes, which some diagrams are
+    /// drawn differently in.
+    pub(crate) fn is_redux(self) -> bool {
+        self.name().starts_with("redux")
+    }
+
+    /// Whether this is one of the `neo` themes (which need not go with the
+    /// `neo` look).
+    pub(crate) fn is_neo(self) -> bool {
+        matches!(self, Theme::Neo | Theme::NeoDark)
+    }
+
+    /// Whether the theme colours boxes in turn (`redux-color` and
+    /// `redux-dark-color`).
+    pub(crate) fn is_colorful(self) -> bool {
+        self.name().ends_with("-color")
+    }
+}
+
+/// The colours a flowchart-like diagram is painted with (see
+/// [`crate::theme::ThemeVariables`]). Inline `classDef`/`style` colours still
+/// win over them.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette<'a> {
+    pub look: Look,
+    /// The corner radius of rounded nodes.
+    pub radius: f64,
+    /// Whether start and end circles cast a shadow (mermaid `nodeShadow`).
+    pub node_shadow: bool,
     /// Node shape fill (mermaid `mainBkg`/`nodeBkg`).
     pub node_bkg: &'a str,
     /// Node shape border (mermaid `nodeBorder`).
     pub node_border: &'a str,
+    /// The dot of an end state (mermaid `stateBorder`, else `nodeBorder`).
+    pub state_border: &'a str,
     /// Cluster (subgraph) rect fill.
     pub cluster_bkg: &'a str,
     /// Cluster (subgraph) rect border.
     pub cluster_border: &'a str,
-    /// Line/marker/fork colour, in shape presentation-attribute form.
+    /// Line/marker/fork colour.
     pub line_color: &'a str,
-    /// Line/marker colour as mermaid writes it into the `<style>` block.
-    pub line_color_css: &'a str,
     /// Node/label text colour (and the root `fill`), for the `<style>` block.
     pub text_color: &'a str,
     /// Edge-label background colour, for the `<style>` block.
@@ -318,210 +360,13 @@ pub struct Palette<'a> {
     pub gradient_stops: Option<(&'a str, &'a str)>,
 }
 
-impl Theme {
-    /// The [`Palette`] for this theme (colours probed from the mermaid CLI).
-    pub fn palette(self) -> Palette<'static> {
-        match self {
-            // Default palette = the values carcimaid hardcoded before theme
-            // support, so default-theme output stays byte-identical.
-            Theme::Default => Palette {
-                node_bkg: "#ECECFF",
-                node_border: "#9370DB",
-                cluster_bkg: "#ffffde",
-                cluster_border: "#aaaa33",
-                line_color: "#333333",
-                line_color_css: "#333",
-                text_color: "#333",
-                edge_label_bg: "rgba(232,232,232,0.8)",
-                gradient_stops: None,
-            },
-            Theme::Base => Palette {
-                node_bkg: "#fff4dd",
-                node_border: "hsl(40.5882352941, 60%, 83.3333333333%)",
-                cluster_bkg: "hsl(220.5882352941, 100%, 98.3333333333%)",
-                cluster_border: "hsl(220.5882352941, 60%, 88.3333333333%)",
-                line_color: "#0b0b0b",
-                line_color_css: "#0b0b0b",
-                text_color: "#333",
-                edge_label_bg: "hsl(-79.4117647059, 100%, 93.3333333333%)",
-                gradient_stops: Some((
-                    "hsl(40.5882352941, 60%, 83.3333333333%)",
-                    "hsl(-79.4117647059, 60%, 83.3333333333%)",
-                )),
-            },
-            Theme::Forest => Palette {
-                node_bkg: "#cde498",
-                node_border: "#13540c",
-                cluster_bkg: "#cdffb2",
-                cluster_border: "#6eaa49",
-                line_color: "#000000",
-                line_color_css: "#000000",
-                text_color: "#000000",
-                edge_label_bg: "#e8e8e8",
-                gradient_stops: Some((
-                    "hsl(78.1578947368, 18.4615384615%, 64.5098039216%)",
-                    "hsl(98.961038961, 60%, 74.9019607843%)",
-                )),
-            },
-            Theme::Dark => Palette {
-                node_bkg: "#1f2020",
-                node_border: "#ccc",
-                cluster_bkg: "hsl(180, 1.5873015873%, 28.3529411765%)",
-                cluster_border: "rgba(255, 255, 255, 0.25)",
-                line_color: "lightgrey",
-                line_color_css: "lightgrey",
-                text_color: "#ccc",
-                edge_label_bg: "hsl(0, 0%, 34.4117647059%)",
-                gradient_stops: Some(("#cccccc", "hsl(180, 0%, 18.3529411765%)")),
-            },
-            Theme::Neutral => Palette {
-                node_bkg: "#eee",
-                node_border: "#999",
-                cluster_bkg: "hsl(0, 0%, 98.9215686275%)",
-                cluster_border: "#707070",
-                line_color: "#666",
-                line_color_css: "#666",
-                text_color: "#000000",
-                edge_label_bg: "white",
-                gradient_stops: Some(("hsl(0, 0%, 83.3333333333%)", "hsl(0, 0%, 88.9215686275%)")),
-            },
-        }
-    }
-
-    /// The [`SeqPalette`] for this theme (sequence-diagram colours probed from
-    /// the mermaid CLI). Distinct from [`Theme::palette`] because mermaid's
-    /// sequence renderer draws from a different set of theme variables.
-    pub fn seq_palette(self) -> SeqPalette {
-        match self {
-            // Default = the values the sequence `<style>` hardcoded before theme
-            // support, so default-theme output stays byte-identical.
-            Theme::Default => SeqPalette {
-                text_color: "#333",
-                actor_border: "#9370DB",
-                actor_bkg: "#ECECFF",
-                content_text: "black",
-                signal_color: "#333",
-                label_border: "#9370DB",
-                note_border: "#aaaa33",
-                note_bkg: "#fff5ad",
-                note_text: "black",
-                activation_bkg: "#f4f4f4",
-                activation_border: "#666",
-                seq_num_fill: "white",
-            },
-            Theme::Base => SeqPalette {
-                text_color: "#333",
-                actor_border: "hsl(40.5882352941, 60%, 83.3333333333%)",
-                actor_bkg: "#fff4dd",
-                content_text: "#333",
-                signal_color: "#333",
-                label_border: "hsl(40.5882352941, 60%, 83.3333333333%)",
-                note_border: "hsl(52.6829268293, 60%, 73.9215686275%)",
-                note_bkg: "#fff5ad",
-                note_text: "#333",
-                activation_bkg: "hsl(-79.4117647059, 100%, 93.3333333333%)",
-                activation_border: "hsl(-79.4117647059, 100%, 83.3333333333%)",
-                seq_num_fill: "#f4f4f4",
-            },
-            Theme::Forest => SeqPalette {
-                text_color: "#000000",
-                actor_border: "hsl(78.1578947368, 58.4615384615%, 54.5098039216%)",
-                actor_bkg: "#cde498",
-                content_text: "black",
-                signal_color: "#333",
-                label_border: "#326932",
-                note_border: "#6eaa49",
-                note_bkg: "#fff5ad",
-                note_text: "black",
-                activation_bkg: "#f4f4f4",
-                activation_border: "#666",
-                seq_num_fill: "white",
-            },
-            Theme::Dark => SeqPalette {
-                text_color: "#ccc",
-                actor_border: "#ccc",
-                actor_bkg: "#1f2020",
-                content_text: "lightgrey",
-                signal_color: "lightgrey",
-                label_border: "#ccc",
-                note_border: "hsl(180, 0%, 18.3529411765%)",
-                note_bkg: "hsl(180, 1.5873015873%, 28.3529411765%)",
-                note_text: "rgb(183.8476190475, 181.5523809523, 181.5523809523)",
-                activation_bkg: "hsl(180, 1.5873015873%, 28.3529411765%)",
-                activation_border: "#ccc",
-                seq_num_fill: "black",
-            },
-            Theme::Neutral => SeqPalette {
-                text_color: "#000000",
-                actor_border: "hsl(0, 0%, 83%)",
-                actor_bkg: "#eee",
-                content_text: "#333",
-                signal_color: "#333",
-                label_border: "hsl(0, 0%, 83%)",
-                note_border: "#999",
-                note_bkg: "#666",
-                note_text: "#fff",
-                activation_bkg: "#f4f4f4",
-                activation_border: "#666",
-                seq_num_fill: "white",
-            },
-        }
-    }
-}
-
-/// The concrete colours a theme paints into a **sequence** diagram's `<style>`
-/// block. mermaid's sequence renderer emits fixed presentation attributes on the
-/// shapes (e.g. `fill="#eaeaea"` on actor boxes) that its themed stylesheet then
-/// overrides — the values here are those stylesheet colours, probed per theme
-/// from the mermaid CLI. Because carcimaid mirrors those same presentation
-/// attributes (and the structural comparator ignores `<style>` text), changing
-/// this palette repaints the diagram visually without affecting compliance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SeqPalette {
-    /// Root text `fill` (`#my-svg{…;fill:…}`).
-    pub text_color: &'static str,
-    /// Actor box / lifeline stroke (`actorBorder`, `actorLineColor`).
-    pub actor_border: &'static str,
-    /// Actor box / label box / actor-glyph fill (`actorBkg`).
-    pub actor_bkg: &'static str,
-    /// Actor, label, loop and section text `fill`.
-    pub content_text: &'static str,
-    /// Message lines, arrowheads, crosshead, message text and sequence-number
-    /// text (`signalColor`/`signalTextColor`).
-    pub signal_color: &'static str,
-    /// Label-box border and loop-line stroke/fill (`labelBoxBorderColor`).
-    pub label_border: &'static str,
-    /// Note border (`noteBorderColor`).
-    pub note_border: &'static str,
-    /// Note fill (`noteBkgColor`).
-    pub note_bkg: &'static str,
-    /// Note text `fill` (`noteTextColor`).
-    pub note_text: &'static str,
-    /// Activation-bar fill (`activationBkgColor`).
-    pub activation_bkg: &'static str,
-    /// Activation-bar stroke (`activationBorderColor`).
-    pub activation_border: &'static str,
-    /// Sequence-number circle fill (`sequenceNumberColor`).
-    pub seq_num_fill: &'static str,
-}
-
 /// A flowchart: a directed graph of [`Node`]s connected by [`Edge`]s, with
 /// optional [`Subgraph`] groupings.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Flowchart {
     pub direction: Direction,
-    /// Visual look (`look:` frontmatter). Selects rough.js roughness; defaults
-    /// to [`Look::Classic`]. Parsed from the top-level `config.look` key.
-    pub look: Look,
-    /// Colour theme (`config.theme` frontmatter). Selects the [`Palette`];
-    /// defaults to [`Theme::Default`].
-    pub theme: Theme,
-    /// Whether the diagram's own configuration names the theme (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, in source order. See
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
     pub subgraphs: Vec<Subgraph>,
@@ -882,16 +727,8 @@ pub struct SequenceDiagram {
     /// participants).
     pub boxes: Vec<SeqBox>,
     pub config: SequenceConfig,
-    /// Colour theme (`config.theme` frontmatter, or the caller's default via
-    /// [`crate::render_to_svg_with`]). Selects the [`SeqPalette`]; defaults to
-    /// [`Theme::Default`].
-    pub theme: Theme,
-    /// Whether the diagram's own configuration names the theme (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, in source order. See
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
 }
 
 /// The `config.sequence` options carcimaid honours. An init directive can also
@@ -1213,10 +1050,8 @@ impl SeqArrow {
 pub struct ClassDiagram {
     /// `direction TB|BT|LR|RL` (default top-to-bottom).
     pub direction: Direction,
-    /// The rough.js look (`look: handDrawn`).
-    pub look: Look,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (frontmatter `title:`).
     pub title: Option<String>,
     /// `accTitle`.
@@ -1404,10 +1239,8 @@ pub struct ClassInterface {
 pub struct StateDiagram {
     /// The root document's direction (`direction LR`, default top-to-bottom).
     pub direction: Direction,
-    /// The rough.js look (`look: handDrawn`).
-    pub look: Look,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (frontmatter `title:`).
     pub title: Option<String>,
     /// `accTitle`.
@@ -1512,8 +1345,8 @@ pub struct StateEdge {
 pub struct GitDiagram {
     /// `gitGraph LR:` / `TB:` / `BT:` (default left-to-right).
     pub direction: GitDirection,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (frontmatter `title:` or a `title` statement).
     pub title: Option<String>,
     /// `accTitle`.
@@ -1614,8 +1447,8 @@ impl Default for GitConfig {
 pub struct ErDiagram {
     /// `direction TB|BT|LR|RL` (default top to bottom).
     pub direction: Direction,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (frontmatter `title:`).
     pub title: Option<String>,
     /// `accTitle`.
@@ -1723,8 +1556,8 @@ pub struct ErClass {
 /// An xychart, as mermaid's `xychartDb` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct XyChart {
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// The chart title (`title` statement, else the frontmatter `title:`).
     pub title: String,
     /// `accTitle`.
@@ -1733,8 +1566,6 @@ pub struct XyChart {
     pub acc_descr: Option<String>,
     /// `config.xyChart`, with the `xychart horizontal` header applied.
     pub config: XyChartConfig,
-    /// `themeVariables.xyChart` overrides, by key (`titleColor`, …).
-    pub theme_overrides: Vec<(String, String)>,
     pub x_axis: XyAxisData,
     pub y_axis: XyAxisData,
     /// Plots in source order (their index picks the palette colour).
@@ -1867,14 +1698,8 @@ pub struct XyPlot {
 /// chart is drawn, and so does carcimaid's layout.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gantt {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the diagram's own configuration names the theme (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, in source order. See
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
     /// The chart title (`title` statement, else the frontmatter `title:`).
     pub title: String,
     /// `accTitle`.
@@ -2001,8 +1826,8 @@ pub struct BlockDiagram {
     pub edges: Vec<BlockEdge>,
     /// `classDef`s, in the order they were first defined.
     pub class_defs: Vec<BlockClassDef>,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
 }
 
 /// One block of a [`BlockDiagram`].
@@ -2123,8 +1948,8 @@ pub struct BlockClassDef {
 pub struct RequirementDiagram {
     /// `direction TB|BT|LR|RL` (default top to bottom).
     pub direction: Direction,
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (frontmatter `title:`).
     pub title: Option<String>,
     /// `accTitle`.
@@ -2184,8 +2009,8 @@ pub struct RequirementRelation {
 /// A treemap, as mermaid's `TreeMapDB` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Treemap {
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// Visible title (`title …`, or the frontmatter `title:`).
     pub title: Option<String>,
     /// `accTitle`.
@@ -2253,8 +2078,8 @@ impl Default for TreemapConfig {
 /// A mindmap, as mermaid's `MindmapDB` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mindmap {
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// The nodes in the order they were written (depth first, the root
     /// first). Each node's `id` is its index here.
     pub nodes: Vec<MindmapNode>,
@@ -2328,8 +2153,8 @@ impl Default for MindmapConfig {
 /// parsed and validated.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Architecture {
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     /// Groups, in the order JavaScript enumerates the DB's `groups` object
@@ -2437,8 +2262,8 @@ impl Default for ArchitectureConfig {
 /// A timeline, as mermaid's `timelineDb` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Timeline {
-    /// Colour theme.
-    pub theme: Theme,
+    /// Theme and look.
+    pub theming: Theming,
     /// `look: neo`, which moves the title and marks the nodes.
     pub neo: bool,
     /// `timeline TD`: the vertical renderer.
@@ -2478,11 +2303,6 @@ pub struct TimelineConfig {
     pub disable_multicolor: bool,
     /// The top-level `fontSize`, which only enters the node heights.
     pub font_size: f64,
-    /// `themeVariables.fontSize`: the size the stylesheet draws (and the
-    /// browser measures) text at.
-    pub css_font_size: f64,
-    /// `themeVariables.fontFamily`, when set.
-    pub font_family: Option<String>,
 }
 
 impl Default for TimelineConfig {
@@ -2493,8 +2313,6 @@ impl Default for TimelineConfig {
             use_max_width: false,
             disable_multicolor: false,
             font_size: 16.0,
-            css_font_size: 16.0,
-            font_family: None,
         }
     }
 }
@@ -2502,12 +2320,8 @@ impl Default for TimelineConfig {
 /// A quadrant chart, as mermaid's `quadrantDb` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct QuadrantChart {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself. mermaid only
-    /// recomputes the derived theme variables (the point colour) from
-    /// `themeVariables` overrides when it does.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The diagram title (a `title` statement or the frontmatter's).
     pub title: String,
     pub acc_title: Option<String>,
@@ -2524,8 +2338,6 @@ pub struct QuadrantChart {
     /// earlier one).
     pub classes: Vec<(String, QuadrantStyles)>,
     pub config: QuadrantConfig,
-    /// `themeVariables.quadrant*` overrides, by key (`quadrant1Fill`, …).
-    pub theme_overrides: Vec<(String, String)>,
 }
 
 /// A data point.
@@ -2608,10 +2420,8 @@ impl Default for QuadrantConfig {
 /// A radar chart, as mermaid's radar `db` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Radar {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The diagram title (a `title` statement or the frontmatter's).
     pub title: String,
     pub acc_title: Option<String>,
@@ -2631,9 +2441,6 @@ pub struct Radar {
     /// `graticule polygon` (the default is `circle`).
     pub polygon: bool,
     pub config: RadarConfig,
-    /// `themeVariables` overrides the radar stylesheet reads, by key
-    /// (`cScale0`, `titleColor`, `radar.axisColor`, …).
-    pub theme_overrides: Vec<(String, String)>,
 }
 
 /// A radar axis.
@@ -2692,10 +2499,8 @@ impl Default for RadarConfig {
 /// A pie chart (`pie`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PieChart {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The diagram title (a `title` statement or the frontmatter's).
     pub title: String,
     pub acc_title: Option<String>,
@@ -2711,9 +2516,6 @@ pub struct PieChart {
     /// `pie.useMaxWidth`. Off by default, as in the configuration carcimaid
     /// matches (mermaid's own default is on).
     pub use_max_width: bool,
-    /// `themeVariables` overrides the pie reads, by key (`pie1`,
-    /// `pieOuterStrokeWidth`, `cScale0`, …).
-    pub theme_overrides: Vec<(String, String)>,
 }
 
 /// A pie section.
@@ -2726,10 +2528,8 @@ pub struct PieSection {
 /// A packet diagram (`packet` / `packet-beta`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PacketDiagram {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The diagram title (a `title` statement or the frontmatter's).
     pub title: String,
     pub acc_title: Option<String>,
@@ -2752,9 +2552,6 @@ pub struct PacketDiagram {
     /// `packet.useMaxWidth`. Off by default, as in the configuration
     /// carcimaid matches (mermaid's own default is on).
     pub use_max_width: bool,
-    /// `themeVariables` overrides the packet reads, by key
-    /// (`packet.labelColor`, `primaryTextColor`, …).
-    pub theme_overrides: Vec<(String, String)>,
 }
 
 /// A ZenUML diagram: its source as ZenUML's ANTLR lexer splits it, and the
@@ -2885,15 +2682,8 @@ pub struct PacketBlock {
 /// A venn diagram (`venn-beta`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct VennDiagram {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, for
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
-    pub look: Look,
+    /// Theme and look.
+    pub theming: Theming,
     /// `handDrawnSeed`: the seed of the hand-drawn look's sketches.
     pub hand_drawn_seed: i32,
     /// The diagram title (a `title` statement or the frontmatter's).
@@ -2948,15 +2738,8 @@ pub struct VennStyle {
 /// An Ishikawa (fishbone, or cause-and-effect) diagram.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct IshikawaDiagram {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, for
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
-    pub look: Look,
+    /// Theme and look.
+    pub theming: Theming,
     /// `handDrawnSeed`: the seed of the hand-drawn look's sketches.
     pub hand_drawn_seed: i32,
     /// The top-level `fontSize` (default 16), which spaces the lines of a
@@ -2981,14 +2764,8 @@ pub struct IshikawaNode {
 /// A tree view: names nested like the files of a directory.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TreeViewDiagram {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, for
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     /// `themeVariables.treeView.labelFontSize` (default `16px`), as CSS.
@@ -3027,15 +2804,8 @@ pub struct TreeViewNode {
 /// the left) and `y` for the visibility (from the bottom).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WardleyDiagram {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, for
-    /// [`crate::theme::ThemeVariables`], with those of its `wardley` as
-    /// `wardley.axisColor`, …
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
     /// Empty for none.
     pub title: String,
     pub acc_title: Option<String>,
@@ -3149,14 +2919,8 @@ pub struct WardleyPlaced {
 /// row of frames.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EventModel {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself (mermaid only
-    /// computes derived colours from [`Self::theme_variables`] when it does).
-    pub theme_explicit: bool,
-    /// The configuration's `themeVariables`, for
-    /// [`crate::theme::ThemeVariables`].
-    pub theme_variables: Vec<(String, String)>,
+    /// Theme and look.
+    pub theming: Theming,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     /// `config.eventmodeling.padding`: the space around the diagram.
@@ -3205,10 +2969,8 @@ pub enum EventData {
 /// A kanban board (`kanban`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Kanban {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// Every node in the order written: the sections, each followed by its
     /// items. Ids need not be unique.
     pub nodes: Vec<KanbanNode>,
@@ -3263,10 +3025,8 @@ impl Default for KanbanConfig {
 /// A sankey diagram (`sankey` / `sankey-beta`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Sankey {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The node ids, in the order they first appear.
     pub nodes: Vec<String>,
     /// The links in source order.
@@ -3344,10 +3104,8 @@ impl Default for SankeyConfig {
 /// A user journey, as mermaid's `journeyDb` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Journey {
-    /// Colour theme.
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The title (`title` statement, else the frontmatter's), sanitised.
     pub title: Option<String>,
     pub acc_title: Option<String>,
@@ -3431,9 +3189,8 @@ impl Default for JourneyConfig {
 /// A C4 diagram, as mermaid's `c4Db` holds it once parsed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct C4Diagram {
-    pub theme: Theme,
-    /// Whether the configuration names the theme itself.
-    pub theme_explicit: bool,
+    /// Theme and look.
+    pub theming: Theming,
     /// The header keyword: `C4Context`, `C4Container`, `C4Component`,
     /// `C4Dynamic` or `C4Deployment`.
     pub c4_type: String,

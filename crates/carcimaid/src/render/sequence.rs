@@ -8,9 +8,10 @@
 
 use super::seq_defs;
 use super::ID;
-use crate::ir::{ParticipantKind, SeqArrow};
+use crate::ir::{Look, ParticipantKind, SeqArrow, Theme};
 use crate::layout::sequence::{
-    LaidOutSequence, PlacedActor, PlacedMenu, PlacedMessage, MENU_ENTRY_HEIGHT, MENU_PADDING,
+    message_font_family, LaidOutSequence, PlacedActor, PlacedMenu, PlacedMessage,
+    ACTOR_FIGURE_HEIGHT, MENU_ENTRY_HEIGHT, MENU_PADDING, NEO_FIGURE_SCALE,
     PARTICIPANT_CIRCLE_RADIUS,
 };
 use std::fmt::Write;
@@ -51,6 +52,11 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         let _ = write!(out, r#"<desc id="chart-desc-{ID}">{}</desc>"#, esc(d));
     }
 
+    // mermaid writes the font the configuration names on the text too.
+    let font = message_font_family(&s.theme_vars)
+        .map(|f| format!("font-family: {}; ", esc(&f)))
+        .unwrap_or_default();
+
     // 0a. Participant `box` groupings (drawn behind everything). mermaid
     //     lowers each in turn, reversing the order.
     for b in s.boxes.iter().rev() {
@@ -68,7 +74,14 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
             w = n(b.w),
             h = n(b.h),
         );
-        tspan_label(&mut out, b.label_cx, b.label_y, &b.name_lines, "text");
+        tspan_label(
+            &mut out,
+            b.label_cx,
+            b.label_y,
+            &b.name_lines,
+            "text",
+            &font,
+        );
         let _ = write!(out, "</g>");
     }
 
@@ -93,7 +106,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     let actor_border = esc(&s.theme_vars.inline_color("actorBorder"));
     let actor_bkg = esc(&s.theme_vars.inline_color("actorBkg"));
     let last = s.actors.len().saturating_sub(1);
-    let footer = |actor| Head {
+    let footer = |i: usize, actor| Head {
         actor,
         // A destroyed actor's footer sits at its destroy point, not the bottom.
         y: if actor.destroyed {
@@ -107,6 +120,9 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         index: last,
         border: &actor_border,
         fill: &actor_bkg,
+        colors: actor_colors(s, i),
+        look: s.look,
+        font: &font,
     };
     let header = |index, actor| Head {
         actor,
@@ -116,13 +132,16 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         index,
         border: &actor_border,
         fill: &actor_bkg,
+        colors: actor_colors(s, index),
+        look: s.look,
+        font: &font,
     };
     let feet: &[PlacedActor] = if s.mirror_actors { &s.actors } else { &[] };
-    for a in feet.iter().rev() {
+    for (i, a) in feet.iter().enumerate().rev() {
         if a.kind.is_figure() {
             out.push_str("<g></g>");
         } else {
-            footer(a).draw_box(&mut out);
+            footer(i, a).draw_box(&mut out);
         }
     }
     // 2. Top participants with lifelines, reverse participant order (id carries
@@ -168,6 +187,23 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     // 5. Actor icon symbols + 6. arrow markers (verbatim from the oracle).
     out.push_str(seq_defs::SYMBOL_DEFS);
     out.push_str(seq_defs::MARKER_DEFS);
+    if s.look == Look::Neo {
+        // mermaid gives this one the opposite colour of its others, and no
+        // diagram id.
+        let flood = match s.theme_vars.theme() {
+            Theme::Redux | Theme::ReduxColor => "#000000",
+            _ => "#FFFFFF",
+        };
+        let _ = write!(
+            out,
+            concat!(
+                r#"<defs><filter id="drop-shadow" height="130%" width="130%"><feDropShadow "#,
+                r#"dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="{}"/>"#,
+                r#"</filter></defs>"#,
+            ),
+            flood,
+        );
+    }
 
     // 7. Notes and control-structure boxes, in event order (both precede the
     //    figures and all messages in mermaid's DOM).
@@ -183,9 +219,9 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
     pre.sort_by_key(|(id, _)| *id);
     for (_, el) in &pre {
         match el {
-            PreElem::Note(nt) => note_box(&mut out, nt),
-            PreElem::Block(b) => block_box(&mut out, b),
-            PreElem::Activation(a) => activation_bar(&mut out, a),
+            PreElem::Note(nt) => note_box(&mut out, nt, s.look, &font),
+            PreElem::Block(b) => block_box(&mut out, b, s.look, &font),
+            PreElem::Activation(a) => activation_bar(&mut out, a, s),
             PreElem::Anchor => out.push_str("<g></g>"),
         }
     }
@@ -196,17 +232,17 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
         }
     }
     for m in &s.messages {
-        message(&mut out, m, &s.actors);
+        message(&mut out, m, &s.actors, &font);
     }
 
     // Bottom (footer) figures are drawn after the messages (footer pass).
-    for a in feet.iter().filter(|a| a.kind.is_figure()) {
-        footer(a).draw_figure(&mut out);
+    for (i, a) in feet.iter().enumerate().filter(|(_, a)| a.kind.is_figure()) {
+        footer(i, a).draw_figure(&mut out);
     }
 
     // 8. Link menus and title.
     for m in &s.menus {
-        menu(&mut out, s, m);
+        menu(&mut out, s, m, &font);
     }
     if let Some(t) = &s.title {
         let _ = write!(
@@ -222,7 +258,7 @@ pub fn to_svg(s: &LaidOutSequence, background: &crate::Background) -> String {
 }
 
 /// Emit a participant's link menu.
-fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu) {
+fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu, font: &str) {
     let actor = &s.actors[m.actor];
     let end = if s.mirror_actors {
         "actor-bottom"
@@ -235,7 +271,7 @@ fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu) {
         _ => format!(" {} {end}", esc(base_class(actor))),
     };
     let radius = match actor.kind {
-        ParticipantKind::Participant => 3,
+        ParticipantKind::Participant => box_radius(s.look),
         _ => 0,
     };
     let _ = write!(
@@ -270,9 +306,10 @@ fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu) {
                 concat!(
                     r#"<text x="{x}" y="{y}" dominant-baseline="central" "#,
                     r#"alignment-baseline="central" class="actor" "#,
-                    r#"style="text-anchor: start; font-size: 16px; font-weight: 400;">"#,
+                    r#"style="text-anchor: start; font-size: 16px; font-weight: 400; {font}">"#,
                     r#"<tspan x="{x}" dy="{dy}">{t}</tspan></text>"#,
                 ),
+                font = font,
                 x = x,
                 y = n(y),
                 dy = n(j as f64 * 16.0 - 16.0 * (lines.len() as f64 - 1.0) / 2.0),
@@ -282,6 +319,39 @@ fn menu(out: &mut String, s: &LaidOutSequence, m: &PlacedMenu) {
         out.push_str("</a>");
     }
     out.push_str("</g>");
+}
+
+/// The `data-look` attribute mermaid marks what the `neo` look restyles with.
+fn look_attr(look: Look) -> &'static str {
+    match look {
+        Look::Neo => r#" data-look="neo""#,
+        _ => "",
+    }
+}
+
+/// The inline style of participant `i`'s box and activations in the themes that
+/// give each its own colours.
+fn actor_colors(s: &LaidOutSequence, i: usize) -> Option<String> {
+    if !s.theme_vars.theme().is_colorful() {
+        return None;
+    }
+    let mut style = String::new();
+    for (property, colors) in [("stroke", "borderColorArray"), ("fill", "bkgColorArray")] {
+        let name = format!("{colors}.{}", i % 12);
+        if s.theme_vars.find(&name).is_some() {
+            let color = esc(&s.theme_vars.inline_color(&name));
+            let _ = write!(style, "{property}: {color}; ");
+        }
+    }
+    Some(style.trim_end().to_string())
+}
+
+/// The corner radius of a plain participant.
+fn box_radius(look: Look) -> u32 {
+    match look {
+        Look::Neo => 6,
+        _ => 3,
+    }
 }
 
 /// The CSS class of a box-like participant: that of its `properties`, if any.
@@ -323,6 +393,10 @@ struct Head<'a> {
     /// The theme's `actorBorder` and `actorBkg`, which mermaid writes inline.
     border: &'a str,
     fill: &'a str,
+    /// How it is painted in the colourful themes, each its own way.
+    colors: Option<String>,
+    look: Look,
+    font: &'a str,
 }
 
 impl Head<'_> {
@@ -353,20 +427,39 @@ impl Head<'_> {
 
     /// Emit the label centred in a box of the head's height, `dy` below it.
     fn label(&self, out: &mut String, dx: f64, dy: f64, class: &str) {
-        // A stick figure's label goes by the figure's own height.
+        // A stick figure's label goes by the figure's own height, unscaled.
         let height = match self.actor.kind {
-            ParticipantKind::Actor => self.actor.footer_height,
+            ParticipantKind::Actor => ACTOR_FIGURE_HEIGHT,
             _ => self.height,
         };
         let (cx, cy) = (self.actor.cx() + dx, self.y + dy + height / 2.0);
-        tspan_label(out, cx, cy, &self.actor.label_lines, class);
+        tspan_label(out, cx, cy, &self.actor.label_lines, class, self.font);
+    }
+
+    /// The attribute that casts its shadow, in the `neo` look.
+    fn shadow(&self) -> &'static str {
+        match self.look {
+            Look::Neo => r##" filter="url(#drop-shadow)""##,
+            _ => "",
+        }
+    }
+
+    /// The `style` attribute with its own colours, else `other`.
+    fn style(&self, other: &str) -> String {
+        match self.colors.as_deref().unwrap_or(other) {
+            "" => String::new(),
+            style => format!(r#" style="{style}""#),
+        }
     }
 
     /// Emit a box-like participant.
     fn draw_box(&self, out: &mut String) {
         out.push_str("<g");
         if self.top {
-            let _ = write!(out, r#" id="root-{}""#, self.index);
+            let _ = write!(out, r#" id="root-{}"{}"#, self.index, look_attr(self.look));
+        }
+        if self.actor.kind == ParticipantKind::Collections {
+            out.push_str(self.shadow());
         }
         if self.actor.kind == ParticipantKind::Queue {
             let _ = write!(out, r#" class="{}""#, self.box_class());
@@ -377,7 +470,9 @@ impl Head<'_> {
             ParticipantKind::Queue => self.queue(out),
             ParticipantKind::Database => self.database(out),
             _ => {
-                self.rect(out, 0.0, r#" rx="3" ry="3""#, &self.box_class());
+                let r = box_radius(self.look);
+                let corners = format!(r#" rx="{r}" ry="{r}"{}"#, self.shadow());
+                self.rect(out, 0.0, &corners, &self.box_class());
                 self.label(out, 0.0, 0.0, "actor actor-box");
             }
         }
@@ -390,8 +485,10 @@ impl Head<'_> {
             out,
             concat!(
                 r##"<rect x="{x}" y="{y}" fill="{fill}" stroke="#666" width="{w}" "##,
-                r#"height="{h}" name="{name}"{corners} class="{class}"/>"#,
+                r#"height="{h}" name="{name}"{corners} class="{class}"{look}{style}/>"#,
             ),
+            look = look_attr(self.look),
+            style = self.style(""),
             x = n(self.actor.x - offset),
             y = n(self.y + offset),
             fill = base_fill(self.actor),
@@ -420,11 +517,13 @@ impl Head<'_> {
         let _ = write!(
             out,
             concat!(
-                r#"<g transform="translate({rx}, {up})"><path d="{start}&#10;    {arc}{h}&#10;"#,
+                r#"<g transform="translate({rx}, {up})"{shadow}{style}><path d="{start}&#10;    {arc}{h}&#10;"#,
                 r#"    h {inner}&#10;    {arc}-{h}&#10;    Z&#10;  "/></g>"#,
-                r#"<g transform="translate({right}, {up})">"#,
+                r#"<g transform="translate({right}, {up})"{style}>"#,
                 r#"<path d="{start}&#10;      {arc}{h}"/></g>"#,
             ),
+            shadow = self.shadow(),
+            style = self.style(""),
             rx = n(rx),
             up = n(-ry),
             start = start,
@@ -444,13 +543,14 @@ impl Head<'_> {
         let _ = write!(
             out,
             concat!(
-                r#"<g class="{class}" transform="translate({w}, {ry})" style="stroke: {border};">"#,
+                r#"<g class="{class}" transform="translate({w}, {ry})"{shadow}{style}>"#,
                 r#"<path d="&#10;  M {x},{y}&#10;  a {rx},{ry} 0 0 0 {w},0&#10;"#,
                 r#"  a {rx},{ry} 0 0 0 -{w},0&#10;  l 0,{side}&#10;"#,
                 r#"  a {rx},{ry} 0 0 0 {w},0&#10;  l 0,-{side}&#10;"/></g>"#,
             ),
             class = self.box_class(),
-            border = self.border,
+            shadow = self.shadow(),
+            style = self.style(&format!("stroke: {};", self.border)),
             x = n(self.actor.x),
             y = n(self.y + ry),
             w = n(w),
@@ -493,10 +593,12 @@ impl Head<'_> {
             end = self.end_class(),
             name = esc(&self.actor.id),
         );
-        for (name, value) in [("transform", transform), ("style", style.as_str())] {
-            if !value.is_empty() {
-                let _ = write!(out, r#" {name}="{value}""#);
-            }
+        if !transform.is_empty() {
+            let _ = write!(out, r#" transform="{transform}""#);
+        }
+        out.push_str(&self.style(&style));
+        if matches!(kind, ParticipantKind::Entity | ParticipantKind::Boundary) {
+            out.push_str(self.shadow());
         }
         let _ = write!(out, "{}>", self.data());
         let label_dy = match kind {
@@ -512,16 +614,25 @@ impl Head<'_> {
     // Each figure returns how far its label is moved down.
 
     fn stick_figure(&self, out: &mut String) -> f64 {
-        let (cx, y) = (self.actor.cx(), self.y);
+        // Smaller in the `neo` look, and moved down to stay in place.
+        let (k, down) = match self.look {
+            Look::Neo => (NEO_FIGURE_SCALE, 30.0 * (1.0 - NEO_FIGURE_SCALE)),
+            _ => (1.0, 0.0),
+        };
+        let cx = self.actor.cx();
+        let at = |x: f64, y: f64| (cx + x * k, self.y + down + y * k);
         // Only the torso and arms carry ids.
         let torso = format!(r#" id="actor-man-torso{}""#, self.index);
         let arms = format!(r#" id="actor-man-arms{}""#, self.index);
-        line(out, &torso, (cx, y + 25.0), (cx, y + 45.0));
-        line(out, &arms, (cx - 18.0, y + 33.0), (cx + 18.0, y + 33.0));
-        line(out, "", (cx - 18.0, y + 60.0), (cx, y + 45.0));
-        line(out, "", (cx, y + 45.0), (cx + 16.0, y + 60.0));
-        self.sized_circle(out, y + 10.0, 15.0);
-        35.0
+        line(out, &torso, at(0.0, 25.0), at(0.0, 45.0));
+        line(out, &arms, at(-18.0, 33.0), at(18.0, 33.0));
+        line(out, "", at(-18.0, 60.0), at(0.0, 45.0));
+        line(out, "", at(0.0, 45.0), at(16.0, 60.0));
+        self.sized_circle(out, at(0.0, 10.0).1, 15.0, k);
+        match self.look {
+            Look::Neo => down + 35.0 * k - 10.0,
+            _ => 35.0,
+        }
     }
 
     fn boundary(&self, out: &mut String) -> f64 {
@@ -551,10 +662,14 @@ impl Head<'_> {
                 r#"<defs><marker id="{id}-filled-head-control" refX="11" refY="5.8" "#,
                 r#"markerWidth="20" markerHeight="28" orient="172.5" stroke-width="1.2">"#,
                 r#"<path d="M 14.4 5.6 L 7.2 10.4 L 8.8 5.6 L 7.2 0.8 Z"/></marker></defs>"#,
-                r#"<circle cx="{cx}" cy="{cy}" r="{r}" filter=""/>"#,
+                r#"<circle cx="{cx}" cy="{cy}" r="{r}" filter="{shadow}"/>"#,
                 r#"<line marker-end="url(#{id}-filled-head-control)" transform="translate({cx}, {top})"/>"#,
             ),
             id = ID,
+            shadow = match self.look {
+                Look::Neo => "url(#drop-shadow)",
+                _ => "",
+            },
             cx = n(cx),
             cy = n(cy),
             r = n(r),
@@ -571,22 +686,22 @@ impl Head<'_> {
         } else {
             (self.y + 10.0, 15.0)
         };
-        self.sized_circle(out, cy, r);
+        self.sized_circle(out, cy, r, 1.0);
         let base = cy + r;
         line(out, r#" stroke-width="2""#, (cx - r, base), (cx + r, base));
         label_dy
     }
 
     /// Emit a circle with the participant's size on it, which has no effect.
-    fn sized_circle(&self, out: &mut String, cy: f64, r: f64) {
+    fn sized_circle(&self, out: &mut String, cy: f64, r: f64, scale: f64) {
         let _ = write!(
             out,
             r#"<circle cx="{}" cy="{}" r="{}" width="{}" height="{}"/>"#,
             n(self.actor.cx()),
             n(cy),
-            n(r),
-            n(self.actor.width),
-            n(self.height),
+            n(r * scale),
+            n(self.actor.width * scale),
+            n(self.height * scale),
         );
     }
 }
@@ -606,7 +721,7 @@ fn line(out: &mut String, attrs: &str, from: (f64, f64), to: (f64, f64)) {
 /// Emit a participant's or box's label (`byTspan`): one `<text>` per `<br>` line,
 /// all at the box centre `cy`, with each `<tspan>` vertically centred via
 /// `dy = i*16 - 16*(lines-1)/2`.
-fn tspan_label(out: &mut String, cx: f64, cy: f64, lines: &[String], class: &str) {
+fn tspan_label(out: &mut String, cx: f64, cy: f64, lines: &[String], class: &str, font: &str) {
     let count = lines.len().max(1) as f64;
     for (i, line) in lines.iter().enumerate() {
         let dy = i as f64 * 16.0 - 16.0 * (count - 1.0) / 2.0;
@@ -614,9 +729,10 @@ fn tspan_label(out: &mut String, cx: f64, cy: f64, lines: &[String], class: &str
             out,
             concat!(
                 r#"<text x="{cx}" y="{cy}" dominant-baseline="central" alignment-baseline="central" "#,
-                r#"class="{class}" style="text-anchor: middle; font-size: 16px; font-weight: 400;">"#,
+                r#"class="{class}" style="text-anchor: middle; font-size: 16px; font-weight: 400; {font}">"#,
                 r#"<tspan x="{cx}" dy="{dy}">{t}</tspan></text>"#,
             ),
+            font = font,
             cx = n(cx),
             cy = n(cy),
             class = class,
@@ -637,13 +753,26 @@ enum PreElem<'a> {
 }
 
 /// Emit an activation bar: `<g><rect class="activationN"/></g>`.
-fn activation_bar(out: &mut String, a: &crate::layout::sequence::PlacedActivation) {
+fn activation_bar(
+    out: &mut String,
+    a: &crate::layout::sequence::PlacedActivation,
+    s: &LaidOutSequence,
+) {
+    let style = actor_colors(s, a.actor).map(|mut c| {
+        if !c.contains("fill:") {
+            let fill = esc(&s.theme_vars.inline_color("mainBkg"));
+            let _ = write!(c, " fill: {fill};");
+        }
+        format!(r#" style="{c}""#)
+    });
     let _ = write!(
         out,
         concat!(
             r##"<g><rect x="{x}" y="{y}" fill="#EDF2AE" stroke="#666" width="{w}" height="{h}" "##,
-            r#"class="activation{c}"/></g>"#,
+            r#"class="activation{c}"{look}{style}/></g>"#,
         ),
+        look = look_attr(s.look),
+        style = style.unwrap_or_default(),
         x = n(a.x),
         y = n(a.y),
         w = n(a.w),
@@ -655,7 +784,7 @@ fn activation_bar(out: &mut String, a: &crate::layout::sequence::PlacedActivatio
 /// Emit a control-structure box: 4 `loopLine`s, section dividers, the corner
 /// `labelBox` polygon + `labelText`, the `loopText` condition, and section
 /// titles — matching mermaid's `drawLoop`.
-fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock) {
+fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock, look: Look, font: &str) {
     let _ = write!(
         out,
         r#"<g data-et="control-structure" data-id="i{}">"#,
@@ -687,19 +816,21 @@ fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock) {
         line(out, b.startx, *y, b.stopx, *y, true);
     }
     // Corner label tab + keyword.
+    let tab = if look == Look::Neo { 35.0 } else { 20.0 };
     let _ = write!(
         out,
         r#"<polygon points="{}" class="labelBox"/>"#,
-        genpoints(b.startx, b.starty, 50.0, 20.0, 7.0),
+        genpoints(b.startx, b.starty, 50.0, tab, 7.0),
     );
     let _ = write!(
         out,
         concat!(
             r#"<text x="{x}" y="{y}" text-anchor="middle" dominant-baseline="middle" "#,
-            r#"alignment-baseline="middle" class="labelText" style="font-size: 16px; font-weight: 400;">{t}</text>"#,
+            r#"alignment-baseline="middle" class="labelText" style="{font}font-size: 16px; font-weight: 400;">{t}</text>"#,
         ),
+        font = font,
         x = n((b.startx + 25.0).round()),
-        y = n((b.starty + 12.5).round()),
+        y = n((b.starty + tab / 2.0 + 2.5).round()),
         t = esc(&b.label),
     );
     // Condition text. mermaid draws an empty line if there is none.
@@ -715,8 +846,9 @@ fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock) {
             out,
             concat!(
                 r#"<text x="{x}" y="{y}" text-anchor="middle" class="loopText" "#,
-                r#"style="font-size: 16px; font-weight: 400;"><tspan x="{x}">{t}</tspan></text>"#,
+                r#"style="{font}font-size: 16px; font-weight: 400;"><tspan x="{x}">{t}</tspan></text>"#,
             ),
+            font = font,
             x = cx,
             y = y(b.starty, i),
             t = esc(line_or_zwsp(line)),
@@ -730,8 +862,9 @@ fn block_box(out: &mut String, b: &crate::layout::sequence::PlacedBlock) {
                 out,
                 concat!(
                     r#"<text x="{x}" y="{y}" text-anchor="middle" class="sectionTitle" "#,
-                    r#"style="font-size: 16px; font-weight: 400;">{t}</text>"#,
+                    r#"style="{font}font-size: 16px; font-weight: 400;">{t}</text>"#,
                 ),
+                font = font,
                 x = cx,
                 y = y(*top, i),
                 t = esc(line_or_zwsp(line)),
@@ -759,15 +892,16 @@ fn genpoints(x: f64, y: f64, w: f64, h: f64, cut: f64) -> String {
 }
 
 /// Emit a note: `<g data-et="note">` wrapping a `note` rect + `noteText`.
-fn note_box(out: &mut String, note: &crate::layout::sequence::PlacedNote) {
+fn note_box(out: &mut String, note: &crate::layout::sequence::PlacedNote, look: Look, font: &str) {
     let cx = note.x + note.width / 2.0;
     let _ = write!(out, r#"<g data-et="note" data-id="i{id}">"#, id = note.id,);
     let _ = write!(
         out,
         concat!(
             r##"<rect x="{x}" y="{y}" fill="#EDF2AE" stroke="#666" width="{w}" height="{h}" "##,
-            r#"class="note"/>"#,
+            r#"class="note"{look}/>"#,
         ),
+        look = look_attr(look),
         x = n(note.x),
         y = n(note.y),
         w = n(note.width),
@@ -780,8 +914,9 @@ fn note_box(out: &mut String, note: &crate::layout::sequence::PlacedNote) {
             concat!(
                 r#"<text x="{cx}" y="{ty}" text-anchor="middle" dominant-baseline="middle" "#,
                 r#"alignment-baseline="middle" class="noteText" dy="1em" "#,
-                r#"style="font-size: 16px; font-weight: 400;"><tspan x="{cx}">{t}</tspan></text>"#,
+                r#"style="{font}font-size: 16px; font-weight: 400;"><tspan x="{cx}">{t}</tspan></text>"#,
             ),
+            font = font,
             cx = n(cx),
             ty = n(note.y + 5.0 + i as f64 * note.line_height),
             t = esc(line_or_zwsp(line)),
@@ -791,21 +926,27 @@ fn note_box(out: &mut String, note: &crate::layout::sequence::PlacedNote) {
 }
 
 /// Emit one message: label `<text>`, arrow `<line>`, and autonumber elements.
-fn message(out: &mut String, m: &PlacedMessage, actors: &[crate::layout::sequence::PlacedActor]) {
+fn message(
+    out: &mut String,
+    m: &PlacedMessage,
+    actors: &[crate::layout::sequence::PlacedActor],
+    font: &str,
+) {
     let (lo, hi) = (m.start_x.min(m.stop_x), m.start_x.max(m.stop_x));
     let text_x = (lo + (hi - lo) / 2.0).round();
     // One `<text>` per `<br>`-separated line, stepping y (mermaid uses separate
     // texts for messageText, not tspans).
-    for (i, line) in m.lines.iter().enumerate() {
+    for (line, y) in m.lines.iter().zip(&m.text_y) {
         let _ = write!(
             out,
             concat!(
                 r#"<text x="{x}" y="{y}" text-anchor="middle" dominant-baseline="middle" "#,
-                r#"alignment-baseline="middle" style="font-size: 16px; font-weight: 400;" "#,
+                r#"alignment-baseline="middle" style="{font}font-size: 16px; font-weight: 400;" "#,
                 r#"class="messageText" dy="1em">{t}</text>"#,
             ),
+            font = font,
             x = n(text_x),
-            y = n(m.text_y + i as f64 * SEQ_LINE_H),
+            y = n(*y),
             t = esc(line_or_zwsp(line)),
         );
     }
@@ -977,10 +1118,7 @@ fn end_marker_id(arrow: SeqArrow) -> Option<&'static str> {
 /// loop-line dash/colour, activation fill, all-`line` width), so emitting them
 /// is what makes the render match the oracle visually and what carries the
 /// theme. Structural comparison ignores `<style>` text.
-const STYLE: &str = include_str!("../../resources/sequence/style.css");
-
-/// Per-line height for stacked multi-line labels (mermaid's rounded bbox at 16px).
-const SEQ_LINE_H: f64 = 19.0;
+const STYLE: &str = include_str!("../../resources/style/sequence.css");
 
 /// mermaid renders an empty label line (from a trailing or consecutive `<br/>`)
 /// as a zero-width space, so the `<text>`/`<tspan>` keeps its line height.

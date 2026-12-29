@@ -591,9 +591,7 @@ pub fn parse(original: &str, source: &str) -> Result<Mindmap> {
         config.use_max_width = v.trim() == "true";
     }
     Ok(Mindmap {
-        theme: super::config::get(&entries, "theme")
-            .and_then(super::theme_from_str)
-            .unwrap_or_default(),
+        theming: Default::default(),
         nodes,
         config,
     })

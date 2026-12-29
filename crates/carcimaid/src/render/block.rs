@@ -9,22 +9,12 @@ use std::fmt::Write;
 
 use super::state::{is_css_ident, is_inert_decl};
 use super::{background_attr, escape, ID};
-use crate::ir::Theme;
 use crate::layout::block::{BlockShape, EdgePath, Label, LaidOutBlock, ShapeEl};
 use crate::layout::xychart::js_num;
 use crate::Background;
 
-/// mermaid's block stylesheet per theme, as the oracle emits it (for the
-/// root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/block/default.css"),
-        Theme::Base => include_str!("../../resources/block/base.css"),
-        Theme::Forest => include_str!("../../resources/block/forest.css"),
-        Theme::Dark => include_str!("../../resources/block/dark.css"),
-        Theme::Neutral => include_str!("../../resources/block/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/block.css");
 
 /// `insertMarkers(svg, ['point', 'circle', 'cross'], 'block', id)`.
 fn markers(s: &mut String) {
@@ -56,7 +46,7 @@ pub fn to_svg(b: &LaidOutBlock, background: &Background) -> String {
         bg = background_attr(background),
     );
     s.push_str("<style>");
-    s.push_str(stylesheet(b.theme));
+    s.push_str(&b.theme_vars.stylesheet(STYLE));
     class_defs(&mut s, b);
     s.push_str("</style><g/>");
     markers(&mut s);

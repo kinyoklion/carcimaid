@@ -7,12 +7,14 @@
 
 use std::fmt::Write;
 
-use super::radar::{shown, stylesheet};
+use super::radar::shown;
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::pie::LaidOutPie;
 use crate::layout::xychart::js_num;
 use crate::Background;
+
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/pie.css");
 
 /// Render a laid-out pie chart.
 pub fn to_svg(p: &LaidOutPie, background: &Background) -> String {
@@ -31,7 +33,7 @@ pub fn to_svg(p: &LaidOutPie, background: &Background) -> String {
         },
         background,
     );
-    push_styles(&mut s, p.theme, &p.css);
+    let _ = write!(s, "<style>{}</style><g/>", p.theme_vars.stylesheet(STYLE));
 
     let _ = write!(
         s,
@@ -172,20 +174,6 @@ pub(super) fn open_svg(s: &mut String, h: &SvgHead, background: &Background) {
     if let Some(d) = h.acc_descr {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, shown(d));
     }
-}
-
-/// Write the stylesheet: the common rules with the diagram's `css` spliced
-/// in where mermaid puts a diagram's own rules, then the empty `<g/>`.
-pub(super) fn push_styles(s: &mut String, theme: Theme, css: &str) {
-    let common = stylesheet(theme);
-    let split = common
-        .find(&format!("#{ID} .node .neo-node"))
-        .unwrap_or(common.len());
-    s.push_str("<style>");
-    s.push_str(&common[..split]);
-    s.push_str(css);
-    s.push_str(&common[split..]);
-    s.push_str("</style><g/>");
 }
 
 #[cfg(test)]

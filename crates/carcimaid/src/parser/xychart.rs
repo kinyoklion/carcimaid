@@ -25,7 +25,7 @@ use crate::{Error, Result};
 /// frontmatter.
 pub fn parse(source: &str, body: &str) -> Result<XyChart> {
     let entries = config::entries(source);
-    let mut chart = XyChart {
+    let chart = XyChart {
         config: read_config(&entries),
         // `getChartDefaultData`: an empty band x axis and an empty linear y
         // axis.
@@ -41,14 +41,6 @@ pub fn parse(source: &str, body: &str) -> Result<XyChart> {
             .unwrap_or_default(),
         ..XyChart::default()
     };
-    if let Some(th) = config::get(&entries, "theme").and_then(super::theme_from_str) {
-        chart.theme = th;
-    }
-    for (k, v) in &entries {
-        if let Some(key) = k.strip_prefix("themeVariables.xyChart.") {
-            chart.theme_overrides.push((key.to_string(), v.clone()));
-        }
-    }
     let body = preprocess(body);
     let toks = Lexer::new(&body).tokens()?;
     let mut p = Parser {

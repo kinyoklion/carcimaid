@@ -11,10 +11,11 @@
 //! result back onto that centre, so this models cytoscape's bounding boxes
 //! too. The drawing then follows mermaid's `svgDraw`.
 
-use crate::ir::{ArchDir, ArchNodeKind, Architecture, ArchitectureConfig, Theme};
+use crate::ir::{ArchDir, ArchNodeKind, Architecture, ArchitectureConfig};
 use crate::layout::er::{self, Label};
 use crate::layout::fcose::{self, js_key_order, Constraints, InEdge, InNode, Relative};
 use crate::parser::git::V8Random;
+use crate::theme::ThemeVariables;
 
 /// Whether a built-in icon's body holds `id` attributes (only `database`
 /// does), which Iconify's `replaceIDs` renames.
@@ -107,7 +108,7 @@ pub struct ArchGroupBox {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutArchitecture {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     pub config: ArchitectureConfig,
@@ -736,12 +737,12 @@ fn segment_weights(s: (f64, f64), t: (f64, f64), px: f64, py: f64) -> (f64, f64)
 // ---------------------------------------------------------------------------
 
 /// A `createText` label (markdown, wrapped at `width`).
-fn text_label(text: &str, width: f64) -> Label {
+fn text_label(text: &str, width: f64, font: er::Font) -> Label {
     let text = text
         .replace("<br>", "<br/>")
         .replace("<br />", "<br/>")
         .replace("<br/ >", "<br/>");
-    er::label_decoded(&text, width, er::Font::default(), |w| {
+    er::label_decoded(&text, width, font, |w| {
         crate::parser::state::decode_placeholders(&super::mindmap::unescape_markup(w))
     })
 }
@@ -870,6 +871,8 @@ pub fn layout(d: &Architecture) -> LaidOutArchitecture {
 
 /// mermaid's `svgDraw`: the shapes as placed, and the viewBox.
 fn draw(d: &Architecture, cy: &Cy) -> LaidOutArchitecture {
+    let theme_vars = ThemeVariables::new(&d.theming);
+    let label_font = er::Font::from(theme_vars.font());
     let cfg = &d.config;
     let icon = cfg.icon_size;
     let half = icon / 2.0;
@@ -946,10 +949,10 @@ fn draw(d: &Architecture, cy: &Cy) -> LaidOutArchitecture {
             } else {
                 (start.1 - end.1).abs() / 1.5
             };
-            let label = text_label(t, width);
-            let rows = text_rows_box(&label);
+            let label = text_label(t, width, label_font);
+            let rows = text_rows_box(&label, label_font);
             if xy {
-                xy_label(label, e.lhs_dir, e.rhs_dir, mid, &mut bbox)
+                xy_label(label, label_font, e.lhs_dir, e.rhs_dir, mid, &mut bbox)
             } else if e.lhs_dir.is_x() {
                 if let Some((l, t, r, b)) = rows {
                     bbox.add(mid.0 + l, mid.1 + t);
@@ -1003,8 +1006,8 @@ fn draw(d: &Architecture, cy: &Cy) -> LaidOutArchitecture {
                 bbox.add(at.0, at.1);
                 bbox.add(at.0 + icon, at.1 + icon);
                 let label = title.as_ref().filter(|t| !t.is_empty()).map(|t| {
-                    let label = text_label(t, icon * 1.5);
-                    if let Some((l, tp, r, b)) = text_rows_box(&label) {
+                    let label = text_label(t, icon * 1.5, label_font);
+                    if let Some((l, tp, r, b)) = text_rows_box(&label, label_font) {
                         bbox.add(at.0 + half + l, at.1 + icon + tp);
                         bbox.add(at.0 + half + r, at.1 + icon + b);
                     }
@@ -1059,13 +1062,12 @@ fn draw(d: &Architecture, cy: &Cy) -> LaidOutArchitecture {
             (name.clone(), at)
         });
         let label = g.title.as_ref().filter(|t| !t.is_empty()).map(|t| {
-            let label = text_label(t, bw);
+            let label = text_label(t, bw, label_font);
             let at = (sx + half + 4.0, sy + half + 2.0);
             if let Some((l, r)) = label_x_extent(&label) {
-                let (asc, desc) = crate::text::ascent_descent(16.0);
-                let rows = label.lines.len() as f64;
-                bbox.add(at.0 + l, at.1 + 16.0 - asc);
-                bbox.add(at.0 + r, at.1 + 16.0 + (rows - 1.0) * 17.6 + desc);
+                let (top, bottom) = rows_extent(&label, label_font, false);
+                bbox.add(at.0 + l, at.1 + top);
+                bbox.add(at.0 + r, at.1 + bottom);
             }
             (label, at)
         });
@@ -1091,7 +1093,7 @@ fn draw(d: &Architecture, cy: &Cy) -> LaidOutArchitecture {
         ),
     };
     LaidOutArchitecture {
-        theme: d.theme,
+        theme_vars,
         acc_title: d.acc_title.clone(),
         acc_descr: d.acc_descr.clone(),
         config: cfg.clone(),
@@ -1130,19 +1132,29 @@ fn label_x_extent(label: &Label) -> Option<(f64, f64)> {
     Some((label.left, label.left + label.width))
 }
 
+/// The top and bottom of a label's rows, relative to its y, with the default
+/// (alphabetic) or the `middle` baseline.
+fn rows_extent(label: &Label, font: er::Font, middle: bool) -> (f64, f64) {
+    let rows = label.lines.len().max(1) as f64;
+    let (ascent, descent) = font.face().ascent_descent();
+    let shift = match middle {
+        true => font.face().x_height() / 2.0,
+        false => 0.0,
+    };
+    // The rows' baselines are at 1em, 2.1em, …
+    let last = font.size + (rows - 1.0) * 1.1 * font.size;
+    (font.size - (ascent - shift), last + descent + shift)
+}
+
 /// The box of a `createText` label drawn with `dominant-baseline: middle`
 /// and `text-anchor: middle`, relative to its translation:
 /// `(left, top, right, bottom)`.
-fn text_rows_box(label: &Label) -> Option<(f64, f64, f64, f64)> {
+fn text_rows_box(label: &Label, font: er::Font) -> Option<(f64, f64, f64, f64)> {
     if label.lines.iter().all(Vec::is_empty) {
         return None;
     }
-    let rows = label.lines.len() as f64;
-    // the rows' baselines are at 16, 33.6, …; a middle-baseline row runs
-    // from 10.5 above its y to 8.5 below
-    let top = 16.0 - 10.5;
-    let bottom = 16.0 + (rows - 1.0) * 17.6 + 8.5;
-    let (l, r) = er::centered_extent(label, er::Font::default());
+    let (top, bottom) = rows_extent(label, font, true);
+    let (l, r) = er::centered_extent(label, font);
     Some((l, top, r, bottom))
 }
 
@@ -1150,6 +1162,7 @@ fn text_rows_box(label: &Label) -> Option<(f64, f64, f64, f64)> {
 /// the text with `getBoundingClientRect` before and after rotating it.
 fn xy_label(
     label: Label,
+    font: er::Font,
     a: ArchDir,
     b: ArchDir,
     mid: (f64, f64),
@@ -1163,13 +1176,12 @@ fn xy_label(
     };
     let angle: f64 = -fx * fy * 45.0;
     // the unrotated box, with the default (alphabetic) baseline
-    let (asc, desc) = crate::text::ascent_descent(16.0);
-    let rows = label.lines.len().max(1) as f64;
-    let (l, r) = er::centered_extent(&label, er::Font::default());
-    let (t, btm) = (16.0 - asc, 16.0 + (rows - 1.0) * 17.6 + desc);
+    let (l, r) = er::centered_extent(&label, font);
+    let (t, btm) = rows_extent(&label, font, false);
     // getBoundingClientRect before the rotation is taken with the middle
     // baseline
-    let orig_h = (16.0 + (rows - 1.0) * 17.6 + 8.5) - (16.0 - 10.5);
+    let (top, bottom) = rows_extent(&label, font, true);
+    let orig_h = bottom - top;
     let rad = angle.to_radians();
     let (c, s) = (rad.cos(), rad.sin());
     let corners = [(l, t), (r, t), (l, btm), (r, btm)];

@@ -11,8 +11,9 @@
 
 use std::collections::HashMap;
 
-use crate::ir::{GitCommit, GitCommitType, GitDiagram, GitDirection, Theme};
-use crate::text::{ascent_descent, descent_overflow, text_extent};
+use crate::ir::{GitCommit, GitCommitType, GitDiagram, GitDirection};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 
 /// `LAYOUT_OFFSET`
 const LAYOUT_OFFSET: f64 = 10.0;
@@ -25,10 +26,9 @@ const PY: f64 = 2.0;
 const THEME_COLOR_LIMIT: usize = 8;
 /// `defaultPos`: where vertical layouts start.
 const DEFAULT_POS: f64 = 30.0;
-/// Branch-label font size (the SVG's 16px default).
-const BRANCH_FONT: f64 = 16.0;
-/// `.commit-label` / `.tag-label` font size.
-const LABEL_FONT: f64 = 10.0;
+/// What `redux` themes add to a branch label's width, and to its height
+/// (`labelPaddingX`, `REDUX_BRANCH_LABEL_PADDING_Y`).
+const REDUX_PADDING: (f64, f64) = (16.0, 12.0);
 /// `.gitTitleText` font size.
 const TITLE_FONT: f64 = 18.0;
 
@@ -198,7 +198,7 @@ impl El {
 /// A laid-out git graph: the element tree under the root `<svg>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutGit {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
     /// The root's children after `<style>`, in DOM order.
@@ -221,19 +221,113 @@ pub fn js(v: f64) -> String {
     format!("{v}")
 }
 
-/// A text row's box at `size`: `(left, top, width, height)` relative to the
+/// A font, and whether it is drawn bold.
+#[derive(Debug, Clone, Copy)]
+struct Face {
+    font: Font,
+    bold: bool,
+}
+
+/// How the theme draws a git graph, where that is not up to its stylesheet.
+#[derive(Debug, Clone)]
+struct Look {
+    /// The branch labels, and those labels as they are first measured, before
+    /// the class that makes them bold.
+    branch: Face,
+    branch_plain: Face,
+    /// `.commit-label`
+    commit: Face,
+    /// `.tag-label`
+    tag: Face,
+    title: Font,
+    /// The `redux` themes have smaller commits and larger, square labels.
+    redux: bool,
+    /// They cycle through more colours, and with `colorful` keep the first one
+    /// for the first branch.
+    colorful: bool,
+    /// The colour of a cherry-pick's drawing.
+    cherry: &'static str,
+    /// The branch labels' shadow (`look: neo`).
+    shadow: Option<String>,
+}
+
+impl Look {
+    fn new(vars: &ThemeVariables) -> Look {
+        let theme = vars.theme();
+        let base = vars.font();
+        let redux = theme.is_redux();
+        let sized = |name: &str| Font::from_css(vars.get("fontFamily"), vars.get(name));
+        let bold = vars
+            .get("noteFontWeight")
+            .parse()
+            .is_ok_and(|w: f64| w >= 600.0)
+            || vars.get("noteFontWeight") == "bold";
+        let plain = |font| Face { font, bold: false };
+        Look {
+            branch: Face {
+                font: base,
+                bold: redux && bold,
+            },
+            branch_plain: plain(base),
+            commit: Face {
+                font: sized("commitLabelFontSize"),
+                bold: (redux || theme.is_neo()) && bold,
+            },
+            tag: plain(sized("tagLabelFontSize")),
+            title: Font {
+                size: TITLE_FONT,
+                ..base
+            },
+            redux,
+            colorful: theme.is_colorful(),
+            cherry: if theme.is_dark() { "#000000" } else { "#fff" },
+            shadow: (vars.look() == crate::ir::Look::Neo).then(|| {
+                if redux {
+                    format!("filter:url(#{}-drop-shadow)", crate::render::ID)
+                } else {
+                    format!("filter:{}", vars.get("dropShadow"))
+                }
+            }),
+        }
+    }
+
+    /// `calcColorIndex`
+    fn color(&self, index: usize, limit: usize) -> usize {
+        if self.colorful && index > 0 {
+            (index - 1) % (limit - 1) + 1
+        } else {
+            index % limit
+        }
+    }
+
+    /// The first value, or in the `redux` themes the second.
+    fn size(&self, normal: f64, redux: f64) -> f64 {
+        if self.redux {
+            redux
+        } else {
+            normal
+        }
+    }
+}
+
+/// A text row's box in `f`: `(left, top, width, height)` relative to the
 /// origin and baseline.
-fn row_box(text: &str, size: f64) -> (f64, f64, f64, f64) {
-    let (lo, hi, _) = text_extent(text, size);
-    let (asc, desc) = ascent_descent(size);
+fn row_box(text: &str, f: Face) -> (f64, f64, f64, f64) {
+    let (lo, hi, _) = f.font.extent_styled(text, f.bold);
+    let (asc, desc) = f.font.ascent_descent();
+    let overflow = if f.bold {
+        0.0
+    } else {
+        f.font.descent_overflow(text)
+    };
     let w = ((hi - lo) * 64.0).ceil() / 64.0;
     // Ink reaching the font's full descender (`_`) adds a pixel.
-    (lo, -asc, w, asc + desc + descent_overflow(text, size))
+    (lo, -asc, w, asc + desc + overflow)
 }
 
 /// `drawText`: a `<text>` of `tspan.row`s, one per line, each `dy="1em"`.
 /// Returns the element and its bounding box.
-fn draw_text(txt: &str) -> (El, Rect) {
+fn draw_text(txt: &str, f: Face) -> (El, Rect) {
     let rows = split_rows(txt);
     let mut text = El::new("text");
     let mut b: Option<Rect> = None;
@@ -246,8 +340,8 @@ fn draw_text(txt: &str) -> (El, Rect) {
             .with("class", "row");
         t.text = Some(row.to_string());
         text.children.push(t);
-        let (lo, top, w, h) = row_box(row, BRANCH_FONT);
-        let base = BRANCH_FONT * (i + 1) as f64;
+        let (lo, top, w, h) = row_box(row, f);
+        let base = f.font.size * (i + 1) as f64;
         b = Rect::union(b, Some(Rect::new(lo, base + top, w, h)));
     }
     let b = b.unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
@@ -299,14 +393,14 @@ fn split_rows(txt: &str) -> Vec<String> {
 }
 
 /// The bounding box of a horizontal text run at (`x`, baseline `y`).
-fn text_box(text: &str, size: f64, x: f64, y: f64) -> Rect {
-    let (lo, top, w, h) = row_box(text, size);
+fn text_box(text: &str, f: Face, x: f64, y: f64) -> Rect {
+    let (lo, top, w, h) = row_box(text, f);
     Rect::new(x + lo, y + top, w, h)
 }
 
 /// `getBBox().width` / `.height` of a single text row.
-fn text_wh(text: &str, size: f64) -> (f64, f64) {
-    let (_, _, w, h) = row_box(text, size);
+fn text_wh(text: &str, f: Face) -> (f64, f64) {
+    let (_, _, w, h) = row_box(text, f);
     (w, h)
 }
 
@@ -318,6 +412,7 @@ struct CommitPosition {
 }
 
 struct Renderer<'a> {
+    look: Look,
     d: &'a GitDiagram,
     dir: GitDirection,
     /// branch → (pos, index)
@@ -480,7 +575,7 @@ impl<'a> Renderer<'a> {
         } else {
             CommitPosition {
                 x: pos_with_offset,
-                y: branch_y - 2.0,
+                y: branch_y + self.look.size(-2.0, REDUX_PADDING.1 / 2.0 + 1.0),
                 pos_with_offset,
             }
         }
@@ -530,7 +625,8 @@ impl<'a> Renderer<'a> {
     }
 
     fn draw_bullet(&self, g: &mut El, c: &GitCommit, p: CommitPosition, index: usize) {
-        let ci = index % THEME_COLOR_LIMIT;
+        let look = &self.look;
+        let ci = look.color(index, THEME_COLOR_LIMIT);
         let type_class = class_type(c);
         let circle = |cx: f64, cy: f64, r: f64| {
             let mut e = El::new("circle")
@@ -544,13 +640,13 @@ impl<'a> Renderer<'a> {
             GitCommitType::Highlight => {
                 for (off, size, class) in [
                     (
-                        10.0,
-                        20.0,
+                        look.size(10.0, 7.0),
+                        look.size(20.0, 14.0),
                         format!("commit {} commit-highlight{ci} {type_class}-outer", c.id),
                     ),
                     (
-                        6.0,
-                        12.0,
+                        look.size(6.0, 4.0),
+                        look.size(12.0, 8.0),
                         format!("commit {} commit{ci} {type_class}-inner", c.id),
                     ),
                 ] {
@@ -568,11 +664,11 @@ impl<'a> Renderer<'a> {
             GitCommitType::CherryPick => {
                 let class = format!("commit {} {type_class}", c.id);
                 g.children
-                    .push(circle(p.x, p.y, 10.0).with("class", class.clone()));
+                    .push(circle(p.x, p.y, look.size(10.0, 7.0)).with("class", class.clone()));
                 for dx in [-3.0, 3.0] {
                     g.children.push(
-                        circle(p.x + dx, p.y + 2.0, 2.75)
-                            .with("fill", "#fff")
+                        circle(p.x + dx, p.y + 2.0, look.size(2.75, 2.5))
+                            .with("fill", look.cherry)
                             .with("class", class.clone()),
                     );
                 }
@@ -583,7 +679,7 @@ impl<'a> Renderer<'a> {
                         .with("y1", js(y1))
                         .with("x2", js(x2))
                         .with("y2", js(y2))
-                        .with("stroke", "#fff")
+                        .with("stroke", look.cherry)
                         .with("class", class.clone());
                     e.shape_box = Rect::from_points(&[(x1, y1), (x2, y2)]);
                     g.children.push(e);
@@ -591,16 +687,17 @@ impl<'a> Renderer<'a> {
             }
             sym => {
                 g.children.push(
-                    circle(p.x, p.y, 10.0).with("class", format!("commit {} commit{ci}", c.id)),
+                    circle(p.x, p.y, look.size(10.0, 7.0))
+                        .with("class", format!("commit {} commit{ci}", c.id)),
                 );
                 if sym == GitCommitType::Merge {
                     g.children.push(
-                        circle(p.x, p.y, 6.0)
+                        circle(p.x, p.y, look.size(6.0, 5.0))
                             .with("class", format!("commit {type_class} {} commit{ci}", c.id)),
                     );
                 }
                 if sym == GitCommitType::Reverse {
-                    let k = 5.0;
+                    let k = look.size(5.0, 4.0);
                     let d = format!(
                         "M {},{}L{},{}M{},{}L{},{}",
                         js(p.x - k),
@@ -637,7 +734,7 @@ impl<'a> Renderer<'a> {
             .with("y", js(p.y + 25.0))
             .with("class", "commit-label");
         text.text = Some(c.id.clone());
-        let (w, h) = text_wh(&c.id, LABEL_FONT);
+        let (w, h) = text_wh(&c.id, self.look.commit);
         bkg.attr("x", js(p.pos_with_offset - w / 2.0 - PY))
             .attr("y", js(p.y + 13.5))
             .attr("width", js(w + 2.0 * PY))
@@ -655,7 +752,7 @@ impl<'a> Renderer<'a> {
             text.attr("x", js(tx));
         }
         bkg.shape_box = Some(Rect::new(bx, by, w + 2.0 * PY, h + 2.0 * PY));
-        text.shape_box = Some(text_box(&c.id, LABEL_FONT, tx, ty));
+        text.shape_box = Some(text_box(&c.id, self.look.commit, tx, ty));
         if cfg.rotate_commit_label {
             if self.vertical() {
                 let t = format!("rotate(-45, {}, {})", js(p.x), js(p.y));
@@ -696,7 +793,7 @@ impl<'a> Renderer<'a> {
         // (polygon index, hole index, text index, yOffset, text width)
         let mut placed = Vec::new();
         for tag in c.tags.iter().rev() {
-            let (w, h) = text_wh(tag, LABEL_FONT);
+            let (w, h) = text_wh(tag, self.look.tag);
             max_w = max_w.max(w);
             max_h = max_h.max(h);
             let start = g.children.len();
@@ -708,7 +805,7 @@ impl<'a> Renderer<'a> {
             t.text = Some(tag.clone());
             let tx = p.pos_with_offset - w / 2.0;
             t.attr("x", js(tx));
-            t.shape_box = Some(text_box(tag, LABEL_FONT, tx, p.y - 16.0 - y_offset));
+            t.shape_box = Some(text_box(tag, self.look.tag, tx, p.y - 16.0 - y_offset));
             g.children.push(t);
             placed.push((start, y_offset, tag.clone()));
             y_offset += 20.0;
@@ -804,7 +901,7 @@ impl<'a> Renderer<'a> {
                     t.attr("x", js(tx))
                         .attr("y", js(ty))
                         .attr("transform", format!("translate(14,14) {rot}"));
-                    t.shape_box = Some(text_box(&tag, LABEL_FONT, tx, ty));
+                    t.shape_box = Some(text_box(&tag, self.look.tag, tx, ty));
                     t.transform = Some(m(14.0));
                 }
             }
@@ -1098,9 +1195,10 @@ impl<'a> Renderer<'a> {
                 _ => line_def = straight,
             }
         }
-        let mut e = El::new("path")
-            .with("d", line_def)
-            .with("class", format!("arrow arrow{}", color % THEME_COLOR_LIMIT));
+        let mut e = El::new("path").with("d", line_def).with(
+            "class",
+            format!("arrow arrow{}", self.look.color(color, THEME_COLOR_LIMIT)),
+        );
         e.shape_box = Rect::from_points(&pts);
         g.children.push(e);
     }
@@ -1108,11 +1206,23 @@ impl<'a> Renderer<'a> {
     fn draw_branches(&mut self) -> El {
         let rotate = self.d.config.rotate_commit_label;
         let rot_off = if rotate { 30.0 } else { 0.0 };
+        let look = self.look.clone();
+        let limit = if look.redux { 12 } else { THEME_COLOR_LIMIT };
+        let (px, py) = if look.redux {
+            REDUX_PADDING
+        } else {
+            (0.0, 0.0)
+        };
+        let radius = js(look.size(4.0, 0.0));
         let mut g = El::new("g");
         for (index, name) in self.d.branches.iter().enumerate() {
-            let ci = index % THEME_COLOR_LIMIT;
+            let ci = look.color(index, limit);
             let pos = self.bpos(name);
-            let spine = if self.vertical() { pos } else { pos - 2.0 };
+            let spine = if self.vertical() {
+                pos
+            } else {
+                pos + look.size(-2.0, REDUX_PADDING.1 / 2.0 + 1.0)
+            };
             let (x1, y1, x2, y2) = match self.dir {
                 GitDirection::TB => (pos, DEFAULT_POS, pos, self.max_pos),
                 GitDirection::BT => (pos, self.max_pos, pos, DEFAULT_POS),
@@ -1128,42 +1238,55 @@ impl<'a> Renderer<'a> {
             g.children.push(line);
             self.lanes.push(spine);
 
-            let (text, tb) = draw_text(name);
+            let (text, tb) = draw_text(name, look.branch);
             let (w, h) = (tb.x1 - tb.x0, tb.y1 - tb.y0);
-            let mut bkg = El::new("rect")
+            let mut bkg = El::new("rect");
+            if look.shadow.is_some() {
+                bkg.attr("data-look", "neo");
+            }
+            let mut bkg = bkg
                 .with("class", format!("branchLabelBkg label{ci}"))
-                .with("style", "")
-                .with("rx", "4")
-                .with("ry", "4");
+                .with("style", look.shadow.clone().unwrap_or_default())
+                .with("rx", radius.clone())
+                .with("ry", radius.clone());
             let (mut bx, mut by) = (-w - 4.0 - rot_off, -h / 2.0 + 10.0);
             bkg.attr("x", js(bx))
                 .attr("y", js(by))
-                .attr("width", js(w + 18.0))
-                .attr("height", js(h + 4.0));
-            let (mut lx, mut ly) = (-w - 14.0 - rot_off, spine - h / 2.0 - 2.0);
+                .attr("width", js(w + 18.0 + px))
+                .attr("height", js(h + 4.0 + py));
+            let (mut lx, mut ly) = (-w - 14.0 - rot_off + px / 2.0, spine - h / 2.0 - 2.0);
+            let mut shift = None;
             match self.dir {
                 GitDirection::TB => {
                     bx = pos - w / 2.0 - 10.0;
                     by = 0.0;
                     lx = pos - w / 2.0 - 5.0;
                     ly = 0.0;
+                    if look.redux {
+                        shift = Some((-px / 2.0 - 3.0, -py - 10.0));
+                        ly = -py * 2.0 + 7.0;
+                    }
                 }
                 GitDirection::BT => {
                     bx = pos - w / 2.0 - 10.0;
                     by = self.max_pos;
                     lx = pos - w / 2.0 - 5.0;
                     ly = self.max_pos;
+                    if look.redux {
+                        shift = Some((-px / 2.0 - 3.0, py + 10.0));
+                        ly = self.max_pos + py * 2.0 + 4.0;
+                    }
                 }
-                GitDirection::LR => {
-                    let (tx, ty) = (-19.0, spine - 12.0);
-                    bkg.attr("transform", format!("translate({}, {})", js(tx), js(ty)));
-                    bkg.transform = Some(Affine::translate(tx, ty));
-                }
+                GitDirection::LR => shift = Some((-19.0, spine - 12.0 - py / 2.0)),
+            }
+            if let Some((tx, ty)) = shift {
+                bkg.attr("transform", format!("translate({}, {})", js(tx), js(ty)));
+                bkg.transform = Some(Affine::translate(tx, ty));
             }
             if self.vertical() {
                 bkg.attr("x", js(bx)).attr("y", js(by));
             }
-            bkg.shape_box = Some(Rect::new(bx, by, w + 18.0, h + 4.0));
+            bkg.shape_box = Some(Rect::new(bx, by, w + 18.0 + px, h + 4.0 + py));
             g.children.push(bkg);
 
             let mut label = El::new("g")
@@ -1181,7 +1304,9 @@ impl<'a> Renderer<'a> {
 
 /// Lay out (and draw) a git graph.
 pub fn layout(d: &GitDiagram) -> LaidOutGit {
+    let theme_vars = ThemeVariables::new(&d.theming);
     let mut r = Renderer {
+        look: Look::new(&theme_vars),
         d,
         dir: d.direction,
         branch_pos: HashMap::new(),
@@ -1194,7 +1319,7 @@ pub fn layout(d: &GitDiagram) -> LaidOutGit {
     // Branch lanes, spaced by the label widths in vertical layouts.
     let mut pos = 0.0;
     for (index, name) in d.branches.iter().enumerate() {
-        let (_, b) = draw_text(name);
+        let (_, b) = draw_text(name, r.look.branch_plain);
         r.branch_pos.insert(name.as_str(), (pos, index));
         pos +=
             50.0 + if d.config.rotate_commit_label {
@@ -1238,8 +1363,8 @@ pub fn layout(d: &GitDiagram) -> LaidOutGit {
         let b = bounds(&elements);
         let x = b.x0 + (b.x1 - b.x0) / 2.0;
         let y = -d.config.title_top_margin;
-        let (lo, hi, adv) = text_extent(title, TITLE_FONT);
-        let (asc, desc) = ascent_descent(TITLE_FONT);
+        let (lo, hi, adv) = r.look.title.extent(title);
+        let (asc, desc) = r.look.title.ascent_descent();
         let left = x - adv / 2.0 + lo;
         let w = ((hi - lo) * 64.0).ceil() / 64.0;
         let mut t = El::new("text")
@@ -1254,7 +1379,7 @@ pub fn layout(d: &GitDiagram) -> LaidOutGit {
     let b = bounds(&elements);
     let pad = d.config.diagram_padding;
     LaidOutGit {
-        theme: d.theme,
+        theme_vars,
         acc_title: d.acc_title.clone(),
         acc_descr: d.acc_descr.clone(),
         elements,

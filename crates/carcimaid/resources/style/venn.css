@@ -1,0 +1,1 @@
+#my-svg .venn-title{font-size:32px;fill:${vennTitleTextColor};font-family:${fontFamily};}#my-svg .venn-circle text{font-size:48px;font-family:${fontFamily};}#my-svg .venn-intersection text{font-size:48px;fill:${vennSetTextColor};font-family:${fontFamily};}#my-svg .venn-text-node{font-family:${fontFamily};color:${vennSetTextColor};}

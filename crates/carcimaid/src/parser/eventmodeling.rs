@@ -15,7 +15,7 @@
 use super::config;
 use super::pie::keyword;
 use super::treemap::{common, Common};
-use crate::ir::{EventData, EventEntity, EventFrame, EventModel, Theme};
+use crate::ir::{EventData, EventEntity, EventFrame, EventModel};
 use crate::{Error, Result};
 
 const HEADER: &str = "eventmodeling";
@@ -420,11 +420,7 @@ pub fn parse(original: &str, source: &str) -> Result<EventModel> {
 
     let entries = config::entries(original);
     let get = |k: &str| config::get(&entries, k).map(str::trim);
-    let theme = get("theme").and_then(super::theme_from_str);
     let mut d = EventModel {
-        theme: theme.unwrap_or(Theme::Default),
-        theme_explicit: theme.is_some(),
-        theme_variables: config::theme_variables(&entries),
         padding: get("eventmodeling.padding")
             .and_then(|v| v.parse::<f64>().ok())
             .filter(|v| v.is_finite())

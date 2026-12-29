@@ -14,6 +14,7 @@ use crate::ir::{Edge, EdgeStyle, Flowchart, Node, NodeShape, RequirementDiagram}
 use crate::layout::er::{self, Font, Label, Word, WordType};
 use crate::layout::state::intersect_rect;
 use crate::layout::LaidOutFlowchart;
+use crate::theme::ThemeVariables;
 
 /// `requirementBox`'s padding around its labels, and the gap under the name.
 const PADDING: f64 = 20.0;
@@ -35,6 +36,8 @@ pub struct BoxLabel {
 /// A requirement or element box.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReqBox {
+    /// Its place among all the boxes, those replaced included.
+    pub rank: usize,
     pub name: String,
     /// `default` and the node's classes, space-separated.
     pub classes: String,
@@ -127,10 +130,10 @@ fn is_label_style(key: &str) -> bool {
     )
 }
 
-/// The font a label style draws its text in (the last `font-size` and
+/// The font a label style draws its text in, within `base` (the last `font-size` and
 /// `font-weight` win, as in CSS).
-fn font_of(style: &str) -> Font {
-    let mut f = Font::default();
+fn font_of(style: &str, base: Font) -> Font {
+    let mut f = base;
     for decl in style.split(';') {
         let mut kv = decl.splitn(2, ':');
         let key = kv.next().unwrap_or("").trim();
@@ -152,8 +155,9 @@ fn font_of(style: &str) -> Font {
     f
 }
 
-/// A label of plain words (no markdown), as `<<Kind>>` is drawn.
-fn plain_label(text: &str, font: Font, centered: bool) -> Label {
+/// A label of plain words (no markdown), as `<<Kind>>` is drawn, wrapped at
+/// `width`.
+fn plain_label(text: &str, width: f64, font: Font, centered: bool) -> Label {
     let words = text
         .split(' ')
         .filter(|w| !w.is_empty())
@@ -162,13 +166,27 @@ fn plain_label(text: &str, font: Font, centered: bool) -> Label {
             ty: WordType::Normal,
         })
         .collect();
-    measure(vec![words], font, centered)
+    let rows = er::fit(words, width, unstyled(font));
+    measure(rows, font, centered)
 }
 
-/// A markdown label of user text. mermaid wraps it at the raw text's width
-/// plus 50px, which in practice never does, so only `<br>` breaks rows.
+/// The font mermaid measures the rows of a label in: its words only get the
+/// label's weight once they are wrapped.
+fn unstyled(font: Font) -> Font {
+    Font {
+        bold: false,
+        ..font
+    }
+}
+
+/// A markdown label of user text.
 fn text_label(text: &str, font: Font) -> Label {
-    measure(er::markdown_lines(text), font, false)
+    let width = er::wrap_width(text, 50.0);
+    let rows = er::markdown_lines(text)
+        .into_iter()
+        .flat_map(|l| er::fit(l, width, unstyled(font)))
+        .collect();
+    measure(rows, font, false)
 }
 
 /// A row's `(left, right, advance)`, as Chromium's `getBBox` reports it:
@@ -184,7 +202,7 @@ fn row_extent(line: &[Word], font: Font) -> (f64, f64, f64) {
             format!(" {}", w.text)
         };
         let bold = font.bold || w.ty == WordType::Strong;
-        let (l, h, a) = crate::text::text_extent_styled(&seg, font.size, bold);
+        let (l, h, a) = font.face().extent_styled(&seg, bold);
         let a = (a * 64.0).ceil() / 64.0;
         lo = lo.min(pen + l);
         hi = hi.max(pen + h.max(a));
@@ -219,7 +237,6 @@ fn measure(lines: Vec<Vec<Word>>, font: Font, centered: bool) -> Label {
         lo = lo.min(a - shift);
         hi = hi.max(b - shift);
     }
-    let (asc, desc) = crate::text::ascent_descent(font.size);
     let last: String = lines
         .last()
         .map(|l| {
@@ -229,12 +246,8 @@ fn measure(lines: Vec<Vec<Word>>, font: Font, centered: bool) -> Label {
                 .join(" ")
         })
         .unwrap_or_default();
-    let overflow = if font.bold {
-        0.0
-    } else {
-        crate::text::descent_overflow(&last, font.size)
-    };
-    let height = asc + desc + (lines.len().max(1) as f64 - 1.0) * 1.1 * font.size + overflow;
+    let overflow = font.face().descent_overflow_styled(&last, font.bold);
+    let height = font.face().rows_height(lines.len(), overflow);
     Label {
         lines,
         raw_first: false,
@@ -247,7 +260,7 @@ fn measure(lines: Vec<Vec<Word>>, font: Font, centered: bool) -> Label {
 /// The top of a label's text box below the `<text>` origin: the first
 /// baseline sits at 1em, the box starts an ascent above it.
 fn text_top(font: Font) -> f64 {
-    font.size - crate::text::ascent_descent(font.size).0
+    font.face().box_top()
 }
 
 /// What a box shows: requirement or element fields.
@@ -266,14 +279,14 @@ enum Body<'a> {
 }
 
 /// `requirementBox`: the labels stacked from the top, the box around them.
-fn req_box(name: &str, classes: &[String], css: &[String], body: Body) -> ReqBox {
+fn req_box(name: &str, classes: &[String], css: &[String], body: Body, base: Font) -> ReqBox {
     let (node_style, label_style, map) = styles(css);
     let get = |k: &str| map.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-    let font = font_of(&label_style);
+    let font = font_of(&label_style, base);
     let name_style = format!("{label_style}; font-weight: bold;");
     let name_font = Font {
         bold: true,
-        ..font_of(&name_style)
+        ..font_of(&name_style, base)
     };
 
     // (label, style, font, offset) for each label drawn.
@@ -297,7 +310,11 @@ fn req_box(name: &str, classes: &[String], css: &[String], body: Body) -> ReqBox
         Body::Element { .. } => "<<Element>>".to_string(),
     };
     let type_height = add(
-        Some(plain_label(&kind, font, false)),
+        {
+            // The room mermaid leaves is measured with the brackets escaped.
+            let raw = kind.replace('<', "&lt;").replace('>', "&gt;");
+            Some(plain_label(&kind, er::wrap_width(&raw, 50.0), font, false))
+        },
         &label_style,
         font,
         0.0,
@@ -361,6 +378,7 @@ fn req_box(name: &str, classes: &[String], css: &[String], body: Body) -> ReqBox
     let divider =
         (acc > type_height + name_height + GAP).then_some(y + type_height + name_height + GAP);
     ReqBox {
+        rank: 0,
         name: name.to_string(),
         classes: classes.join(" "),
         width,
@@ -375,8 +393,8 @@ fn req_box(name: &str, classes: &[String], css: &[String], body: Body) -> ReqBox
 }
 
 /// An edge's `<<kind>>` label, centred (`text-anchor: middle`).
-fn edge_label(kind: &str) -> Label {
-    plain_label(&format!("<<{kind}>>"), Font::default(), true)
+fn edge_label(kind: &str, font: Font) -> Label {
+    plain_label(&format!("<<{kind}>>"), 200.0, font, true)
 }
 
 /// Where an edge's label sits: dagre's label point when it lies on the drawn
@@ -396,27 +414,33 @@ pub fn label_point(e: &crate::layout::PlacedEdge, route: &[(f64, f64)]) -> (f64,
 }
 
 /// The `translate` that centres an edge label's text on its point.
-pub fn edge_label_shift(l: &Label) -> (f64, f64) {
-    let top = text_top(Font::default());
+pub fn edge_label_shift(l: &Label, font: Font) -> (f64, f64) {
+    let top = text_top(font);
     (-(l.left + l.width / 2.0), -(top + l.height / 2.0))
 }
 
 /// The top-left of an edge label's background rect, relative to its text.
-pub fn edge_label_rect(l: &Label) -> (f64, f64) {
-    (l.left - 2.0, text_top(Font::default()) - 2.0)
+pub fn edge_label_rect(l: &Label, font: Font) -> (f64, f64) {
+    (l.left - 2.0, text_top(font) - 2.0)
 }
 
 /// Lay out a requirement diagram.
 pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
+    let font: Font = ThemeVariables::new(&d.theming).font().into();
     let mut boxes: Vec<ReqBox> = Vec::new();
     let mut at: HashMap<String, usize> = HashMap::new();
-    let mut put = |b: ReqBox| match at.get(&b.name) {
-        // A second node of the same name replaces the first in place, as
-        // graphlib's `setNode` does.
-        Some(&i) => boxes[i] = b,
-        None => {
-            at.insert(b.name.clone(), boxes.len());
-            boxes.push(b);
+    let mut seen = 0;
+    let mut put = |b: ReqBox| {
+        let b = ReqBox { rank: seen, ..b };
+        seen += 1;
+        match at.get(&b.name) {
+            // A second node of the same name replaces the first in place, as
+            // graphlib's `setNode` does.
+            Some(&i) => boxes[i] = b,
+            None => {
+                at.insert(b.name.clone(), boxes.len());
+                boxes.push(b);
+            }
         }
     };
     for r in &d.requirements {
@@ -431,6 +455,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
                 risk: &r.risk,
                 verify: &r.verify_method,
             },
+            font,
         ));
     }
     for e in &d.elements {
@@ -442,6 +467,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
                 kind: &e.kind,
                 doc_ref: &e.doc_ref,
             },
+            font,
         ));
     }
 
@@ -488,7 +514,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
         };
         let re = ReqEdge {
             id,
-            label: edge_label(&r.kind),
+            label: edge_label(&r.kind, font),
             contains: r.kind == "contains",
         };
         if k == req_edges.len() {
@@ -502,7 +528,7 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
 
     let chart = Flowchart {
         direction: d.direction,
-        theme: d.theme,
+        theming: d.theming.clone(),
         nodes,
         edges,
         title: d.title.clone(),
@@ -578,8 +604,8 @@ pub fn layout(d: &RequirementDiagram) -> LaidOutRequirement {
     for (e, r) in laid.edges.iter().zip(&routes) {
         let l = &req_edges[e.index].label;
         let (lx, ly) = label_point(e, r);
-        let (tx, ty) = edge_label_shift(l);
-        let (rx, ry) = edge_label_rect(l);
+        let (tx, ty) = edge_label_shift(l, font);
+        let (rx, ry) = edge_label_rect(l, font);
         let (bx, by) = (lx + tx + rx, ly + ty + ry);
         add(bx, by, bx + l.width + 4.0, by + l.height + 4.0);
     }

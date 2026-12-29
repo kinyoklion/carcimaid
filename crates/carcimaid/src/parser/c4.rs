@@ -14,7 +14,7 @@
 //! than the one its position would.
 
 use super::{config, xychart::sanitize};
-use crate::ir::{C4Boundary, C4Config, C4Diagram, C4Font, C4Rel, C4Shape, C4TextPlacement, Theme};
+use crate::ir::{C4Boundary, C4Config, C4Diagram, C4Font, C4Rel, C4Shape, C4TextPlacement};
 use crate::{Error, Result};
 
 /// A statement keyword, which takes an attribute list.
@@ -1013,9 +1013,6 @@ pub fn parse(original: &str, source: &str) -> Result<C4Diagram> {
     p.statements(false)?;
     let mut d = p.db.d;
     d.config = read_config(&entries);
-    let theme = get(&entries, "theme").and_then(super::theme_from_str);
-    d.theme_explicit = theme.is_some();
-    d.theme = theme.unwrap_or(Theme::Default);
     Ok(d)
 }
 
@@ -1225,6 +1222,5 @@ mod tests {
         assert_eq!(d.config.diagram_margin_x, 20.0);
         assert_eq!(d.config.colors["person"].0, "#123456");
         assert_eq!(d.config.fonts["message"].size, 10.0);
-        assert_eq!(d.theme, Theme::Dark);
     }
 }

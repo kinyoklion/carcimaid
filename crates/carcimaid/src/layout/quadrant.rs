@@ -6,7 +6,8 @@
 //! operation for operation, so the coordinates carry the same floating-point
 //! digits.
 
-use crate::ir::{QuadrantChart, QuadrantStyles, Theme};
+use crate::ir::{QuadrantChart, QuadrantStyles};
+use crate::theme::ThemeVariables;
 
 /// A text, as the renderer's `<text>` takes it.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,7 +59,7 @@ pub struct QuadrantDot {
 /// A laid-out quadrant chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutQuadrant {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub width: f64,
     pub height: f64,
     pub use_max_width: bool,
@@ -87,127 +88,18 @@ struct Colors {
 
 /// The theme's `quadrant*` variables with the `themeVariables` overrides.
 fn colors(q: &QuadrantChart) -> Colors {
-    let (fills, texts, text, border) = match q.theme {
-        Theme::Default => (
-            ["#ECECFF", "#f1f1ff", "#f6f6ff", "#fbfbff"],
-            ["#131300", "#0e0e00", "#090900", "#040400"],
-            "#131300",
-            "rgb(199, 199, 241)",
-        ),
-        Theme::Base => (
-            ["#fff4dd", "#fff9e2", "#fffee7", "#ffffec"],
-            ["#333", "#2e2e2e", "#292929", "#242424"],
-            "#333",
-            "rgb(238, 222, 187)",
-        ),
-        Theme::Forest => (
-            ["#cde498", "#d2e99d", "#d7eea2", "#dcf3a7"],
-            ["#321b67", "#2d1662", "#28115d", "#230c58"],
-            "#321b67",
-            "rgb(171, 181, 148)",
-        ),
-        Theme::Dark => (
-            ["#1f2020", "#242525", "#292a2a", "#2e2f2f"],
-            ["#e0dfdf", "#dbdada", "#d6d5d5", "#d1d0d0"],
-            "#e0dfdf",
-            "rgb(204, 204, 204)",
-        ),
-        Theme::Neutral => (
-            ["#eee", "#f3f3f3", "#f8f8f8", "#fdfdfd"],
-            ["#111111", "#0c0c0c", "#070707", "#020202"],
-            "#111111",
-            "rgb(213, 213, 213)",
-        ),
-    };
-    let over = |key: &str| {
-        q.theme_overrides
-            .iter()
-            .rev()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-    };
-    let get = |key: &str, default: &str| over(key).unwrap_or_else(|| default.to_string());
-    let quadrant_fill = [1, 2, 3, 4].map(|i| get(&format!("quadrant{i}Fill"), fills[i - 1]));
-    let quadrant_text = [1, 2, 3, 4].map(|i| get(&format!("quadrant{i}TextFill"), texts[i - 1]));
-    // The themes compute `quadrantPointFill || isDark(quadrant1Fill) ?
-    // lighten(quadrant1Fill) : darken(quadrant1Fill)`: either way the
-    // lightness is adjusted by an undefined amount. mermaid only recomputes
-    // the variables from the overrides when the configuration names the theme.
-    let point_base = if q.theme_explicit {
-        quadrant_fill[0].as_str()
-    } else {
-        fills[0]
-    };
-    let point_fill = over("quadrantPointFill").unwrap_or_else(|| nan_lightness(point_base));
+    let vars = ThemeVariables::new(&q.theming);
+    let get = |name: &str| vars.get(name).to_string();
     Colors {
-        point_fill,
-        point_text: get("quadrantPointTextFill", text),
-        x_axis_text: get("quadrantXAxisTextFill", text),
-        y_axis_text: get("quadrantYAxisTextFill", text),
-        title: get("quadrantTitleFill", text),
-        internal_border: over("quadrantInternalBorderStrokeFill")
-            .map_or_else(|| border.to_string(), |c| css_color(&c)),
-        external_border: over("quadrantExternalBorderStrokeFill")
-            .map_or_else(|| border.to_string(), |c| css_color(&c)),
-        quadrant_fill,
-        quadrant_text,
-    }
-}
-
-/// The red, green and blue channels of a `#rgb` / `#rrggbb` colour.
-fn hex_rgb(c: &str) -> Option<[u8; 3]> {
-    let h = c.trim().strip_prefix('#')?;
-    if !h.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let ch = |s: &str| u8::from_str_radix(s, 16).ok();
-    match h.len() {
-        3 => {
-            let d = |i: usize| ch(&h[i..=i].repeat(2));
-            Some([d(0)?, d(1)?, d(2)?])
-        }
-        6 => Some([ch(&h[0..2])?, ch(&h[2..4])?, ch(&h[4..6])?]),
-        _ => None,
-    }
-}
-
-/// khroma's `lighten`/`darken` without an amount: the colour's hue and
-/// saturation, and a lightness of `NaN`.
-fn nan_lightness(c: &str) -> String {
-    let [r, g, b] = hex_rgb(c)
-        .unwrap_or([0, 0, 0])
-        .map(|v| f64::from(v) / 255.0);
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let (h, s) = if max == min {
-        (0.0, 0.0)
-    } else {
-        let d = max - min;
-        let l = (max + min) / 2.0;
-        let s = if l > 0.5 {
-            d / (2.0 - max - min)
-        } else {
-            d / (max + min)
-        };
-        let h = if max == r {
-            (g - b) / d + if g < b { 6.0 } else { 0.0 }
-        } else if max == g {
-            (b - r) / d + 2.0
-        } else {
-            (r - g) / d + 4.0
-        };
-        (h * 60.0, s * 100.0)
-    };
-    let round = |v: f64| crate::layout::xychart::js_num((v * 1e10).round() / 1e10);
-    format!("hsl({}, {}%, NaN%)", round(h), round(s))
-}
-
-/// A colour as the browser serialises it in a `style` attribute: hex
-/// colours become `rgb(…)`, anything else is kept as written.
-fn css_color(c: &str) -> String {
-    match hex_rgb(c) {
-        Some([r, g, b]) => format!("rgb({r}, {g}, {b})"),
-        None => c.trim().to_string(),
+        point_fill: get("quadrantPointFill"),
+        point_text: get("quadrantPointTextFill"),
+        x_axis_text: get("quadrantXAxisTextFill"),
+        y_axis_text: get("quadrantYAxisTextFill"),
+        title: get("quadrantTitleFill"),
+        internal_border: vars.inline_color("quadrantInternalBorderStrokeFill"),
+        external_border: vars.inline_color("quadrantExternalBorderStrokeFill"),
+        quadrant_fill: [1, 2, 3, 4].map(|i| get(&format!("quadrant{i}Fill"))),
+        quadrant_text: [1, 2, 3, 4].map(|i| get(&format!("quadrant{i}TextFill"))),
     }
 }
 
@@ -466,7 +358,7 @@ pub fn layout(q: &QuadrantChart) -> LaidOutQuadrant {
     });
 
     LaidOutQuadrant {
-        theme: q.theme,
+        theme_vars: ThemeVariables::new(&q.theming),
         width: c.chart_width,
         height: c.chart_height,
         use_max_width: c.use_max_width,
@@ -477,25 +369,5 @@ pub fn layout(q: &QuadrantChart) -> LaidOutQuadrant {
         points,
         axis_labels,
         title,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn point_fill_keeps_hue_and_saturation() {
-        assert_eq!(nan_lightness("#ECECFF"), "hsl(240, 100%, NaN%)");
-        assert_eq!(nan_lightness("#fff4dd"), "hsl(40.5882352941, 100%, NaN%)");
-        assert_eq!(nan_lightness("#1f2020"), "hsl(180, 1.5873015873%, NaN%)");
-        assert_eq!(nan_lightness("#eee"), "hsl(0, 0%, NaN%)");
-    }
-
-    #[test]
-    fn style_colours_are_serialised_like_the_browser() {
-        assert_eq!(css_color("#abc"), "rgb(170, 187, 204)");
-        assert_eq!(css_color("#ff1010"), "rgb(255, 16, 16)");
-        assert_eq!(css_color("red"), "red");
     }
 }

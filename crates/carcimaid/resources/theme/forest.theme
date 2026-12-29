@@ -1,0 +1,138 @@
+# mermaid 11.15.0, src/themes/theme-forest.js
+
+[init]
+background = '#f4f4f4'
+primaryColor = '#cde498'
+secondaryColor = '#cdffb2'
+background = 'white'
+mainBkg = '#cde498'
+secondBkg = '#cdffb2'
+lineColor = 'green'
+border1 = '#13540c'
+border2 = '#6eaa49'
+arrowheadColor = 'green'
+fontFamily = '"trebuchet ms", verdana, arial, sans-serif'
+fontSize = '16px'
+tertiaryColor = lighten('#cde498', 10)
+primaryBorderColor = border(primaryColor)
+secondaryBorderColor = border(secondaryColor)
+tertiaryBorderColor = border(tertiaryColor)
+primaryTextColor = invert(primaryColor)
+secondaryTextColor = invert(secondaryColor)
+tertiaryTextColor = invert(primaryColor)
+lineColor = invert(background)
+textColor = invert(background)
+radius = 5
+strokeWidth = 1
+titleColor = '#333'
+edgeLabelBackground = '#e8e8e8'
+actorTextColor = 'black'
+signalColor = '#333'
+signalTextColor = '#333'
+labelBoxBorderColor = '#326932'
+noteBkgColor = '#fff5ad'
+activationBorderColor = '#666'
+activationBkgColor = '#f4f4f4'
+sequenceNumberColor = 'white'
+sectionBkgColor = '#6eaa49'
+altSectionBkgColor = 'white'
+sectionBkgColor2 = '#6eaa49'
+excludeBkgColor = '#eeeeee'
+taskBkgColor = '#487e3a'
+taskTextLightColor = 'white'
+taskTextDarkColor = 'black'
+taskTextClickableColor = '#003163'
+gridColor = 'lightgrey'
+doneTaskBkgColor = 'lightgrey'
+doneTaskBorderColor = 'grey'
+critBorderColor = '#ff8888'
+critBkgColor = 'red'
+todayLineColor = 'red'
+vertLineColor = '#00BFFF'
+personBorder = primaryBorderColor
+personBkg = mainBkg
+archEdgeWidth = '3'
+archGroupBorderColor = primaryBorderColor
+archGroupBorderWidth = '2px'
+noteFontWeight = 'normal'
+fontWeight = 'normal'
+labelColor = 'black'
+errorBkgColor = '#552222'
+errorTextColor = '#552222'
+useGradient = true
+gradientStart = primaryBorderColor
+gradientStop = secondaryBorderColor
+dropShadow = 'drop-shadow( 1px 2px 2px rgba(185,185,185,0.5))'
+
+[update]
+actorBorder = darken(mainBkg, 20)
+actorBkg = mainBkg
+labelBoxBkgColor = actorBkg
+labelTextColor = actorTextColor
+loopTextColor = actorTextColor
+use main
+actorLineColor = actorBorder
+use scale
+cScalePeer1 ||= darken(secondaryColor, 45)
+cScalePeer2 ||= darken(tertiaryColor, 40)
+12x cScale# = darken(cScale#, 10)
+12x cScalePeer# ||= darken(cScale#, 25)
+12x cScaleInv# ||= adjust(cScale#, 180, 0, 0)
+scaleLabelColor = scaleLabelColor || labelTextColor
+12x cScaleLabel# ||= scaleLabelColor
+nodeBkg = mainBkg
+nodeBorder = border1
+clusterBkg = secondBkg
+clusterBorder = border2
+defaultLinkColor = lineColor
+taskBorderColor = border1
+taskTextColor = taskTextLightColor
+taskTextOutsideColor = taskTextDarkColor
+activeTaskBorderColor = taskBorderColor
+activeTaskBkgColor = mainBkg
+archEdgeColor = lineColor
+archEdgeArrowColor = lineColor
+rowOdd ||= lighten(mainBkg, 75) || '#ffffff'
+rowEven ||= lighten(mainBkg, 20)
+use state
+altBackground ||= '#f0f0f0'
+compositeTitleBackground ||= mainBkg
+compositeBorder ||= nodeBorder
+innerEndBackground = primaryBorderColor
+specialStateColor = lineColor
+errorBkgColor ||= tertiaryColor
+errorTextColor ||= tertiaryTextColor
+transitionColor ||= lineColor
+classText = primaryTextColor
+use journey
+pie1 ||= primaryColor
+pie2 ||= secondaryColor
+pie3 ||= tertiaryColor
+pie4 ||= adjust(primaryColor, 0, 0, -30)
+pie5 ||= adjust(secondaryColor, 0, 0, -30)
+pie6 ||= adjust(tertiaryColor, 40, 0, -40)
+pie7 ||= adjust(primaryColor, 60, 0, -10)
+pie8 ||= adjust(primaryColor, -60, 0, -10)
+pie9 ||= adjust(primaryColor, 120, 0, 0)
+pie10 ||= adjust(primaryColor, 60, 0, -50)
+pie11 ||= adjust(primaryColor, -60, 0, -50)
+pie12 ||= adjust(primaryColor, 120, 0, -50)
+use pie-text
+use venn
+use venn-text
+use quadrant
+packet.startByteColor = primaryTextColor
+packet.endByteColor = primaryTextColor
+packet.labelColor = primaryTextColor
+packet.titleColor = primaryTextColor
+packet.blockStrokeColor = primaryTextColor
+packet.blockFillColor = mainBkg
+use radar
+use wardley
+use xychart
+xyChart.plotColorPalette ||= '#CDE498,#FF6B6B,#A0D2DB,#D7BDE2,#F0F0F0,#FFC3A0,#7FD8BE,#FF9A8B,#FAF3E0,#FFF176'
+use requirement-2
+use git-colors
+use git-labels
+use event-modeling
+use er

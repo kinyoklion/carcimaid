@@ -1,0 +1,14 @@
+---
+config: {"theme": "base", "themeVariables": {"primaryColor": "#224466", "primaryTextColor": "#ffffff", "background": "#222222", "darkMode": true, "lineColor": "#ff8800", "fontSize": "20px", "fontFamily": "Courier New, monospace"}}
+---
+block-beta
+    columns 3
+    a["Input"] b("Filter") c{"Valid?"}
+    block:group:2
+        columns 2
+        d["One"] e(["Two"])
+    end
+    f[("Store")]
+    a --> b
+    b -- "then" --> c
+    c --> f

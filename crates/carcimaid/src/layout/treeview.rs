@@ -68,7 +68,7 @@ struct Open {
 
 /// Lay out a tree view.
 pub fn layout(d: &TreeViewDiagram) -> LaidOutTreeView {
-    let theme_vars = ThemeVariables::new(d.theme, d.theme_explicit, &d.theme_variables);
+    let theme_vars = ThemeVariables::new(&d.theming);
     let font = theme_vars.font().sized(&d.label_font_size);
     let mut items = Vec::with_capacity(d.nodes.len() * 3 + 2);
     let (mut width, mut height) = (0.0, 0.0);

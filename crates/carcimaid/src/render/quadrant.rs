@@ -8,24 +8,9 @@
 use std::fmt::Write;
 
 use super::{escape, ID};
-use crate::ir::Theme;
 use crate::layout::quadrant::{LaidOutQuadrant, QuadrantText};
 use crate::layout::xychart::js_num;
 use crate::Background;
-
-/// mermaid's quadrant chart stylesheet per theme, as the oracle emits it (for
-/// the root id `my-svg`). Quadrant charts style everything with attributes,
-/// so this is only the stylesheet every diagram carries, the same as the
-/// xychart's.
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/xychart/default.css"),
-        Theme::Base => include_str!("../../resources/xychart/base.css"),
-        Theme::Forest => include_str!("../../resources/xychart/forest.css"),
-        Theme::Dark => include_str!("../../resources/xychart/dark.css"),
-        Theme::Neutral => include_str!("../../resources/xychart/neutral.css"),
-    }
-}
 
 /// Text content as the CLI writes it out: d3 sets it, mermaid's
 /// `decodeEntities` turns the `#name;` placeholders into character
@@ -126,7 +111,8 @@ pub fn to_svg(q: &LaidOutQuadrant, background: &Background) -> String {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
     s.push_str("<style>");
-    s.push_str(stylesheet(q.theme));
+    // No rules of its own: attributes style everything.
+    s.push_str(&q.theme_vars.stylesheet(""));
     s.push_str(r#"</style><g/><g class="main"><g class="quadrants">"#);
     for b in &q.quadrants {
         let _ = write!(

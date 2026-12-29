@@ -20,8 +20,9 @@
 
 use std::collections::HashMap;
 
-use crate::ir::{BlockArrowType, BlockClassDef, BlockDiagram, BlockKind, Theme};
-use crate::text;
+use crate::ir::{BlockArrowType, BlockClassDef, BlockDiagram, BlockKind};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 use crate::Result;
 
 /// `config.block.padding` (and the layout's `padding`).
@@ -30,7 +31,7 @@ const PADDING: f64 = 8.0;
 /// A laid-out block diagram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutBlock {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub class_defs: Vec<BlockClassDef>,
     /// The blocks, in drawing order (pre-order over the hierarchy, spaces
     /// left out).
@@ -158,6 +159,7 @@ struct Item {
 
 /// Lay out a block diagram.
 pub fn layout(d: &BlockDiagram) -> Result<LaidOutBlock> {
+    let font = ThemeVariables::new(&d.theming).font();
     let mut items: Vec<Item> = d
         .blocks
         .iter()
@@ -181,12 +183,12 @@ pub fn layout(d: &BlockDiagram) -> Result<LaidOutBlock> {
     let labels: Vec<Label> = d
         .blocks
         .iter()
-        .map(|b| node_label(&b.label, b.kind != BlockKind::BlockArrow))
+        .map(|b| node_label(&b.label, b.kind != BlockKind::BlockArrow, font))
         .collect();
     for &i in &order {
         let b = &d.blocks[i];
         let geo = shape(b.kind, &labels[i], &b.directions, None, b.width_in_columns);
-        let (x0, y0, x1, y1) = union_label(geo.bbox, &labels[i]);
+        let (x0, y0, x1, y1) = union_label(geo.bbox, &labels[i], font);
         items[i].size = Some(Size {
             width: f32r(x1 - x0),
             height: f32r(y1 - y0),
@@ -265,7 +267,7 @@ pub fn layout(d: &BlockDiagram) -> Result<LaidOutBlock> {
         let label = (!e.label.is_empty()).then(|| EdgeLabel {
             x: mid.0,
             y: mid.1,
-            label: edge_label(&e.label),
+            label: edge_label(&e.label, font),
         });
         edges.push(EdgePath {
             id: e.id.clone(),
@@ -280,7 +282,7 @@ pub fn layout(d: &BlockDiagram) -> Result<LaidOutBlock> {
 
     let magic = (0.125 * (bw / bh) + 0.5).floor().max(1.0);
     Ok(LaidOutBlock {
-        theme: d.theme,
+        theme_vars: ThemeVariables::new(&d.theming),
         class_defs: d.class_defs.clone(),
         nodes,
         edges,
@@ -635,20 +637,20 @@ fn decode(w: &str) -> String {
 }
 
 /// The single-precision baseline of row `i` (`y = i·1.1 − 0.1em`,
-/// `dy = 1.1em` at 16px).
-fn row_baseline(i: usize) -> f32 {
+/// `dy = 1.1em`) at a font size.
+fn row_baseline(i: usize, size: f64) -> f32 {
     let em: f64 = crate::layout::xychart::js_num(i as f64 * 1.1 - 0.1)
         .parse()
         .unwrap_or(0.0);
-    let y = em as f32 * 16.0_f32;
-    let dy = 1.1_f32 * 16.0_f32;
+    let y = em as f32 * size as f32;
+    let dy = 1.1_f32 * size as f32;
     y + dy
 }
 
 /// Measure rows as `getBBox` reports a `<text>` holding them; `centered`
 /// for `text-anchor: middle`.
-fn measure(rows: Vec<Vec<String>>, centered: bool) -> Label {
-    let (ascent, descent) = text::ascent_descent(16.0);
+fn measure(rows: Vec<Vec<String>>, centered: bool, font: Font) -> Label {
+    let (ascent, descent) = font.ascent_descent();
     let mut top: Option<f32> = None;
     let mut bottom: f32 = 0.0;
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
@@ -657,10 +659,10 @@ fn measure(rows: Vec<Vec<String>>, centered: bool) -> Label {
             continue;
         }
         let line = r.join(" ");
-        let base = row_baseline(i);
+        let base = row_baseline(i, font.size);
         top.get_or_insert(base - ascent as f32);
-        bottom = base + (descent + text::descent_overflow(&line, 16.0)) as f32;
-        let (l, h, pen) = row_extent(r);
+        bottom = base + (descent + font.descent_overflow(&line)) as f32;
+        let (l, h, pen) = row_extent(r, font);
         let shift = if centered { pen / 2.0 } else { 0.0 };
         lo = lo.min(l - shift);
         hi = hi.max(h - shift);
@@ -687,11 +689,11 @@ fn measure(rows: Vec<Vec<String>>, centered: bool) -> Label {
 /// one after the first led by a space), shaped on its own (no kerning
 /// across words), and each one's advance is reported in 26.6 fixed point,
 /// rounded up; ink reaching past the advance (an `L`'s foot) counts as is.
-fn row_extent(words: &[String]) -> (f64, f64, f64) {
+fn row_extent(words: &[String], font: Font) -> (f64, f64, f64) {
     let (mut lo, mut hi, mut pen) = (0.0_f64, 0.0_f64, 0.0_f64);
     for (i, w) in words.iter().enumerate() {
         let seg = if i == 0 { w.clone() } else { format!(" {w}") };
-        let (l, h, a) = text::text_extent(&seg, 16.0);
+        let (l, h, a) = font.extent(&seg);
         let a = (a * 64.0).ceil() / 64.0;
         lo = lo.min(pen + l);
         hi = hi.max(pen + h.max(a));
@@ -702,13 +704,13 @@ fn row_extent(words: &[String]) -> (f64, f64, f64) {
 
 /// A block's label. Block arrows are measured before their group has the
 /// `flowchart-label` class (whose stylesheet centres the text).
-fn node_label(text: &str, centered: bool) -> Label {
-    measure(label_rows(&escape_stray(text)), centered)
+fn node_label(text: &str, centered: bool, font: Font) -> Label {
+    measure(label_rows(&escape_stray(text)), centered, font)
 }
 
 /// An edge label (`text-anchor="middle"`).
-fn edge_label(text: &str) -> Label {
-    measure(label_rows(&escape_stray(text)), true)
+fn edge_label(text: &str, font: Font) -> Label {
+    measure(label_rows(&escape_stray(text)), true, font)
 }
 
 /// What DOMPurify's round trip (`sanitizeText`) does to a label's markup
@@ -744,14 +746,14 @@ fn escape_stray(text: &str) -> String {
 
 /// The natural size's box: the shape's `getBBox` unioned with the label's
 /// (centred by the stylesheet by then, and shifted up by half its height).
-fn union_label(b: Option<(f64, f64, f64, f64)>, l: &Label) -> (f64, f64, f64, f64) {
+fn union_label(b: Option<(f64, f64, f64, f64)>, l: &Label, font: Font) -> (f64, f64, f64, f64) {
     let (mut x0, mut y0, mut x1, mut y1) = match b {
         Some(b) => (b.0, b.1, b.0 + b.2, b.1 + b.3),
         // An empty rect (a composite's) adds nothing.
         None => (f64::MAX, f64::MAX, f64::MIN, f64::MIN),
     };
     if l.width > 0.0 || l.height > 0.0 {
-        let centred = centred_box(l);
+        let centred = centred_box(l, font);
         let ly = -l.height / 2.0 + l.y;
         x0 = x0.min(centred.0);
         x1 = x1.max(centred.1);
@@ -765,13 +767,13 @@ fn union_label(b: Option<(f64, f64, f64, f64)>, l: &Label) -> (f64, f64, f64, f6
 }
 
 /// A label's horizontal extent once centred.
-fn centred_box(l: &Label) -> (f64, f64) {
+fn centred_box(l: &Label, font: Font) -> (f64, f64) {
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for r in &l.rows {
         if r.is_empty() {
             continue;
         }
-        let (a, b, pen) = row_extent(r);
+        let (a, b, pen) = row_extent(r, font);
         lo = lo.min(a - pen / 2.0);
         hi = hi.max(b - pen / 2.0);
     }
@@ -1497,11 +1499,15 @@ mod tests {
 
     #[test]
     fn rows_stack_in_single_precision() {
-        let two = measure(label_rows("First line<br>second line"), true);
+        let two = measure(
+            label_rows("First line<br>second line"),
+            true,
+            Font::default(),
+        );
         assert_eq!(two.height, 36.599998474121094);
-        let three = measure(label_rows("one\\ntwo\\nthree"), true);
+        let three = measure(label_rows("one\\ntwo\\nthree"), true, Font::default());
         assert_eq!(three.height, 54.19999694824219);
-        let one = measure(label_rows("apa"), true);
+        let one = measure(label_rows("apa"), true, Font::default());
         assert_eq!((one.y, one.height), (1.0, 19.0));
     }
 

@@ -11,10 +11,11 @@
 //! inline styles are modelled as Chromium's declaration blocks
 //! ([`InlineStyle`]).
 
-use crate::ir::{Theme, Treemap, TreemapNode};
+use crate::ir::{Treemap, TreemapNode};
 use crate::layout::xychart::js_round;
 use crate::numfmt::Format;
 use crate::text;
+use crate::theme::ThemeVariables;
 use crate::{Error, Result};
 
 const SECTION_INNER_PADDING: f64 = 10.0;
@@ -64,7 +65,7 @@ pub struct Leaf {
 /// A laid-out treemap.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaidOutTreemap {
-    pub theme: Theme,
+    pub theme_vars: ThemeVariables,
     pub title: Option<String>,
     pub acc_title: Option<String>,
     pub acc_descr: Option<String>,
@@ -85,173 +86,15 @@ pub struct LaidOutTreemap {
     pub class_css: Vec<(String, String)>,
 }
 
-// ---------------------------------------------------------------------------
-// Theme colours
-// ---------------------------------------------------------------------------
-
-/// `themeVariables.cScale0..11`, `cScalePeer0..11` and `cScaleLabel0..11`,
-/// as the oracle's stylesheet resolves them for each theme.
-pub(crate) struct Scales {
-    pub(crate) fill: [&'static str; 12],
-    peer: [&'static str; 12],
-    label: [&'static str; 12],
-}
-
-pub(crate) fn scales(theme: Theme) -> Scales {
-    match theme {
-        Theme::Default => Scales {
-            fill: [
-                "hsl(240, 100%, 76.2745098039%)",
-                "hsl(60, 100%, 73.5294117647%)",
-                "hsl(80, 100%, 76.2745098039%)",
-                "hsl(270, 100%, 76.2745098039%)",
-                "hsl(300, 100%, 76.2745098039%)",
-                "hsl(330, 100%, 76.2745098039%)",
-                "hsl(0, 100%, 76.2745098039%)",
-                "hsl(30, 100%, 76.2745098039%)",
-                "hsl(90, 100%, 76.2745098039%)",
-                "hsl(150, 100%, 76.2745098039%)",
-                "hsl(180, 100%, 76.2745098039%)",
-                "hsl(210, 100%, 76.2745098039%)",
-            ],
-            peer: [
-                "hsl(240, 100%, 61.2745098039%)",
-                "hsl(60, 100%, 48.5294117647%)",
-                "hsl(80, 100%, 56.2745098039%)",
-                "hsl(270, 100%, 61.2745098039%)",
-                "hsl(300, 100%, 61.2745098039%)",
-                "hsl(330, 100%, 61.2745098039%)",
-                "hsl(0, 100%, 61.2745098039%)",
-                "hsl(30, 100%, 61.2745098039%)",
-                "hsl(90, 100%, 61.2745098039%)",
-                "hsl(150, 100%, 61.2745098039%)",
-                "hsl(180, 100%, 61.2745098039%)",
-                "hsl(210, 100%, 61.2745098039%)",
-            ],
-            label: [
-                "#ffffff", "black", "black", "#ffffff", "black", "black", "black", "black",
-                "black", "black", "black", "black",
-            ],
-        },
-        Theme::Base => Scales {
-            fill: [
-                "hsl(40.5882352941, 100%, 68.3333333333%)",
-                "hsl(-79.4117647059, 100%, 68.3333333333%)",
-                "hsl(220.5882352941, 100%, 73.3333333333%)",
-                "hsl(70.5882352941, 100%, 68.3333333333%)",
-                "hsl(100.5882352941, 100%, 68.3333333333%)",
-                "hsl(130.5882352941, 100%, 68.3333333333%)",
-                "hsl(160.5882352941, 100%, 68.3333333333%)",
-                "hsl(190.5882352941, 100%, 68.3333333333%)",
-                "hsl(250.5882352941, 100%, 75%)",
-                "hsl(310.5882352941, 100%, 68.3333333333%)",
-                "hsl(340.5882352941, 100%, 68.3333333333%)",
-                "hsl(10.5882352941, 100%, 68.3333333333%)",
-            ],
-            peer: [
-                "hsl(40.5882352941, 100%, 58.3333333333%)",
-                "hsl(-79.4117647059, 100%, 58.3333333333%)",
-                "hsl(220.5882352941, 100%, 63.3333333333%)",
-                "hsl(70.5882352941, 100%, 58.3333333333%)",
-                "hsl(100.5882352941, 100%, 58.3333333333%)",
-                "hsl(130.5882352941, 100%, 58.3333333333%)",
-                "hsl(160.5882352941, 100%, 58.3333333333%)",
-                "hsl(190.5882352941, 100%, 58.3333333333%)",
-                "hsl(250.5882352941, 100%, 65%)",
-                "hsl(310.5882352941, 100%, 58.3333333333%)",
-                "hsl(340.5882352941, 100%, 58.3333333333%)",
-                "hsl(10.5882352941, 100%, 58.3333333333%)",
-            ],
-            label: ["#333"; 12],
-        },
-        Theme::Dark => Scales {
-            fill: [
-                "#1f2020", "#0b0000", "#4d1037", "#3f5258", "#4f2f1b", "#6e0a0a", "#3b0048",
-                "#995a01", "#154706", "#161722", "#00296f", "#01629c",
-            ],
-            peer: [
-                "hsl(180, 1.5873015873%, 22.3529411765%)",
-                "hsl(0, 100%, 12.1568627451%)",
-                "hsl(321.6393442623, 65.5913978495%, 28.2352941176%)",
-                "hsl(194.4, 16.5562913907%, 39.6078431373%)",
-                "hsl(23.0769230769, 49.0566037736%, 30.7843137255%)",
-                "hsl(0, 83.3333333333%, 33.5294117647%)",
-                "hsl(289.1666666667, 100%, 24.1176470588%)",
-                "hsl(35.1315789474, 98.7012987013%, 40.1960784314%)",
-                "hsl(106.1538461538, 84.4155844156%, 25.0980392157%)",
-                "hsl(235, 21.4285714286%, 20.9803921569%)",
-                "hsl(217.8378378378, 100%, 31.7647058824%)",
-                "hsl(202.4516129032, 98.7261146497%, 40.7843137255%)",
-            ],
-            label: ["lightgrey"; 12],
-        },
-        Theme::Forest => Scales {
-            fill: [
-                "hsl(78.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(98.961038961, 100%, 74.9019607843%)",
-                "hsl(78.1578947368, 58.4615384615%, 74.5098039216%)",
-                "hsl(108.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(138.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(168.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(198.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(228.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(288.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(348.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(18.1578947368, 58.4615384615%, 64.5098039216%)",
-                "hsl(48.1578947368, 58.4615384615%, 64.5098039216%)",
-            ],
-            peer: [
-                "hsl(78.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(98.961038961, 100%, 39.9019607843%)",
-                "hsl(78.1578947368, 58.4615384615%, 44.5098039216%)",
-                "hsl(108.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(138.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(168.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(198.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(228.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(288.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(348.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(18.1578947368, 58.4615384615%, 39.5098039216%)",
-                "hsl(48.1578947368, 58.4615384615%, 39.5098039216%)",
-            ],
-            label: ["black"; 12],
-        },
-        Theme::Neutral => Scales {
-            fill: [
-                "#555", "#F4F4F4", "#555", "#BBB", "#777", "#999", "#DDD", "#FFF", "#DDD", "#BBB",
-                "#999", "#777",
-            ],
-            peer: [
-                "hsl(0, 0%, 23.3333333333%)",
-                "hsl(0, 0%, 85.6862745098%)",
-                "hsl(0, 0%, 23.3333333333%)",
-                "hsl(0, 0%, 63.3333333333%)",
-                "hsl(0, 0%, 36.6666666667%)",
-                "hsl(0, 0%, 50%)",
-                "hsl(0, 0%, 76.6666666667%)",
-                "hsl(0, 0%, 90%)",
-                "hsl(0, 0%, 76.6666666667%)",
-                "hsl(0, 0%, 63.3333333333%)",
-                "hsl(0, 0%, 50%)",
-                "hsl(0, 0%, 36.6666666667%)",
-            ],
-            label: [
-                "#F4F4F4", "#333", "#F4F4F4", "#333", "#333", "#333", "#333", "#333", "#333",
-                "#333", "#333", "#333",
-            ],
-        },
-    }
-}
-
 /// d3's `scaleOrdinal` with an implicit domain: each new key takes the next
 /// colour, wrapping around the range.
-struct Ordinal {
-    range: Vec<&'static str>,
+struct Ordinal<'a> {
+    range: Vec<&'a str>,
     domain: Vec<String>,
 }
 
-impl Ordinal {
-    fn new(range: Vec<&'static str>) -> Ordinal {
+impl<'a> Ordinal<'a> {
+    fn new(range: Vec<&'a str>) -> Ordinal<'a> {
         Ordinal {
             range,
             domain: Vec::new(),
@@ -999,6 +842,7 @@ fn px(size: f64) -> String {
 
 /// Lay out a treemap.
 pub fn layout(t: &Treemap) -> Result<LaidOutTreemap> {
+    let vars = ThemeVariables::new(&t.theming);
     let c = &t.config;
     let title_height = if t.title.is_some() { 30.0 } else { 0.0 };
     let dim = |v: Option<f64>, default: f64| match v {
@@ -1031,10 +875,12 @@ pub fn layout(t: &Treemap) -> Result<LaidOutTreemap> {
     let scale = (shown_w / svg_w).min(shown_h / svg_h) as f32;
     let measure = |t: &str, size: f64, bold: bool| text::computed_text_length(t, size, bold, scale);
 
-    let sc = scales(t.theme);
-    let mut fill_scale = Ordinal::new(std::iter::once("transparent").chain(sc.fill).collect());
-    let mut peer_scale = Ordinal::new(std::iter::once("transparent").chain(sc.peer).collect());
-    let mut label_scale = Ordinal::new(sc.label.to_vec());
+    let ramp =
+        |name: &str| -> Vec<&str> { (0..12).map(|i| vars.get(&format!("{name}{i}"))).collect() };
+    let with_transparent = |name: &str| Ordinal::new([vec!["transparent"], ramp(name)].concat());
+    let mut fill_scale = with_transparent("cScale");
+    let mut peer_scale = with_transparent("cScalePeer");
+    let mut label_scale = Ordinal::new(ramp("cScaleLabel"));
 
     let root = TreemapNode {
         name: String::new(),
@@ -1288,7 +1134,7 @@ pub fn layout(t: &Treemap) -> Result<LaidOutTreemap> {
     let w = (x1 as f32 - x0 as f32) as f64;
     let hgt = (y1 as f32 - y0 as f32) as f64;
     Ok(LaidOutTreemap {
-        theme: t.theme,
+        theme_vars: vars.clone(),
         title: t.title.clone(),
         acc_title: t.acc_title.clone(),
         acc_descr: t.acc_descr.clone(),

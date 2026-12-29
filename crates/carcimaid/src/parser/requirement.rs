@@ -622,6 +622,11 @@ impl Parser {
     }
 
     fn parse(&mut self) -> Result<()> {
+        // Comments and `%%{init}%%` directives before the header are gone, line
+        // break and all, by the time mermaid parses.
+        while self.peek() == &Tok::Newline {
+            self.at += 1;
+        }
         // start: directive NEWLINE? start | RD NEWLINE diagram EOF
         loop {
             if self.directive()? {
@@ -965,9 +970,6 @@ pub fn parse(original: &str, source: &str) -> Result<RequirementDiagram> {
     let (req_at, elem_at) = (p.req_at, p.elem_at);
     let mut d = p.d;
     let entries = super::config::entries(original);
-    if let Some(th) = super::config::get(&entries, "theme").and_then(super::theme_from_str) {
-        d.theme = th;
-    }
     let num = |k: &str| super::config::get(&entries, k).and_then(|v| v.parse::<f64>().ok());
     d.node_spacing = num("state.nodeSpacing");
     d.rank_spacing = num("state.rankSpacing");

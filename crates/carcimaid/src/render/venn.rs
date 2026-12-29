@@ -15,7 +15,7 @@ use crate::layout::xychart::js_num;
 use crate::Background;
 
 /// mermaid's venn stylesheet, its colours left as `${variable}`s.
-const STYLE: &str = include_str!("../../resources/venn/style.css");
+const STYLE: &str = include_str!("../../resources/style/venn.css");
 
 /// The inline style of a `text` node.
 const NODE_STYLE: &str = concat!(

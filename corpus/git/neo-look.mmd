@@ -1,0 +1,14 @@
+---
+config: {"look": "neo"}
+---
+gitGraph
+    commit id: "first"
+    branch develop
+    commit id: "try" type: HIGHLIGHT
+    commit id: "again"
+    checkout main
+    commit id: "fix" tag: "v1.0"
+    merge develop
+    commit id: "undo" type: REVERSE
+    branch late
+    cherry-pick id: "again"

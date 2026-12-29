@@ -14,12 +14,12 @@ use std::collections::HashMap;
 use crate::ir::{
     Direction, Edge, EdgeStyle, Flowchart, Node, NodeShape, StateDiagram, StateShape, Subgraph,
 };
-use crate::layout::class::{namespace_key, replay_extraction, MiniGraph, TEXT_HEIGHT};
+use crate::layout::class::{namespace_key, replay_extraction, MiniGraph};
 use crate::layout::graphlib::{adjust, cut_path, GraphEdge};
 use crate::layout::{LaidOutFlowchart, Member};
+use crate::text::Font;
+use crate::theme::ThemeVariables;
 
-/// Extra height of each further text line (1.1em at 16px).
-pub const LINE_STEP: f64 = 17.6;
 /// Width mermaid's labels wrap at.
 pub const WRAP: f64 = 200.0;
 /// Width of the end state's sketched circle (its `getBBox`).
@@ -74,20 +74,22 @@ pub fn markdown_text(text: &str) -> String {
 }
 
 /// Wrapped label lines and the label's (width, height).
-pub fn text_box(text: &str) -> (Vec<Vec<String>>, f64, f64) {
-    let lines = crate::text::wrap_label_advance(&markdown_text(text), WRAP, 16.0);
-    let w = crate::text::rows_width(&lines, 16.0);
+pub fn text_box(text: &str, font: Font) -> (Vec<Vec<String>>, f64, f64) {
+    rows_box(font.wrap_advance(&markdown_text(text), WRAP), font)
+}
+
+/// `lines` and their (width, height).
+fn rows_box(lines: Vec<Vec<String>>, font: Font) -> (Vec<Vec<String>>, f64, f64) {
+    let w = font.rows_width(&lines);
     let last = lines.last().map(|l| l.join(" ")).unwrap_or_default();
-    let h = TEXT_HEIGHT
-        + (lines.len().max(1) as f64 - 1.0) * LINE_STEP
-        + crate::text::descent_overflow(&last, 16.0);
+    let h = font.block_height(lines.len()) + font.descent_overflow(&last);
     (lines, w, h)
 }
 
 /// An edge label's text box: its rows are centred (`text-anchor="middle"`).
-pub fn edge_label_box(text: &str) -> (f64, f64) {
-    let (lines, _, h) = text_box(text);
-    (crate::text::centered_rows_width(&lines, 16.0), h)
+pub fn edge_label_box(text: &str, font: Font) -> (f64, f64) {
+    let (lines, _, h) = text_box(text, font);
+    (font.centered_rows_width(&lines), h)
 }
 
 /// The geometry of a `rectWithTitle` state, relative to its centre.
@@ -110,26 +112,18 @@ pub struct TitleBox {
 
 /// A `createLabel` label's lines and (width, height): plain text (no
 /// markdown), never wrapped, broken at newlines, `<br>`s and literal `\n`s.
-fn plain_box(text: &str) -> (Vec<Vec<String>>, f64, f64) {
-    let lines = crate::text::wrap_label_advance(&text.replace("\\n", "\n"), f64::INFINITY, 16.0);
-    let w = crate::text::rows_width(&lines, 16.0);
-    let last = lines.last().map(|l| l.join(" ")).unwrap_or_default();
-    let h = TEXT_HEIGHT
-        + (lines.len().max(1) as f64 - 1.0) * LINE_STEP
-        + crate::text::descent_overflow(&last, 16.0);
-    (lines, w, h)
+fn plain_box(text: &str, font: Font) -> (Vec<Vec<String>>, f64, f64) {
+    let lines = font.wrap_advance(&text.replace("\\n", "\n"), f64::INFINITY);
+    rows_box(lines, font)
 }
 
 /// mermaid's `rectWithTitle` arithmetic.
-pub fn title_box(title: &str, description: &[String]) -> TitleBox {
-    let (tl, tw, th) = plain_box(title);
+pub fn title_box(title: &str, description: &[String], font: Font) -> TitleBox {
+    let (tl, tw, th) = plain_box(title, font);
     let text = description.join("<br/>");
-    let (dl, dw, dh) = plain_box(&text);
+    let (dl, dw, dh) = plain_box(&text, font);
     // The description is measured by its first row's bounding box.
-    let dw1 = dl
-        .first()
-        .map(|l| crate::text::line_width(l, 16.0))
-        .unwrap_or(0.0);
+    let dw1 = dl.first().map(|l| font.width(&l.join(" "))).unwrap_or(0.0);
     let half = STATE_PADDING / 2.0;
     let descr_at = (
         if dw1 > tw { 0.0 } else { (tw - dw1) / 2.0 },
@@ -153,12 +147,12 @@ pub fn title_box(title: &str, description: &[String]) -> TitleBox {
         label: (-bw / 2.0, -bh / 2.0 - half + 3.0),
         title_at,
         descr_at,
-        descr_size: (dw1, TEXT_HEIGHT),
+        descr_size: (dw1, font.block_height(1)),
     }
 }
 
 /// The size a leaf node takes in the layout.
-fn node_size(n: &crate::ir::StateNode, dir: Direction) -> (f64, f64) {
+fn node_size(n: &crate::ir::StateNode, dir: Direction, font: Font) -> (f64, f64) {
     match n.shape {
         StateShape::Start => (14.0, 14.0),
         // mermaid sizes the end state by its rough.js circle's bounding box:
@@ -177,15 +171,15 @@ fn node_size(n: &crate::ir::StateNode, dir: Direction) -> (f64, f64) {
         StateShape::Choice => (28.0, 28.0),
         StateShape::LoopPoint => (0.1, 0.1),
         StateShape::RectWithTitle => {
-            let b = title_box(&n.label, &n.description);
+            let b = title_box(&n.label, &n.description, font);
             (b.rect.2, b.rect.3)
         }
         StateShape::Note => {
-            let (_, w, h) = text_box(&n.label);
+            let (_, w, h) = text_box(&n.label, font);
             (w + n.padding * 2.0, h + n.padding * 2.0)
         }
         _ => {
-            let (_, w, h) = text_box(&n.label);
+            let (_, w, h) = text_box(&n.label, font);
             (w + n.padding * 2.0, h + n.padding * 2.0)
         }
     }
@@ -263,6 +257,7 @@ fn split_self_loops(
 
 /// Lay out a state diagram.
 pub fn layout(d0: &StateDiagram) -> LaidOutState {
+    let font = ThemeVariables::new(&d0.theming).font();
     let (d, edge_marker, preset) = split_self_loops(d0);
     let d = &d;
     let index: HashMap<String, usize> = d
@@ -378,8 +373,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
 
     let chart = Flowchart {
         direction: d.direction,
-        look: d.look,
-        theme: d.theme,
+        theming: d.theming.clone(),
         nodes,
         edges,
         subgraphs,
@@ -433,13 +427,13 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
             Some(&i) if n.subgraph_ref.is_none() => {
                 let dir = scope_dir(n.subgraph);
                 node_dir.insert(n.id.clone(), dir);
-                node_size(&d.nodes[i], dir)
+                node_size(&d.nodes[i], dir, font)
             }
             _ => (0.0, 0.0),
         })
         .collect();
     let label_size = |l: &str, _: bool| {
-        let (w, h) = edge_label_box(l);
+        let (w, h) = edge_label_box(l, font);
         (w + 4.0, h + 4.0)
     };
     let title_width = |s: usize| {
@@ -447,7 +441,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         if t.is_empty() {
             0.0
         } else {
-            text_box(t).1 + STATE_PADDING
+            text_box(t, font).1 + STATE_PADDING
         }
     };
     // An extracted composite state takes its rendered group's bounding box:
@@ -496,7 +490,7 @@ pub fn layout(d0: &StateDiagram) -> LaidOutState {
         laid.clusters
             .iter()
             .find(|c| c.id == id)
-            .map(|c| (c.cx, c.cy, c.width, c.height))
+            .map(|c| (c.cx, c.cy, super::single(c.width), super::single(c.height)))
     };
     let shape_of = |pi: usize| {
         let n = &laid.nodes[pi];

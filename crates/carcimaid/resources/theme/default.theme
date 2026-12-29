@@ -1,0 +1,172 @@
+# mermaid 11.15.0, src/themes/theme-default.js
+
+[init]
+background = '#f4f4f4'
+primaryColor = '#ECECFF'
+secondaryColor = adjust(primaryColor, 120, 0, 0)
+secondaryColor = '#ffffde'
+tertiaryColor = adjust(primaryColor, -160, 0, 0)
+primaryBorderColor = border(primaryColor)
+secondaryBorderColor = border(secondaryColor)
+tertiaryBorderColor = border(tertiaryColor)
+primaryTextColor = invert(primaryColor)
+secondaryTextColor = invert(secondaryColor)
+tertiaryTextColor = invert(tertiaryColor)
+lineColor = invert(background)
+textColor = invert(background)
+background = 'white'
+mainBkg = '#ECECFF'
+secondBkg = '#ffffde'
+lineColor = '#333333'
+border1 = '#9370DB'
+primaryBorderColor = border(primaryColor)
+border2 = '#aaaa33'
+arrowheadColor = '#333333'
+fontFamily = '"trebuchet ms", verdana, arial, sans-serif'
+fontSize = '16px'
+labelBackground = 'rgba(232,232,232, 0.8)'
+textColor = '#333'
+radius = 5
+strokeWidth = 1
+actorTextColor = 'black'
+noteBkgColor = '#fff5ad'
+activationBorderColor = '#666'
+activationBkgColor = '#f4f4f4'
+sequenceNumberColor = 'white'
+clusterBkg = '#FBFBFF'
+excludeBkgColor = '#eeeeee'
+taskTextColor = taskTextLightColor
+taskTextOutsideColor = taskTextDarkColor
+sectionBkgColor = rgba(102, 102, 255, 0.49)
+altSectionBkgColor = 'white'
+sectionBkgColor2 = '#fff400'
+taskBorderColor = '#534fbc'
+taskBkgColor = '#8a90dd'
+taskTextLightColor = 'white'
+taskTextDarkColor = 'black'
+taskTextClickableColor = '#003163'
+activeTaskBorderColor = '#534fbc'
+activeTaskBkgColor = '#bfc7ff'
+gridColor = 'lightgrey'
+doneTaskBkgColor = 'lightgrey'
+doneTaskBorderColor = 'grey'
+critBorderColor = '#ff8888'
+critBkgColor = 'red'
+todayLineColor = 'red'
+vertLineColor = 'navy'
+noteFontWeight ||= 'normal'
+fontWeight ||= 'normal'
+personBorder = primaryBorderColor
+personBkg = mainBkg
+archEdgeWidth = '3'
+archGroupBorderColor = primaryBorderColor
+archGroupBorderWidth = '2px'
+labelColor = 'black'
+errorBkgColor = '#552222'
+errorTextColor = '#552222'
+useGradient = false
+gradientStart = primaryBorderColor
+gradientStop = secondaryBorderColor
+dropShadow = 'drop-shadow(1px 2px 2px rgba(185, 185, 185, 1))'
+rowOdd = 'calculated'
+rowEven = 'calculated'
+
+[update]
+use scale
+cScalePeer1 ||= darken(secondaryColor, 45)
+cScalePeer2 ||= darken(tertiaryColor, 40)
+12x cScale# = darken(cScale#, 10)
+12x cScalePeer# ||= darken(cScale#, 25)
+12x cScaleInv# ||= adjust(cScale#, 180, 0, 0)
+scaleLabelColor = scaleLabelColor || labelTextColor
+cScaleLabel0 ||= invert(labelTextColor)
+cScaleLabel3 ||= invert(labelTextColor)
+12x cScaleLabel# ||= labelTextColor
+nodeBkg = mainBkg
+nodeBorder = border1
+clusterBkg = secondBkg
+clusterBorder = border2
+defaultLinkColor = lineColor
+titleColor = textColor
+edgeLabelBackground = labelBackground
+actorBorder = border1
+actorBkg = mainBkg
+labelBoxBkgColor = actorBkg
+signalColor = textColor
+signalTextColor = textColor
+labelBoxBorderColor = actorBorder
+labelTextColor = actorTextColor
+loopTextColor = actorTextColor
+use main
+actorLineColor = actorBorder
+taskTextColor = taskTextLightColor
+taskTextOutsideColor = taskTextDarkColor
+archEdgeColor = lineColor
+archEdgeArrowColor = lineColor
+rowOdd ||= lighten(primaryColor, 75) || '#ffffff'
+rowEven ||= lighten(primaryColor, 1)
+use state
+altBackground ||= '#f0f0f0'
+compositeTitleBackground ||= mainBkg
+compositeBorder ||= nodeBorder
+innerEndBackground = nodeBorder
+specialStateColor = lineColor
+errorBkgColor ||= tertiaryColor
+errorTextColor ||= tertiaryTextColor
+transitionColor ||= lineColor
+classText = primaryTextColor
+use journey
+pie1 ||= primaryColor
+pie2 ||= secondaryColor
+pie3 ||= adjust(tertiaryColor, 0, 0, -40)
+pie4 ||= adjust(primaryColor, 0, 0, -10)
+pie5 ||= adjust(secondaryColor, 0, 0, -30)
+pie6 ||= adjust(tertiaryColor, 0, 0, -20)
+pie7 ||= adjust(primaryColor, 60, 0, -20)
+pie8 ||= adjust(primaryColor, -60, 0, -40)
+pie9 ||= adjust(primaryColor, 120, 0, -40)
+pie10 ||= adjust(primaryColor, 60, 0, -40)
+pie11 ||= adjust(primaryColor, -90, 0, -40)
+pie12 ||= adjust(primaryColor, 120, 0, -30)
+use pie-text
+venn1 ??= adjust(primaryColor, 0, 0, -30)
+venn2 ??= adjust(secondaryColor, 0, 0, -30)
+venn3 ??= adjust(tertiaryColor, 0, 0, -40)
+venn4 ??= adjust(primaryColor, 60, 0, -30)
+venn5 ??= adjust(primaryColor, -60, 0, -30)
+venn6 ??= adjust(secondaryColor, 60, 0, -30)
+venn7 ??= adjust(primaryColor, 120, 0, -30)
+venn8 ??= adjust(secondaryColor, 120, 0, -30)
+use venn-text
+use quadrant
+use radar
+use wardley
+use xychart
+xyChart.plotColorPalette ||= '#ECECFF,#8493A6,#FFC3A0,#DCDDE1,#B8E994,#D1A36F,#C3CDE6,#FFB6C1,#496078,#F8F3E3'
+requirementBackground ||= primaryColor
+requirementBorderColor ||= primaryBorderColor
+requirementBorderSize ||= '1'
+requirementTextColor ||= primaryTextColor
+relationColor ||= lineColor
+relationLabelBackground ||= labelBackground
+relationLabelColor ||= actorTextColor
+git0 ||= primaryColor
+git1 ||= secondaryColor
+git2 ||= tertiaryColor
+git3 ||= adjust(primaryColor, -30, 0, 0)
+git4 ||= adjust(primaryColor, -60, 0, 0)
+git5 ||= adjust(primaryColor, -90, 0, 0)
+git6 ||= adjust(primaryColor, 60, 0, 0)
+git7 ||= adjust(primaryColor, 120, 0, 0)
+8x git# = darkMode ? lighten(git#, 25) : darken(git#, 25)
+gitInv0 ||= darken(invert(git0), 25)
+gitInv1 ||= invert(git1)
+gitInv2 ||= invert(git2)
+gitInv3 ||= invert(git3)
+gitInv4 ||= invert(git4)
+gitInv5 ||= invert(git5)
+gitInv6 ||= invert(git6)
+gitInv7 ||= invert(git7)
+use git-labels
+use event-modeling
+use er

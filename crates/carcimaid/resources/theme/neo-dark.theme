@@ -1,0 +1,98 @@
+# mermaid 11.15.0, src/themes/theme-neo-dark.js
+
+[init]
+background = '#333'
+primaryColor = '#1f2020'
+secondaryColor = lighten(primaryColor, 16)
+tertiaryColor = adjust(primaryColor, -160, 0, 0)
+primaryBorderColor = invert(background)
+secondaryBorderColor = border(secondaryColor)
+tertiaryBorderColor = border(tertiaryColor)
+primaryTextColor = invert(primaryColor)
+secondaryTextColor = invert(secondaryColor)
+tertiaryTextColor = invert(tertiaryColor)
+mainBkg = '#2a2020'
+mainContrastColor = 'lightgrey'
+darkTextColor = lighten(invert('#323D47'), 10)
+border1 = '#ccc'
+border2 = rgba(255, 255, 255, 0.25)
+arrowheadColor = invert(background)
+fontFamily = 'arial, sans-serif'
+fontSize = '14px'
+labelBackground = '#181818'
+textColor = '#ccc'
+radius = 3
+strokeWidth = 1
+noteBkgColor = '#fff5ad'
+noteTextColor = '#333'
+fontFamily = 'arial, sans-serif'
+fontSize = '14px'
+useGradient = true
+gradientStart = '#0042eb'
+gradientStop = '#eb0042'
+dropShadow = 'drop-shadow( 1px 2px 2px rgba(185,185,185,0.2))'
+archEdgeWidth = '3'
+archGroupBorderColor = primaryBorderColor
+archGroupBorderWidth = '2px'
+noteFontWeight = 'normal'
+fontWeight = 'normal'
+secondBkg = 'calculated'
+
+[update]
+use main-2
+use text
+use flowchart-2
+use sequence
+sectionBkgColor ||= tertiaryColor
+altSectionBkgColor ||= 'white'
+sectionBkgColor ||= secondaryColor
+sectionBkgColor2 ||= primaryColor
+excludeBkgColor ||= '#eeeeee'
+taskBorderColor ||= primaryBorderColor
+taskBkgColor ||= primaryColor
+activeTaskBorderColor ||= primaryColor
+activeTaskBkgColor ||= lighten(primaryColor, 23)
+gridColor ||= 'lightgrey'
+doneTaskBkgColor ||= 'lightgrey'
+doneTaskBorderColor ||= 'grey'
+critBorderColor ||= '#ff8888'
+critBkgColor ||= 'red'
+todayLineColor ||= 'red'
+vertLineColor ||= primaryBorderColor
+taskTextColor ||= textColor
+taskTextOutsideColor ||= textColor
+taskTextLightColor ||= textColor
+taskTextColor ||= primaryTextColor
+taskTextDarkColor ||= textColor
+taskTextClickableColor ||= '#003163'
+archEdgeColor = lineColor
+archEdgeArrowColor = lineColor
+use person
+use state
+altBackground ||= '#f0f0f0'
+use state-2
+use scale-2
+use scale-derived
+classText ||= textColor
+use journey-2
+use pie
+use pie-text
+use venn-text
+use quadrant
+use xychart-2
+xyChart.plotColorPalette ||= '#FFF4DD,#FFD8B1,#FFA07A,#ECEFF1,#D6DBDF,#C3E0A8,#FFB6A4,#FFD74D,#738FA7,#FFFFF0'
+use requirement
+git0 ||= '#0b0000'
+git1 ||= '#4d1037'
+git2 ||= '#3f5258'
+git3 ||= '#4f2f1b'
+git4 ||= '#6e0a0a'
+git5 ||= '#3b0048'
+git6 ||= '#995a01'
+git7 ||= '#154706'
+gitDarkMode = true
+8x git# = lighten(git#, 25)
+8x gitInv# ||= invert(git#)
+branchLabelColor ||= darkMode ? 'black' : labelTextColor
+use git-labels-2
+use er

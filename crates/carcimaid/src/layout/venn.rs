@@ -314,9 +314,9 @@ pub fn layout(v: &VennDiagram) -> Result<LaidOutVenn> {
     if v.subsets.is_empty() {
         return Err(Error::Layout("venn: a diagram needs a set".into()));
     }
-    let theme_vars = ThemeVariables::new(v.theme, v.theme_explicit, &v.theme_variables);
+    let theme_vars = ThemeVariables::new(&v.theming);
     let var = |name: &str| theme_vars.get(name);
-    let hand_drawn = v.look == Look::HandDrawn;
+    let hand_drawn = v.theming.look == Look::HandDrawn;
     let styles = Styles(v);
     let scale = v.width / REFERENCE_WIDTH;
     let title_height = if v.title.is_empty() {

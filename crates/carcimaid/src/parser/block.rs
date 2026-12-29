@@ -32,9 +32,9 @@ const RANDOM_CALLS_BEFORE_PARSE: usize = 1;
 /// diagram, small enough that measuring and placing them all stays quick.
 const MAX_BLOCKS: usize = 10_000;
 
-/// Parse a block diagram. `source` is the full text (frontmatter included);
-/// `body` the diagram after the frontmatter.
-pub fn parse(source: &str, body: &str) -> Result<BlockDiagram> {
+/// Parse a block diagram. `body` is its text after
+/// the frontmatter.
+pub fn parse(body: &str) -> Result<BlockDiagram> {
     let body = strip_comments(body);
     let toks = lex(&body)?;
     let mut rng = V8Random::new(RANDOM_SEED);
@@ -57,16 +57,12 @@ pub fn parse(source: &str, body: &str) -> Result<BlockDiagram> {
     });
     db.index.insert("root".into(), 0);
     db.populate(doc, 0)?;
-    let mut d = BlockDiagram {
+    Ok(BlockDiagram {
         blocks: db.blocks,
         edges: db.edges,
         class_defs: db.classes,
         ..BlockDiagram::default()
-    };
-    if let Some(th) = super::config_theme(source) {
-        d.theme = th;
-    }
-    Ok(d)
+    })
 }
 
 /// mermaid drops `%%` comment lines (and `%%{…}%%` directives) before the
@@ -1239,14 +1235,14 @@ mod tests {
     #[test]
     fn huge_spaces_are_refused() {
         for src in ["block\n space:100000000", "block\n space:99999999999"] {
-            let err = parse(src, src).unwrap_err();
+            let err = parse(src).unwrap_err();
             assert!(err.to_string().contains("more than 10000 blocks"), "{err}");
         }
         // Many modest runs add up to the same cap.
         let many = format!("block\n{}", " space:5000\n".repeat(3));
-        assert!(parse(&many, &many).is_err());
+        assert!(parse(&many).is_err());
         let ok = "block\n space:9000\n a";
-        assert!(parse(ok, ok).is_ok());
+        assert!(parse(ok).is_ok());
     }
 
     #[test]
@@ -1264,7 +1260,7 @@ mod tests {
 
     #[test]
     fn lexes_shapes_links_and_arrows() {
-        let d = parse("", "block\n  A[\\\"x\"\\] C o--o F\n  b<[\"L\"]>(x, down)").unwrap();
+        let d = parse("block\n  A[\\\"x\"\\] C o--o F\n  b<[\"L\"]>(x, down)").unwrap();
         let ids: Vec<&str> = d.blocks[0]
             .children
             .iter()
@@ -1279,7 +1275,7 @@ mod tests {
 
     #[test]
     fn spaces_and_composites_take_ids_in_reduction_order() {
-        let d = parse("", "block\n columns 3\n B space\n block BL\n D\n end").unwrap();
+        let d = parse("block\n columns 3\n B space\n block BL\n D\n end").unwrap();
         let root = &d.blocks[0];
         assert_eq!(root.columns, Some(3));
         let ids: Vec<&str> = root
@@ -1292,7 +1288,7 @@ mod tests {
 
     #[test]
     fn a_repeated_block_updates_the_first() {
-        let d = parse("", "block\n a b:2 a[\"A\"]:3").unwrap();
+        let d = parse("block\n a b:2 a[\"A\"]:3").unwrap();
         assert_eq!(d.blocks[0].children.len(), 2);
         let a = &d.blocks[d.blocks[0].children[0]];
         assert_eq!(

@@ -7,35 +7,21 @@
 
 use std::fmt::Write;
 
-use super::{emit_drawable, escape, ID};
-use crate::ir::Theme;
+use super::{emit_drawable, escape, neo, ID};
+use crate::ir::Look;
 use crate::layout::er::{Label, WordType};
 use crate::layout::requirement::{edge_label_rect, edge_label_shift, LaidOutRequirement, ReqBox};
 use crate::layout::xychart::js_num;
-use crate::layout::{PlacedEdge, PlacedNode};
+use crate::layout::{LaidOutFlowchart, PlacedEdge, PlacedNode};
 use crate::Background;
 
 /// The title's baseline (`-titleTopMargin`).
 const TITLE_Y: f64 = -25.0;
-/// The title's font size (the stylesheet has no rule for it, so it is the
-/// root's 16px).
-const TITLE_FONT_SIZE: f64 = 16.0;
-/// Ascent of 16px text as Chromium's `getBBox` reports it.
-const TITLE_ASCENT: f64 = 15.0;
 /// The viewBox padding around the content.
 const VIEW_MARGIN: f64 = 8.0;
 
-/// mermaid's requirement stylesheet per theme, as the oracle emits it (for
-/// the root id `my-svg`).
-fn stylesheet(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Default => include_str!("../../resources/requirement/default.css"),
-        Theme::Base => include_str!("../../resources/requirement/base.css"),
-        Theme::Forest => include_str!("../../resources/requirement/forest.css"),
-        Theme::Dark => include_str!("../../resources/requirement/dark.css"),
-        Theme::Neutral => include_str!("../../resources/requirement/neutral.css"),
-    }
-}
+/// mermaid's own rules for this diagram type (see [`crate::theme`]).
+const STYLE: &str = include_str!("../../resources/style/requirement.css");
 
 /// The `requirement_contains` and `requirement_arrow` markers, as
 /// `markers.js` appends them.
@@ -46,6 +32,29 @@ const MARKERS: &str = concat!(
     r#"<path d="M0,0&#10;      L20,10&#10;      M20,10&#10;      L0,20"/></marker></defs>"#,
 );
 
+/// The markers. The `neo` look sizes them without regard to the line's width,
+/// and draws them in the theme's.
+fn markers(chart: &LaidOutFlowchart) -> String {
+    let classic = MARKERS.replace("SVGID", ID);
+    if chart.look != Look::Neo {
+        return classic;
+    }
+    let width = escape(chart.theme_vars.get("strokeWidth"));
+    let fixed = classic.replace(
+        r#"orient="auto""#,
+        r#"orient="auto" markerUnits="userSpaceOnUse""#,
+    );
+    let (contains, arrow) = fixed.split_at(fixed.rfind("<defs>").unwrap_or(0));
+    let contains = contains.replace("/>", &format!(r#" stroke-width="{width}"/>"#));
+    let arrow = arrow
+        .replace(
+            r#"="userSpaceOnUse""#,
+            &format!(r#"="userSpaceOnUse" stroke-width="{width}" viewBox="0 0 25 20""#),
+        )
+        .replace("/>", r#" stroke-linejoin="miter"/>"#);
+    contains + &arrow
+}
+
 /// Render a laid-out requirement diagram.
 pub fn to_svg(lr: &LaidOutRequirement, background: &Background) -> String {
     let chart = &lr.chart;
@@ -55,10 +64,12 @@ pub fn to_svg(lr: &LaidOutRequirement, background: &Background) -> String {
     let bottom = oy + chart.height;
     let (vx, vy, vw, vh) = match &chart.title {
         Some(t) => {
-            let tw = crate::text::measure_width(t, TITLE_FONT_SIZE);
+            // The stylesheet has no rule for the title.
+            let font = chart.theme_vars.font();
+            let tw = font.width(t);
             let left = ox.min(center_x - tw / 2.0 - VIEW_MARGIN);
             let right = (ox + chart.width).max(center_x + tw / 2.0 + VIEW_MARGIN);
-            let top = oy.min(TITLE_Y - TITLE_ASCENT - VIEW_MARGIN);
+            let top = oy.min(TITLE_Y - font.ascent_descent().0 - VIEW_MARGIN);
             (left, top, right - left, bottom - top)
         }
         None => (ox, oy, chart.width, chart.height),
@@ -92,13 +103,9 @@ pub fn to_svg(lr: &LaidOutRequirement, background: &Background) -> String {
     if let Some(d) = &chart.acc_descr {
         let _ = write!(s, r#"<desc id="chart-desc-{ID}">{}</desc>"#, escape(d));
     }
-    let _ = write!(
-        s,
-        "<style>{}</style>",
-        stylesheet(chart.theme).replace("my-svg", ID)
-    );
+    let _ = write!(s, "<style>{}</style>", chart.theme_vars.stylesheet(STYLE));
     s.push_str("<g>");
-    s.push_str(&MARKERS.replace("SVGID", ID));
+    s.push_str(&markers(chart));
     s.push_str(r#"<g class="root"><g class="clusters"/>"#);
     if chart.edges.is_empty() {
         s.push_str(r#"<g class="edgePaths"/><g class="edgeLabels"/>"#);
@@ -114,44 +121,12 @@ pub fn to_svg(lr: &LaidOutRequirement, background: &Background) -> String {
         s.push_str("</g>");
     }
     s.push_str(r#"<g class="nodes">"#);
-    let pal = chart.theme.palette();
+    let pal = chart.theme_vars.palette();
     for (n, b) in chart.nodes.iter().zip(&lr.boxes) {
-        node(&mut s, n, b, &pal);
+        node(&mut s, n, b, &pal, chart);
     }
     s.push_str("</g></g></g>");
-    // The drop shadows are white on the dark theme.
-    let flood = if chart.theme == Theme::Dark {
-        "#FFFFFF"
-    } else {
-        "#000000"
-    };
-    let _ = write!(
-        s,
-        concat!(
-            r#"<defs><filter id="{id}-drop-shadow" height="130%" width="130%">"#,
-            r#"<feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"#,
-            r#"</filter></defs>"#,
-            r#"<defs><filter id="{id}-drop-shadow-small" height="150%" width="150%">"#,
-            r#"<feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="{flood}"/>"#,
-            r#"</filter></defs>"#,
-        ),
-        id = ID,
-        flood = flood,
-    );
-    if let Some((stop0, stop1)) = pal.gradient_stops {
-        let _ = write!(
-            s,
-            concat!(
-                r#"<linearGradient id="{id}-gradient" gradientUnits="objectBoundingBox" "#,
-                r#"x1="0%" y1="0%" x2="100%" y2="0%">"#,
-                r#"<stop offset="0%" stop-color="{s0}" stop-opacity="1"/>"#,
-                r#"<stop offset="100%" stop-color="{s1}" stop-opacity="1"/></linearGradient>"#,
-            ),
-            id = ID,
-            s0 = stop0,
-            s1 = stop1,
-        );
-    }
+    super::push_theme_defs(&mut s, &chart.theme_vars);
     if let Some(t) = &chart.title {
         let _ = write!(
             s,
@@ -181,17 +156,25 @@ fn edge_path(s: &mut String, lr: &LaidOutRequirement, e: &PlacedEdge) {
             format!(r#" marker-end="url(#{ID}_requirement-requirement_arrowEnd)""#),
         )
     };
+    let look = lr.chart.look;
+    let dashes = if look == Look::Neo {
+        neo::dash_style(&d, !re.contains, (0.0, 0.0))
+    } else {
+        String::new()
+    };
     let _ = write!(
         s,
         concat!(
             r#"<path d="{d}" id="{id}-{eid}" class=" edge-thickness-normal edge-pattern-{pattern} relationshipLine" "#,
-            r#"style="{style}" data-edge="true" data-et="edge" data-id="{eid}" "#,
-            r#"data-look="classic"{marker}/>"#,
+            r#"style="{dashes}{style}" data-edge="true" data-et="edge" data-id="{eid}" "#,
+            r#"data-look="{look}"{marker}/>"#,
         ),
         d = d,
         id = ID,
         eid = eid,
         pattern = pattern,
+        dashes = dashes,
+        look = neo::flat_name(look),
         style = style,
         marker = marker,
     );
@@ -201,9 +184,10 @@ fn edge_label(s: &mut String, lr: &LaidOutRequirement, e: &PlacedEdge) {
     let re = &lr.edges[e.index];
     let l = &re.label;
     let route = &lr.routes[e.index];
+    let font = lr.chart.theme_vars.font().into();
     let (lx, ly) = crate::layout::requirement::label_point(e, route);
-    let (tx, ty) = edge_label_shift(l);
-    let (bx, by) = edge_label_rect(l);
+    let (tx, ty) = edge_label_shift(l, font);
+    let (bx, by) = edge_label_rect(l, font);
     let _ = write!(
         s,
         concat!(
@@ -259,12 +243,20 @@ fn remove_decls(style: &str, key: &str) -> String {
     out
 }
 
-fn node(s: &mut String, n: &PlacedNode, b: &ReqBox, pal: &crate::ir::Palette) {
+fn node(
+    s: &mut String,
+    n: &PlacedNode,
+    b: &ReqBox,
+    pal: &crate::ir::Palette,
+    chart: &LaidOutFlowchart,
+) {
     let _ = write!(
         s,
-        r#"<g class="node {} " id="{ID}-{}" data-look="classic" transform="translate({}, {})">"#,
+        r#"<g class="node {} " id="{ID}-{}" data-look="{}"{} transform="translate({}, {})">"#,
         escape(&b.classes),
         escape(&b.name),
+        neo::flat_name(chart.look),
+        chart.theme_vars.color_id(b.rank),
         js_num(n.cx),
         js_num(n.cy),
     );
@@ -290,7 +282,14 @@ fn node(s: &mut String, n: &PlacedNode, b: &ReqBox, pal: &crate::ir::Palette) {
         r#"<g class="basic label-container outer-path" style="{}">"#,
         escape(&b.node_style)
     );
-    emit_drawable(s, &rect, false, "", Some(&fill), &stroke, &sw, "0 0");
+    // mermaid styles the paths too in the themes that set either of these.
+    let vars = &chart.theme_vars;
+    let on_paths = vars.is_set("requirementEdgeLabelBackground") || vars.theme().is_colorful();
+    let st = match on_paths {
+        true => super::style_attr(&b.node_style),
+        false => String::new(),
+    };
+    emit_drawable(s, &rect, false, &st, Some(&fill), &stroke, &sw, "0 0");
     s.push_str("</g>");
     for bl in &b.labels {
         let _ = write!(
@@ -307,9 +306,17 @@ fn node(s: &mut String, n: &PlacedNode, b: &ReqBox, pal: &crate::ir::Palette) {
         s.push_str("</g></g>");
     }
     if let Some(ly) = b.divider {
-        let line = gen.line(-w / 2.0, ly, w / 2.0, ly, &o);
+        let (x0, x1) = (-w / 2.0, w / 2.0);
         s.push_str(r#"<g class="divider">"#);
-        emit_drawable(s, &line, false, "", None, &stroke, &sw, "0 0");
+        if chart.look == Look::Neo {
+            // Thin rather than flat, so that a gradient can paint it.
+            let y1 = ly + 0.001;
+            let line = gen.polygon(&[[x0, ly], [x1, ly], [x1, y1], [x0, y1]], &o);
+            emit_drawable(s, &line, true, &st, Some(&fill), &stroke, &sw, "0 0");
+        } else {
+            let line = gen.line(x0, ly, x1, ly, &o);
+            emit_drawable(s, &line, false, &st, None, &stroke, &sw, "0 0");
+        }
         s.push_str("</g>");
     }
     s.push_str("</g>");

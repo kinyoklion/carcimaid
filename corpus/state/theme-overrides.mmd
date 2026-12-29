@@ -1,0 +1,17 @@
+---
+config: {"theme": "base", "themeVariables": {"primaryColor": "#224466", "primaryTextColor": "#ffffff", "background": "#222222", "darkMode": true, "lineColor": "#ff8800", "fontSize": "20px", "fontFamily": "Courier New, monospace"}}
+---
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Busy : work
+    state Busy {
+        [*] --> Fetch
+        Fetch --> Parse : bytes
+        Parse --> [*]
+    }
+    state split <<fork>>
+    Busy --> split
+    split --> Done
+    split --> Logged
+    Done --> [*]
+    note right of Idle : Waiting for work
